@@ -630,6 +630,45 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies attachments sit below the body and leave its top edge where it is: a moving top edge would shift the
+    /// previous message, which stays on screen until the web view has painted the next one.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_SwitchingToMessageWithAttachments_KeepsTheBodyTop()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Messages[0] = TestData.Message(scenario.Account, scenario.Inbox, 1, "Hello 1", html: "<p>first</p>");
+                scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>second</p>");
+                scenario.Messages[1].AddAttachment("report.pdf", "application/pdf", 1000);
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages.Single(m => !m.HasAttachments);
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var htmlView = window.GetVisualDescendants().OfType<Swiftlet.Desktop.Controls.HtmlBodyView>().Single();
+                var top = htmlView.TranslatePoint(default, window)!.Value.Y;
+
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages.Single(m => m.HasAttachments);
+                await scenario.ViewModel.WhenIdleAsync();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                var attachments = AttachmentScroller(window);
+                attachments.IsVisible.Should().BeTrue();
+                htmlView.TranslatePoint(default, window)!.Value.Y.Should().Be(top);
+                attachments.TranslatePoint(default, window)!.Value.Y.Should()
+                    .BeGreaterThanOrEqualTo(top + htmlView.Bounds.Height);
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies hiding the window gives up the web view only when the setting says so, and showing creates it again.
     /// </summary>
     /// <param name="enabled">Whether the setting is on.</param>
