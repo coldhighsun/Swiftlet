@@ -9,7 +9,7 @@
         Icon="avares://Swiftlet/Assets/swiftlet.ico"
         x:DataType="compose:ComposeViewModel"
         Title="{Binding Title}" Width="780" Height="660" MinWidth="520" MinHeight="420"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.SidebarBg}">
   <Window.Resources>
     <DataTemplate x:Key="SuggestionTemplate" DataType="compose:RecipientSuggestion">
       <StackPanel Orientation="Horizontal" Spacing="8">

@@ -88,15 +88,15 @@
                 <TextBlock Classes="section" Text="{loc:Loc AccountPage_Statistics}" />
                 <WrapPanel LineSpacing="8">
                   <StackPanel Margin="0,0,32,0">
-                    <TextBlock Classes="title" Text="{Binding InboxUnreadText}" />
+                    <TextBlock Classes="title mono" Text="{Binding InboxUnreadText}" />
                     <TextBlock Classes="caption" Text="{loc:Loc AccountPage_InboxUnread}" />
                   </StackPanel>
                   <StackPanel Margin="0,0,32,0">
-                    <TextBlock Classes="title" Text="{Binding MessageCountText}" />
+                    <TextBlock Classes="title mono" Text="{Binding MessageCountText}" />
                     <TextBlock Classes="caption" Text="{loc:Loc AccountPage_Messages}" />
                   </StackPanel>
                   <StackPanel>
-                    <TextBlock Classes="title" Text="{Binding FolderCountText}" />
+                    <TextBlock Classes="title mono" Text="{Binding FolderCountText}" />
                     <TextBlock Classes="caption" Text="{loc:Loc AccountPage_Folders}" />
                   </StackPanel>
                 </WrapPanel>
@@ -113,8 +113,8 @@
                       <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border}" Padding="0,4">
                         <Grid ColumnDefinitions="*,72,72" ColumnSpacing="8">
                           <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                          <TextBlock Grid.Column="1" Text="{Binding Total}" TextAlignment="Right" />
-                          <TextBlock Grid.Column="2" Text="{Binding Unread}" TextAlignment="Right" />
+                          <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Total}" TextAlignment="Right" />
+                          <TextBlock Grid.Column="2" Classes="mono" Text="{Binding Unread}" TextAlignment="Right" />
                         </Grid>
                       </Border>
                     </DataTemplate>

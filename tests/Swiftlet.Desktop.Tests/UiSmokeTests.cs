@@ -2572,6 +2572,125 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies the selected settings page is a rounded block like the selected folder, without a bar at its side.
+    /// </summary>
+    [Fact]
+    public async Task SettingsWindow_SelectedPage_IsARoundedBlockWithoutBar()
+    {
+        await DispatchAsync(
+            () =>
+            {
+                var window = new SettingsWindow
+                {
+                    DataContext = new SettingsViewModel(new FakeAppSettings(), TestLocalizer.English(), new FakeRemoteImageRules()),
+                };
+                Render(window, "settings-selected-page");
+
+                var item = window.GetVisualDescendants().OfType<TabItem>().Single(i => i.IsSelected);
+                var layout = item.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_LayoutRoot");
+                layout.CornerRadius.Should().Be(new CornerRadius(8));
+                Color(layout.Background).Should().Be(Token(window, "Brush.AccentSubtle"));
+                var bar = item.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_SelectedPipe");
+                Color(bar.Background).A.Should().Be(0);
+                window.Close();
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the selected contact is outlined in the accent like the selected message.
+    /// </summary>
+    [Fact]
+    public async Task ContactsWindow_SelectedContact_IsOutlinedInTheAccent()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var viewModel = await CreateContactsAsync(TestLocalizer.English());
+                viewModel.SelectedContact = viewModel.Contacts[0];
+                var window = new ContactsWindow { DataContext = viewModel };
+                Render(window, "contacts-selected-row");
+
+                var rows = window.GetVisualDescendants().OfType<ListBoxItem>().ToList();
+                rows.Should().Contain(r => r.IsSelected);
+                foreach (var row in rows)
+                {
+                    var border = row.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("row"));
+                    border.CornerRadius.Should().Be(new CornerRadius(8));
+                    border.BorderThickness.Should().Be(new Thickness(1));
+                    Color(border.BorderBrush).Should().Be(
+                        row.IsSelected ? Token(window, "Brush.Accent") : Avalonia.Media.Colors.Transparent);
+                }
+
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the message window shows its actions in the same tool bar as the reading pane, and the message in a panel.
+    /// </summary>
+    [Fact]
+    public async Task MessageWindow_Actions_FormTheSameToolBar()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                scenario.ViewModel.OpenMessageWindow(scenario.ViewModel.Messages[0]);
+                var window = new MessageWindow { DataContext = scenario.Dialogs.MessageWindows.Single() };
+                Render(window, "message-window-tool-bar", "en");
+
+                var bar = window.FindControl<Border>("Actions")!;
+                bar.Classes.Should().Contain("toolbar");
+                bar.CornerRadius.Should().Be(new CornerRadius(12));
+                var buttons = bar.GetVisualDescendants().OfType<Button>().ToList();
+                buttons.Should().HaveCount(5).And.OnlyContain(b => !string.IsNullOrEmpty(ToolTip.GetTip(b) as string));
+                buttons.Where(b => b.GetVisualDescendants().OfType<TextBlock>().Any())
+                    .Select(UiQueries.Caption).Should().Equal("Reply");
+                var panel = window.FindControl<Border>("MessagePanel")!;
+                panel.Classes.Should().Contain("pane");
+                panel.CornerRadius.Should().Be(new CornerRadius(12));
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the counts of the account page use the fixed width font.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_AccountPageCounts_UseTheMonoFont()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-account-counts");
+                scenario.ViewModel.SelectedNode = scenario.ViewModel.Accounts[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                Dispatcher.UIThread.RunJobs();
+
+                var card = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "StatisticsCard");
+                var counts = card.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(t => int.TryParse(t.Text, out _))
+                    .ToList();
+                counts.Should().HaveCountGreaterThanOrEqualTo(5)
+                    .And.OnlyContain(t => t.FontFamily.FamilyNames.Contains("Cascadia Mono"));
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies the message actions only show while a message is open.
     /// </summary>
     [Fact]
@@ -3612,11 +3731,11 @@ public class UiSmokeTests
                         var background = window is NewMailWindow
                             ? window.FindControl<Border>("Card")!.Background
                             : window.Background;
-                        // The main window shows the sidebar color around its panes.
+                        // The main and compose windows show the sidebar color around their panels.
                         var expected = window switch
                         {
                             NewMailWindow => "#1B232B",
-                            MainWindow => "#161C22",
+                            MainWindow or ComposeWindow => "#161C22",
                             _ => "#12171C",
                         };
                         Color(background).Should().Be(Avalonia.Media.Color.Parse(expected), name);

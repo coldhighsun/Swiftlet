@@ -60,26 +60,6 @@
       <Setter Property="SelectedDateFormat" Value="Custom" />
       <Setter Property="CustomDateFormatString" Value="yyyy-MM-dd" />
     </Style>
-    <!-- The panes beside the sidebar, which lies on the window itself. The corners clip their content; the native web view
-         is not clipped, so it keeps away from them. -->
-    <Style Selector="Border.pane">
-      <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="ClipToBounds" Value="True" />
-    </Style>
-    <Style Selector="Border.pane.page">
-      <Setter Property="Background" Value="{DynamicResource Brush.WindowBg}" />
-    </Style>
-    <!-- The message actions, gathered in one rounded bar. -->
-    <Style Selector="Border.toolbar">
-      <Setter Property="Background" Value="{DynamicResource Brush.WindowBg}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="4" />
-    </Style>
     <!-- The space between the panes, which can be dragged. -->
     <Style Selector="GridSplitter">
       <Setter Property="MinWidth" Value="0" />

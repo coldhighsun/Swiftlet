@@ -41,6 +41,8 @@
     <Style Selector="Border.row">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Padding" Value="8" />
       <Setter Property="Margin" Value="0,0,0,2" />
     </Style>
@@ -49,6 +51,7 @@
     </Style>
     <Style Selector="ListBox.contacts ListBoxItem:selected Border.row">
       <Setter Property="Background" Value="{DynamicResource Brush.AccentSubtle}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
     </Style>
   </Window.Styles>
 

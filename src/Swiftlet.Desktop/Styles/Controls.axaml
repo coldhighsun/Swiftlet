@@ -72,6 +72,27 @@
     <Setter Property="Padding" Value="16" />
   </Style>
 
+  <!-- A rounded panel on the window color. The corners clip its content; the native web view is not clipped, so it
+       keeps away from them. -->
+  <Style Selector="Border.pane">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.pane.page">
+    <Setter Property="Background" Value="{DynamicResource Brush.WindowBg}" />
+  </Style>
+  <!-- The actions on a message, gathered in one rounded bar. -->
+  <Style Selector="Border.toolbar">
+    <Setter Property="Background" Value="{DynamicResource Brush.WindowBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="4" />
+  </Style>
+
   <!-- The primary button: the accent needs dark text in the dark theme, so the colors are set here. -->
   <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
@@ -255,8 +276,9 @@
   <Style Selector="TabControl.nav > TabItem:selected:pointerover /template/ Border#PART_LayoutRoot">
     <Setter Property="Background" Value="{DynamicResource Brush.AccentSubtle}" />
   </Style>
+  <!-- The rounded background marks the selected page, as in the folder tree; the theme's bar would be a second mark. -->
   <Style Selector="TabControl.nav > TabItem /template/ Border#PART_SelectedPipe">
-    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="TabControl.nav > TabItem > StackPanel > PathIcon">
     <Setter Property="Width" Value="16" />
