@@ -1,3 +1,4 @@
+using System.Reflection;
 using AwesomeAssertions;
 using Avalonia;
 using Avalonia.Automation;
@@ -167,10 +168,11 @@ public class UiSmokeTests
     }
 
     /// <summary>
-    /// Verifies closing from code ends the window even while it is set to stay in the tray.
+    /// Verifies the window is hidden by <see cref="Window.Close()"/>, which is what the close button of the merged
+    /// title bar calls.
     /// </summary>
     [Fact]
-    public async Task CloseToTray_ClosedByCode_Closes()
+    public async Task CloseToTray_CloseCalled_HidesWindow()
     {
         await DispatchAsync(
             () =>
@@ -182,6 +184,43 @@ public class UiSmokeTests
                 window.Show();
 
                 window.Close();
+
+                closed.Should().BeFalse();
+                window.IsVisible.Should().BeFalse();
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies quitting the application ends a window that is set to stay in the tray, shown or hidden there.
+    /// </summary>
+    /// <param name="isHidden">Whether the window is in the tray when the application quits.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CloseToTray_ApplicationShutdown_Closes(bool isHidden)
+    {
+        await DispatchAsync(
+            () =>
+            {
+                using var desktop = new ClassicDesktopStyleApplicationLifetime();
+
+                // The framework calls this when it starts a lifetime; only then does the lifetime know the windows.
+                typeof(ClassicDesktopStyleApplicationLifetime)
+                    .GetMethod("SubscribeGlobalEvents", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .Invoke(desktop, null);
+                var window = new Window();
+                var closed = false;
+                window.Closed += (_, _) => closed = true;
+                CloseToTray.Attach(window, () => true);
+                window.Show();
+                if (isHidden)
+                {
+                    window.Close();
+                }
+
+                desktop.Shutdown();
 
                 closed.Should().BeTrue();
                 return Task.CompletedTask;

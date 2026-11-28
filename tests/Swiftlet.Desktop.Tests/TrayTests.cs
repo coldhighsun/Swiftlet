@@ -76,21 +76,19 @@ public class TrayTests
     }
 
     /// <summary>
-    /// Verifies only the user closing the window hides it, and only when the setting is on.
+    /// Verifies only closing the window itself hides it, and only when the setting is on.
     /// </summary>
     /// <param name="enabled">The setting.</param>
     /// <param name="reason">Why the window closes.</param>
-    /// <param name="isProgrammatic">Whether code closes it.</param>
     /// <param name="expected">Whether the window is hidden.</param>
     [Theory]
-    [InlineData(true, WindowCloseReason.WindowClosing, false, true)]
-    [InlineData(false, WindowCloseReason.WindowClosing, false, false)]
-    [InlineData(true, WindowCloseReason.WindowClosing, true, false)]
-    [InlineData(true, WindowCloseReason.ApplicationShutdown, false, false)]
-    [InlineData(true, WindowCloseReason.OSShutdown, false, false)]
-    public void ShouldHide_ByReason_HidesOnlyUserClose(bool enabled, WindowCloseReason reason, bool isProgrammatic, bool expected)
+    [InlineData(true, WindowCloseReason.WindowClosing, true)]
+    [InlineData(false, WindowCloseReason.WindowClosing, false)]
+    [InlineData(true, WindowCloseReason.ApplicationShutdown, false)]
+    [InlineData(true, WindowCloseReason.OSShutdown, false)]
+    public void ShouldHide_ByReason_HidesOnlyWindowClose(bool enabled, WindowCloseReason reason, bool expected)
     {
-        CloseToTray.ShouldHide(enabled, reason, isProgrammatic).Should().Be(expected);
+        CloseToTray.ShouldHide(enabled, reason).Should().Be(expected);
     }
 
     /// <summary>

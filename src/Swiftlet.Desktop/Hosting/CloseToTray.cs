@@ -8,16 +8,17 @@ namespace Swiftlet.Desktop.Hosting;
 public static class CloseToTray
 {
     /// <summary>
-    /// Decides whether a closing window is hidden instead. Only the user closing the window counts: quitting the
-    /// application, ending the system session and closing from code go through.
+    /// Decides whether a closing window is hidden instead. Only closing the window itself counts: quitting the
+    /// application and ending the system session go through. Whether code asked for it says nothing, because the close
+    /// button of a merged title bar calls <see cref="Window.Close()"/>, so code that has to end the window quits the
+    /// application instead.
     /// </summary>
     /// <param name="enabled">Whether the user wants the application to stay in the tray.</param>
     /// <param name="reason">Why the window is closing.</param>
-    /// <param name="isProgrammatic">Whether code asked the window to close.</param>
     /// <returns><see langword="true"/> if the window is hidden and stays open.</returns>
-    public static bool ShouldHide(bool enabled, WindowCloseReason reason, bool isProgrammatic)
+    public static bool ShouldHide(bool enabled, WindowCloseReason reason)
     {
-        return enabled && reason == WindowCloseReason.WindowClosing && !isProgrammatic;
+        return enabled && reason == WindowCloseReason.WindowClosing;
     }
 
     /// <summary>
@@ -31,7 +32,7 @@ public static class CloseToTray
         ArgumentNullException.ThrowIfNull(enabled);
         window.Closing += (_, e) =>
         {
-            if (ShouldHide(enabled(), e.CloseReason, e.IsProgrammatic))
+            if (ShouldHide(enabled(), e.CloseReason))
             {
                 e.Cancel = true;
                 window.Hide();
