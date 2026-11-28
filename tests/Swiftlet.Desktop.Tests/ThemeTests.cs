@@ -346,6 +346,93 @@ public class ThemeTests
     }
 
     /// <summary>
+    /// Verifies the window buttons drawn into the merged title bar are rounded blocks in every state, so no square one
+    /// shows while a color fades: red for closing, the light accent for the others. The whole button stays clickable,
+    /// and the block of the closing button ends as far from the window edge as the panels below it. The buttons carry
+    /// the names of the drawn title bar, which does not exist headlessly.
+    /// </summary>
+    /// <param name="name">The name of the button.</param>
+    /// <param name="dark">Whether the dark theme is used.</param>
+    [Theory]
+    [InlineData("PART_MinimizeButton", false)]
+    [InlineData("PART_MaximizeButton", true)]
+    [InlineData("PART_CloseButton", false)]
+    [InlineData("PART_CloseButton", true)]
+    public async Task Controls_WindowButton_IsARoundedBlockInEveryState(string name, bool dark)
+    {
+        await UiSmokeTests.Session.Dispatch(
+            () =>
+            {
+                var variant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+                var close = name == "PART_CloseButton";
+                var button = new Button
+                {
+                    Name = name,
+                    Content = "x",
+                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+                    Height = 30,
+                };
+                if (!close)
+                {
+                    button.Width = 45;
+                }
+
+                var window = new Window { Content = button, Width = 200, Height = 100, RequestedThemeVariant = variant };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var presenter = button.GetVisualDescendants().OfType<ContentPresenter>().First(p => p.Name == "PART_ContentPresenter");
+
+                foreach (var state in (string?[])[null, ":pointerover", ":pressed"])
+                {
+                    if (state is not null)
+                    {
+                        ((Avalonia.Controls.IPseudoClasses)button.Classes).Set(state, true);
+                        Dispatcher.UIThread.RunJobs();
+                    }
+
+                    presenter.CornerRadius.Should().Be(new Avalonia.CornerRadius(8));
+                    var background = presenter.Background.Should().BeAssignableTo<ISolidColorBrush>().Which.Color;
+                    if (state is null)
+                    {
+                        background.A.Should().Be(0);
+                    }
+                    else if (close)
+                    {
+                        background.Should().Be(Avalonia.Media.Color.Parse(state == ":pressed" ? "#A42318" : "#C42B1C"));
+                        presenter.Foreground.Should().BeAssignableTo<ISolidColorBrush>().Which.Color.Should().Be(Colors.White);
+                    }
+                    else
+                    {
+                        background.Should().Be(Color(state == ":pressed" ? "Brush.Border" : "Brush.AccentSubtle", variant));
+                    }
+                }
+
+                // The panels of the main window keep 8 from its right edge.
+                var block = new Avalonia.Rect(Avalonia.VisualExtensions.TranslatePoint(presenter, default, window)!.Value, presenter.Bounds.Size);
+                block.Width.Should().Be(41);
+                block.Height.Should().Be(26);
+                (window.ClientSize.Width - block.Right).Should().BeApproximately(close ? 8 : 2, 0.5);
+
+                // Hit testing reads the last rendered frame.
+                Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window);
+
+                // The corners of the button, outside the block, still belong to it.
+                var origin = Avalonia.VisualExtensions.TranslatePoint(button, default, window)!.Value;
+                foreach (var point in (Avalonia.Point[])
+                    [new(0.5, 0.5), new(button.Bounds.Width - 0.5, 0.5), new(button.Bounds.Width - 0.5, button.Bounds.Height - 0.5)])
+                {
+                    var hit = Avalonia.Input.InputExtensions.InputHitTest(window, origin + point) as Avalonia.Visual;
+                    hit.Should().NotBeNull();
+                    Avalonia.VisualTree.VisualExtensions.GetSelfAndVisualAncestors((Avalonia.Visual)hit!).Should().Contain(button);
+                }
+
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies check boxes stay square: the rounder control radius would make them look like radio buttons.
     /// </summary>
     [Fact]

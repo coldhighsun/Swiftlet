@@ -93,6 +93,43 @@
     <Setter Property="Padding" Value="4" />
   </Style>
 
+  <!-- The window buttons the framework draws into the merged title bar: rounded blocks instead of square ones. The
+       template draws the block inside the button, so the whole button, up to the window corner, stays clickable. The
+       shape belongs to every state: set only under the pointer, it turned square while the color still faded out. The
+       closing button is wider by 6 on the right, so its block ends 8 from the window edge like the panels below. -->
+  <Style Selector="Button#PART_MinimizeButton, Button#PART_MaximizeButton, Button#PART_CloseButton">
+    <Setter Property="Padding" Value="2" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <ContentPresenter x:Name="PART_ContentPresenter" Margin="{TemplateBinding Padding}" CornerRadius="8"
+                            Background="Transparent" Foreground="{TemplateBinding Foreground}"
+                            Content="{TemplateBinding Content}" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button#PART_CloseButton">
+    <Setter Property="Width" Value="51" />
+    <Setter Property="Padding" Value="2,2,8,2" />
+  </Style>
+  <!-- The colors are set per state, because the values of the theme win over plain styles. Closing keeps the red
+       Windows users know, in every color scheme. -->
+  <Style Selector="Button#PART_MinimizeButton:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button#PART_MaximizeButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.AccentSubtle}" />
+  </Style>
+  <Style Selector="Button#PART_CloseButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#C42B1C" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button#PART_MinimizeButton:pressed /template/ ContentPresenter#PART_ContentPresenter, Button#PART_MaximizeButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.Border}" />
+  </Style>
+  <Style Selector="Button#PART_CloseButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#A42318" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+
   <!-- The primary button: the accent needs dark text in the dark theme, so the colors are set here. -->
   <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
