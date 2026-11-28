@@ -5,10 +5,12 @@
         xmlns:loc="using:Swiftlet.Desktop.Localization"
         xmlns:ctl="using:Swiftlet.Desktop.Controls"
         xmlns:conv="using:Swiftlet.Desktop.Converters"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="Swiftlet.Desktop.Views.MainWindow"
         Icon="avares://Swiftlet/Assets/swiftlet.ico"
         x:DataType="main:MainWindowViewModel"
-        Title="Swiftlet" Width="1200" Height="760" MinWidth="800" MinHeight="480">
+        Title="Swiftlet" Width="1200" Height="760" MinWidth="800" MinHeight="480"
+        Background="{DynamicResource Brush.SidebarBg}">
   <Window.Styles>
     <Style Selector="TextBlock.unread">
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -57,21 +59,74 @@
       <Setter Property="SelectedDateFormat" Value="Custom" />
       <Setter Property="CustomDateFormatString" Value="yyyy-MM-dd" />
     </Style>
+    <!-- The panes beside the sidebar, which lies on the window itself. The corners clip their content; the native web view
+         is not clipped, so it keeps away from them. -->
+    <Style Selector="Border.pane">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.pane.page">
+      <Setter Property="Background" Value="{DynamicResource Brush.WindowBg}" />
+    </Style>
+    <!-- The space between the panes, which can be dragged. -->
     <Style Selector="GridSplitter">
+      <Setter Property="MinWidth" Value="0" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
   </Window.Styles>
 
   <DockPanel>
-    <Border DockPanel.Dock="Bottom" Padding="12,4" BorderThickness="0,1,0,0" Background="{DynamicResource Brush.SidebarBg}"
-            BorderBrush="{DynamicResource Brush.Border}">
+    <!-- The top row. Where the title bar is merged with the content it is that title bar: it drags the window, except for
+         the controls marked as the user's, and the window buttons are drawn over its empty right column. -->
+    <Border x:Name="TopBar" DockPanel.Dock="Top" Height="48" Background="Transparent"
+            chrome:WindowDecorationProperties.ElementRole="TitleBar">
+      <Grid ColumnDefinitions="144,*,144">
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
+          <PathIcon Data="{StaticResource Icon.Logo}" Width="24" Height="20" Foreground="{DynamicResource Brush.Accent}" />
+          <TextBlock Classes="section" Text="Swiftlet" VerticalAlignment="Center" />
+        </StackPanel>
+        <Grid x:Name="SearchBar" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" MaxWidth="560"
+              VerticalAlignment="Center" IsVisible="{Binding !IsAccountPageShown}">
+          <TextBox PlaceholderText="{loc:Loc Search_Placeholder}" Text="{Binding SearchText}"
+                   chrome:WindowDecorationProperties.ElementRole="User">
+            <TextBox.InnerLeftContent>
+              <PathIcon Data="{StaticResource Icon.Search}" Width="14" Height="14" Margin="8,0,0,0"
+                        Foreground="{DynamicResource Brush.TextSecondary}" />
+            </TextBox.InnerLeftContent>
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
+          <ToggleButton Grid.Column="1" x:Name="FilterToggle" Classes="icon" IsChecked="{Binding Filter.IsExpanded}"
+                        ToolTip.Tip="{loc:Loc Search_Filters}" AutomationProperties.Name="{loc:Loc Search_Filters}"
+                        chrome:WindowDecorationProperties.ElementRole="User">
+            <Panel Width="18" Height="18">
+              <PathIcon Data="{StaticResource Icon.Filter}" Width="18" Height="18" />
+              <!-- Points out conditions that apply, also while they are hidden. -->
+              <Border x:Name="FilterIndicator" Width="8" Height="8" CornerRadius="4" Margin="0,-2,-2,0" HorizontalAlignment="Right"
+                      VerticalAlignment="Top" Background="{DynamicResource Brush.Accent}" IsVisible="{Binding Filter.HasActiveFilters}" />
+            </Panel>
+          </ToggleButton>
+          <Button Grid.Column="2" Classes="icon" Command="{Binding SyncCommand}"
+                  ToolTip.Tip="{loc:Loc Toolbar_Sync}" AutomationProperties.Name="{loc:Loc Toolbar_Sync}"
+                  chrome:WindowDecorationProperties.ElementRole="User">
+            <PathIcon Data="{StaticResource Icon.Sync}" Classes.spinning="{Binding SyncCommand.IsRunning}" />
+          </Button>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Padding="16,4">
       <Grid ColumnDefinitions="*,Auto">
         <TextBlock Classes="caption" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
         <ProgressBar Grid.Column="1" Width="120" IsIndeterminate="True" ctl:Entrance.Effect="Fade" IsVisible="{Binding IsBusy}" />
       </Grid>
     </Border>
 
-    <Grid>
+    <Grid Margin="0,0,8,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="220" MinWidth="180" />
         <ColumnDefinition Width="Auto" />
@@ -80,13 +135,9 @@
         <ColumnDefinition Width="3*" MinWidth="300" />
       </Grid.ColumnDefinitions>
 
-      <Border x:Name="Sidebar" Grid.Column="0" Background="{DynamicResource Brush.SidebarBg}">
+      <Border x:Name="Sidebar" Grid.Column="0">
         <DockPanel>
-          <StackPanel DockPanel.Dock="Top" Margin="12,12,12,8" Spacing="12">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <PathIcon Data="{StaticResource Icon.Logo}" Width="24" Height="20" Foreground="{DynamicResource Brush.Accent}" />
-              <TextBlock Classes="section" Text="Swiftlet" VerticalAlignment="Center" />
-            </StackPanel>
+          <StackPanel DockPanel.Dock="Top" Margin="12,0,4,8">
             <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,8"
                     Command="{Binding ComposeCommand}" AutomationProperties.Name="{loc:Loc Toolbar_Compose}">
               <StackPanel Orientation="Horizontal" Spacing="8">
@@ -192,36 +243,10 @@
         </DockPanel>
       </Border>
 
-      <GridSplitter Grid.Column="1" Width="4" />
+      <GridSplitter Grid.Column="1" Width="8" />
 
-      <Border x:Name="MessagePane" Grid.Column="2" Background="{DynamicResource Brush.Surface}" BorderThickness="1,0"
-              BorderBrush="{DynamicResource Brush.Border}" IsVisible="{Binding !IsAccountPageShown}">
+      <Border x:Name="MessagePane" Grid.Column="2" Classes="pane" IsVisible="{Binding !IsAccountPageShown}">
         <DockPanel>
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" Margin="8">
-            <TextBox PlaceholderText="{loc:Loc Search_Placeholder}" Text="{Binding SearchText}">
-              <TextBox.InnerLeftContent>
-                <PathIcon Data="{StaticResource Icon.Search}" Width="14" Height="14" Margin="8,0,0,0"
-                          Foreground="{DynamicResource Brush.TextSecondary}" />
-              </TextBox.InnerLeftContent>
-              <TextBox.KeyBindings>
-                <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}" />
-              </TextBox.KeyBindings>
-            </TextBox>
-            <ToggleButton Grid.Column="1" x:Name="FilterToggle" Classes="icon" IsChecked="{Binding Filter.IsExpanded}"
-                          ToolTip.Tip="{loc:Loc Search_Filters}" AutomationProperties.Name="{loc:Loc Search_Filters}">
-              <Panel Width="18" Height="18">
-                <PathIcon Data="{StaticResource Icon.Filter}" Width="18" Height="18" />
-                <!-- Points out conditions that apply, also while they are hidden. -->
-                <Border x:Name="FilterIndicator" Width="8" Height="8" CornerRadius="4" Margin="0,-2,-2,0" HorizontalAlignment="Right"
-                        VerticalAlignment="Top" Background="{DynamicResource Brush.Accent}" IsVisible="{Binding Filter.HasActiveFilters}" />
-              </Panel>
-            </ToggleButton>
-            <Button Grid.Column="2" Classes="icon" Command="{Binding SyncCommand}"
-                    ToolTip.Tip="{loc:Loc Toolbar_Sync}" AutomationProperties.Name="{loc:Loc Toolbar_Sync}">
-              <PathIcon Data="{StaticResource Icon.Sync}" Classes.spinning="{Binding SyncCommand.IsRunning}" />
-            </Button>
-          </Grid>
-
           <!-- The height is limited so the list stays usable in a low window; the conditions scroll, the buttons stay. -->
           <Border x:Name="SearchFilters" DockPanel.Dock="Top" Classes="card filters" ctl:Entrance.Effect="SlideDown" IsVisible="{Binding Filter.IsExpanded}">
             <DockPanel MaxHeight="360">
@@ -419,10 +444,9 @@
         </DockPanel>
       </Border>
 
-      <GridSplitter Grid.Column="3" Width="4" IsVisible="{Binding !IsAccountPageShown}" />
+      <GridSplitter Grid.Column="3" Width="8" IsVisible="{Binding !IsAccountPageShown}" />
 
-      <Border x:Name="ReaderPane" Grid.Column="4" Background="{DynamicResource Brush.Surface}" BorderThickness="1,0,0,0"
-              BorderBrush="{DynamicResource Brush.Border}" IsVisible="{Binding !IsAccountPageShown}">
+      <Border x:Name="ReaderPane" Grid.Column="4" Classes="pane" IsVisible="{Binding !IsAccountPageShown}">
         <DockPanel>
           <Border x:Name="NewMailBar" ctl:Entrance.Effect="Fade" DockPanel.Dock="Top" Padding="12,4" Background="{DynamicResource Brush.AccentSubtle}"
                   BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border}" IsVisible="{Binding NewMail, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -524,15 +548,16 @@
       </Border>
 
       <!-- Takes the place of the message list and the reading pane while an account is selected. -->
-      <ContentControl x:Name="AccountPane" ctl:Entrance.Effect="Fade" Grid.Column="2" Grid.ColumnSpan="3" Content="{Binding AccountPage}"
-                      IsVisible="{Binding IsAccountPageShown}" HorizontalContentAlignment="Stretch"
-                      VerticalContentAlignment="Stretch">
-        <ContentControl.ContentTemplate>
-          <DataTemplate DataType="main:AccountPageViewModel">
-            <views:AccountPage />
-          </DataTemplate>
-        </ContentControl.ContentTemplate>
-      </ContentControl>
+      <Border x:Name="AccountPane" Classes="pane page" ctl:Entrance.Effect="Fade" Grid.Column="2" Grid.ColumnSpan="3"
+              IsVisible="{Binding IsAccountPageShown}">
+        <ContentControl Content="{Binding AccountPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+          <ContentControl.ContentTemplate>
+            <DataTemplate DataType="main:AccountPageViewModel">
+              <views:AccountPage />
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+      </Border>
     </Grid>
   </DockPanel>
 </Window>

@@ -37,6 +37,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        // Only tried on Windows; other systems keep their title bar above the top row.
+        MergedTitleBar.Apply(this, OperatingSystem.IsWindows());
         AccountTreeBehavior.Attach(FolderTree, AccountDropLine, (node, index) => (DataContext as MainWindowViewModel)?.MoveAccountAsync(node, index) ?? Task.CompletedTask);
         Opened += OnOpenedAsync;
         Closed += OnClosed;

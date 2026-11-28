@@ -40,7 +40,7 @@
       </Style>
     </ContainerQuery>
   </UserControl.Styles>
-  <Border Background="{DynamicResource Brush.WindowBg}" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Brush.Border}">
+  <Border>
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
       <Border Container.Name="account" Container.Sizing="Width">
         <StackPanel x:Name="PageContent" Margin="24,16" Spacing="12">

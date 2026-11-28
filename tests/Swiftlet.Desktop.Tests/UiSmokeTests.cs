@@ -2327,11 +2327,117 @@ public class UiSmokeTests
 
                 var sidebar = window.FindControl<Control>("Sidebar")!;
                 UiQueries.ButtonCaptions(sidebar).Should().Contain(["Compose", "Add account", "Settings"]);
-                UiQueries.ButtonCaptions(window.FindControl<Control>("MessagePane")!).Should().Contain("Sync");
+                UiQueries.ButtonCaptions(window.FindControl<Control>("TopBar")!).Should().Contain("Sync");
                 UiQueries.ButtonCaptions(window.FindControl<Control>("ReaderActions")!)
                     .Should().Contain(["Reply", "Forward", "Star", "Labels", "View in browser", "Delete"]);
                 window.GetVisualDescendants().OfType<ComboBox>().Should().BeEmpty();
                 window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the top row holds the search, which leaves with the message list while the account page is shown, and
+    /// stays clear of the window buttons in the narrowest window.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_TopBar_HoldsSearchAndHidesItOnAccountPage()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 800, Height = 480 };
+                Render(window, "main-window-top-bar", "en");
+
+                var bar = window.FindControl<Control>("TopBar")!;
+                var search = window.FindControl<Control>("SearchBar")!;
+                search.GetVisualDescendants().OfType<TextBox>().Single().PlaceholderText.Should().Be("Search mail (press Enter)");
+                bar.GetVisualDescendants().Should().Contain(window.FindControl<ToggleButton>("FilterToggle")!);
+                search.IsEffectivelyVisible.Should().BeTrue();
+                search.Bounds.Width.Should().BeGreaterThanOrEqualTo(300);
+                search.TranslatePoint(new Point(search.Bounds.Width, 0), window)!.Value.X
+                    .Should().BeLessThanOrEqualTo(800 - 144, "the window buttons are drawn there");
+
+                scenario.ViewModel.SelectedNode = scenario.ViewModel.Accounts[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                Dispatcher.UIThread.RunJobs();
+
+                bar.IsEffectivelyVisible.Should().BeTrue();
+                search.IsEffectivelyVisible.Should().BeFalse();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the panes are rounded panels with a gap around them, while the sidebar lies on the window itself.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_Panes_AreSeparateRoundedPanels()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-panels");
+
+                var sidebar = window.FindControl<Border>("Sidebar")!;
+                var list = window.FindControl<Border>("MessagePane")!;
+                var reader = window.FindControl<Border>("ReaderPane")!;
+                foreach (var pane in (Border[])[list, reader, window.FindControl<Border>("AccountPane")!])
+                {
+                    pane.Classes.Should().Contain("pane", pane.Name);
+                    pane.CornerRadius.Should().Be(new CornerRadius(12), pane.Name);
+                    pane.BorderThickness.Should().Be(new Thickness(1), pane.Name);
+                }
+
+                sidebar.BorderThickness.Should().Be(default(Thickness));
+                (list.Bounds.Left - sidebar.Bounds.Right).Should().BeApproximately(8, 1);
+                (reader.Bounds.Left - list.Bounds.Right).Should().BeApproximately(8, 1);
+                (window.ClientSize.Width - reader.Bounds.Right).Should().BeApproximately(8, 1);
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the content moves into the title bar only where that is supported, keeping the three window buttons.
+    /// </summary>
+    /// <param name="supported">Whether the platform supports it.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MergedTitleBar_Apply_ExtendsOnlyWhereSupported(bool supported)
+    {
+        await DispatchAsync(
+            () =>
+            {
+                var window = new Window();
+
+                Swiftlet.Desktop.Hosting.MergedTitleBar.Apply(window, supported);
+
+                window.ExtendClientAreaToDecorationsHint.Should().Be(supported);
+                var buttons = Avalonia.Controls.Chrome.WindowDrawnDecorations.GetTitleBarDecorations(window);
+                if (supported)
+                {
+                    window.ExtendClientAreaTitleBarHeightHint.Should().Be(48);
+                    buttons.Should().Be(
+                        Avalonia.Controls.Chrome.TitleBarDecorations.MinimizeButton
+                        | Avalonia.Controls.Chrome.TitleBarDecorations.MaximizeButton
+                        | Avalonia.Controls.Chrome.TitleBarDecorations.CloseButton);
+                }
+                else
+                {
+                    buttons.Should().Be(Avalonia.Controls.Chrome.TitleBarDecorations.All);
+                }
+
+                return Task.CompletedTask;
             },
             TestContext.Current.CancellationToken);
     }
@@ -3377,8 +3483,14 @@ public class UiSmokeTests
                         var background = window is NewMailWindow
                             ? window.FindControl<Border>("Card")!.Background
                             : window.Background;
-                        Color(background).Should().Be(
-                            Avalonia.Media.Color.Parse(window is NewMailWindow ? "#1B232B" : "#12171C"), name);
+                        // The main window shows the sidebar color around its panes.
+                        var expected = window switch
+                        {
+                            NewMailWindow => "#1B232B",
+                            MainWindow => "#161C22",
+                            _ => "#12171C",
+                        };
+                        Color(background).Should().Be(Avalonia.Media.Color.Parse(expected), name);
                         // Scroll bar buttons belong to control templates, so only plain buttons are checked.
                         window.GetVisualDescendants().OfType<Button>().Where(b => b.GetType() == typeof(Button) && b.Content is PathIcon)
                             .Should().OnlyContain(
