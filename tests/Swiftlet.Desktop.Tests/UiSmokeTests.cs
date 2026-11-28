@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Input;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Threading;
@@ -13,6 +14,7 @@ using Swiftlet.Desktop.Controls;
 using Swiftlet.Desktop.Hosting;
 using Swiftlet.Desktop.Localization;
 using Swiftlet.Desktop.Services;
+using Swiftlet.Desktop.Settings;
 using Swiftlet.Desktop.ViewModels;
 using Swiftlet.Desktop.ViewModels.Compose;
 using Swiftlet.Desktop.ViewModels.Contacts;
@@ -99,6 +101,37 @@ public class UiSmokeTests
             Directory.CreateDirectory(directory);
             window.CaptureRenderedFrame()?.Save(Path.Combine(directory, $"{name}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
+    }
+
+    /// <summary>
+    /// Verifies a hidden main window that took over from the startup window becomes the main window once it is shown,
+    /// although the closed startup window was the main window before.
+    /// </summary>
+    [Fact]
+    public async Task AdoptMain_HiddenAfterStartupWindow_BecomesMainWindowWhenShown()
+    {
+        await DispatchAsync(
+            () =>
+            {
+                var settings = new FakeAppSettings();
+                settings.SetStartMinimized(true);
+                using var services = new ServiceCollection().AddSingleton<IAppSettings>(settings).BuildServiceProvider();
+                using var desktop = new ClassicDesktopStyleApplicationLifetime();
+                var startup = new Window();
+                desktop.MainWindow = startup;
+                startup.Show();
+                var window = new MainWindow();
+
+                var hidden = new App(services).AdoptMain(desktop, window);
+                startup.Close();
+                window.Show();
+
+                hidden.Should().BeTrue();
+                desktop.MainWindow.Should().BeSameAs(window);
+                window.Close();
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
     }
 
     /// <summary>

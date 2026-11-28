@@ -210,7 +210,7 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
     /// <param name="desktop">The desktop lifetime.</param>
     /// <param name="window">The main window.</param>
     /// <returns><see langword="true"/> if the window was left hidden.</returns>
-    private bool AdoptMain(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window)
+    internal bool AdoptMain(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window)
     {
         if (services.GetService<IAppSettings>() is not { StartMinimized: true })
         {
@@ -221,7 +221,8 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
         _activator = new WindowActivator(window);
         desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         window.Closed += (_, _) => desktop.Shutdown();
-        window.Opened += (_, _) => desktop.MainWindow ??= window;
+        // The startup window may still be set although it is closed, so it is replaced.
+        window.Opened += (_, _) => desktop.MainWindow = window;
         return true;
     }
 
