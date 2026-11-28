@@ -23,6 +23,10 @@
 
   <data name="Search_Placeholder" xml:space="preserve"><value>Search mail (press Enter)</value></data>
   <data name="Search_Filters" xml:space="preserve"><value>Search filters</value></data>
+  <data name="Search_FiltersTitle" xml:space="preserve"><value>Search conditions</value></data>
+  <data name="Search_Collapse" xml:space="preserve"><value>Hide search conditions</value></data>
+  <data name="Search_ClearDate" xml:space="preserve"><value>Clear date</value></data>
+  <data name="Search_PickDate" xml:space="preserve"><value>Select a date</value></data>
   <data name="Search_Participants" xml:space="preserve"><value>Contact</value></data>
   <data name="Search_ParticipantsPlaceholder" xml:space="preserve"><value>Name or address (sender, To or Cc)</value></data>
   <data name="Search_Subject" xml:space="preserve"><value>Subject</value></data>

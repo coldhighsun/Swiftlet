@@ -70,6 +70,46 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Hands the focus to the button that shows the search conditions again, since the focused button is about to leave
+    /// with them.
+    /// </summary>
+    /// <param name="sender">The button that hides the conditions.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnCollapseFiltersClick(object? sender, RoutedEventArgs e)
+    {
+        FilterToggle.Focus();
+    }
+
+    /// <summary>
+    /// Hides the search conditions on Escape, unless one of their lists or calendars is open and closes instead.
+    /// </summary>
+    /// <param name="sender">The panel of the conditions.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnSearchFiltersKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape
+            || DataContext is not MainWindowViewModel viewModel
+            || SearchFilters.GetVisualDescendants().Any(c => c is CalendarDatePicker { IsDropDownOpen: true } or ComboBox { IsDropDownOpen: true }))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        FilterToggle.Focus();
+        viewModel.Filter.IsExpanded = false;
+    }
+
+    /// <summary>
+    /// Reads the current day when a calendar of the search opens, so it offers the days up to today.
+    /// </summary>
+    /// <param name="sender">The date picker.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnSearchCalendarOpened(object? sender, EventArgs e)
+    {
+        (DataContext as MainWindowViewModel)?.Filter.RefreshToday();
+    }
+
+    /// <summary>
     /// Asks the view model for the next page of messages when the list is scrolled to within one screen of its end.
     /// </summary>
     /// <param name="sender">The event sender.</param>

@@ -23,6 +23,10 @@
 
   <data name="Search_Placeholder" xml:space="preserve"><value>搜索邮件（回车）</value></data>
   <data name="Search_Filters" xml:space="preserve"><value>筛选条件</value></data>
+  <data name="Search_FiltersTitle" xml:space="preserve"><value>搜索条件</value></data>
+  <data name="Search_Collapse" xml:space="preserve"><value>收起搜索条件</value></data>
+  <data name="Search_ClearDate" xml:space="preserve"><value>清除日期</value></data>
+  <data name="Search_PickDate" xml:space="preserve"><value>选择日期</value></data>
   <data name="Search_Participants" xml:space="preserve"><value>联系人</value></data>
   <data name="Search_ParticipantsPlaceholder" xml:space="preserve"><value>姓名或邮箱（发件人、收件人、抄送）</value></data>
   <data name="Search_Subject" xml:space="preserve"><value>主题</value></data>

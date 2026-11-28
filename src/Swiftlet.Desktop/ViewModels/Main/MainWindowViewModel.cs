@@ -232,6 +232,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ShowCorrespondenceOfAsync);
         _logger = logger ?? NullLogger<MainWindowViewModel>.Instance;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        Filter = new SearchFilterViewModel(_timeProvider);
         _remoteImageRules = remoteImageRules;
         _syncEvents = syncEvents;
         _uiThread = uiThread;
@@ -682,7 +683,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Gets the additional search conditions.
     /// </summary>
-    public SearchFilterViewModel Filter { get; } = new();
+    public SearchFilterViewModel Filter { get; }
 
     /// <summary>
     /// Gets or sets the status line text.

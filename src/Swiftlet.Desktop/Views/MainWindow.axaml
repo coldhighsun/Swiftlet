@@ -48,13 +48,19 @@
       <Setter Property="TextAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.card.filters">
-      <Setter Property="Margin" Value="8,0,8,8" />
+      <Setter Property="Margin" Value="8" />
       <Setter Property="Padding" Value="0" />
     </Style>
     <Style Selector="Border.filters TextBlock.caption">
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- Days come from the calendar only, which opens on a click anywhere in the field. -->
+    <Style Selector="Border.filters CalendarDatePicker /template/ TextBox#PART_TextBox">
+      <Setter Property="IsReadOnly" Value="True" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
     <Style Selector="Border.filters CalendarDatePicker">
+      <Setter Property="ctl:DatePickerBehavior.OpenOnTap" Value="True" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <!-- Year first reads the same in every language, unlike the culture's day and month order. -->
       <Setter Property="SelectedDateFormat" Value="Custom" />
@@ -237,15 +243,24 @@
       <Border x:Name="MessagePane" Grid.Column="2" Classes="pane" IsVisible="{Binding !IsAccountPageShown}">
         <DockPanel>
           <!-- The height is limited so the list stays usable in a low window; the conditions scroll, the buttons stay. -->
-          <Border x:Name="SearchFilters" DockPanel.Dock="Top" Classes="card filters" ctl:Entrance.Effect="SlideDown" IsVisible="{Binding Filter.IsExpanded}">
+          <Border x:Name="SearchFilters" KeyDown="OnSearchFiltersKeyDown" DockPanel.Dock="Top" Classes="card filters" ctl:Entrance.Effect="SlideDown" IsVisible="{Binding Filter.IsExpanded}">
             <DockPanel MaxHeight="360">
+              <!-- Stays above the conditions while they scroll, so they can always be hidden where they are. -->
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="12,4,4,0">
+                <TextBlock Text="{loc:Loc Search_FiltersTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button x:Name="CollapseFiltersButton" Grid.Column="1" Classes="icon" Command="{Binding Filter.CollapseCommand}"
+                        Click="OnCollapseFiltersClick" ToolTip.Tip="{loc:Loc Search_Collapse}"
+                        AutomationProperties.Name="{loc:Loc Search_Collapse}">
+                  <PathIcon Data="{StaticResource Icon.ChevronUp}" />
+                </Button>
+              </Grid>
               <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="12,8,12,12">
                 <Button Content="{loc:Loc Search_Clear}" Command="{Binding ClearSearchFiltersCommand}" />
                 <Button Classes="accent" Content="{loc:Loc Search_Run}" Command="{Binding SearchCommand}" />
               </StackPanel>
               <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <!-- The wider right margin keeps the scroll bar off the inputs. -->
-                <StackPanel Spacing="4" Margin="12,12,16,0">
+                <StackPanel Spacing="4" Margin="12,4,16,0">
                   <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="4">
                     <TextBlock Classes="caption" Text="{loc:Loc Search_Participants}" />
                     <TextBox Grid.Column="1" Text="{Binding Filter.Participants}" PlaceholderText="{loc:Loc Search_ParticipantsPlaceholder}"
@@ -261,13 +276,32 @@
                       </TextBox.KeyBindings>
                     </TextBox>
                     <TextBlock Grid.Row="2" Classes="caption" Text="{loc:Loc Search_DateFrom}" />
-                    <CalendarDatePicker Grid.Row="2" Grid.Column="1"
-                                        SelectedDate="{Binding Filter.DateFrom, Mode=TwoWay, Converter={x:Static conv:DateOnlyConverter.Instance}}"
-                                        AutomationProperties.Name="{loc:Loc Search_DateFrom}" />
+                    <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto">
+                      <!-- The bounds come first, so a day set from code lies inside them when the calendar gets it. -->
+                      <CalendarDatePicker PlaceholderText="{loc:Loc Search_PickDate}"
+                                          DisplayDateEnd="{Binding Filter.LatestDateFrom, Converter={x:Static conv:DateOnlyConverter.Instance}}"
+                                          SelectedDate="{Binding Filter.DateFrom, Mode=TwoWay, Converter={x:Static conv:DateOnlyConverter.Instance}}"
+                                          CalendarOpened="OnSearchCalendarOpened" AutomationProperties.Name="{loc:Loc Search_DateFrom}" />
+                      <Button Grid.Column="1" Classes="icon danger" Command="{Binding Filter.ClearDateFromCommand}"
+                              IsVisible="{Binding Filter.DateFrom, Converter={x:Static ObjectConverters.IsNotNull}}"
+                              ToolTip.Tip="{loc:Loc Search_ClearDate}" AutomationProperties.Name="{loc:Loc Search_ClearDate}">
+                        <PathIcon Data="{StaticResource Icon.Delete}" />
+                      </Button>
+                    </Grid>
                     <TextBlock Grid.Row="3" Classes="caption" Text="{loc:Loc Search_DateTo}" />
-                    <CalendarDatePicker Grid.Row="3" Grid.Column="1"
-                                        SelectedDate="{Binding Filter.DateTo, Mode=TwoWay, Converter={x:Static conv:DateOnlyConverter.Instance}}"
-                                        AutomationProperties.Name="{loc:Loc Search_DateTo}" />
+                    <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto">
+                      <!-- The bounds come first, so a day set from code lies inside them when the calendar gets it. -->
+                      <CalendarDatePicker PlaceholderText="{loc:Loc Search_PickDate}"
+                                          DisplayDateStart="{Binding Filter.EarliestDateTo, Converter={x:Static conv:DateOnlyConverter.Instance}}"
+                                          DisplayDateEnd="{Binding Filter.LatestDateTo, Converter={x:Static conv:DateOnlyConverter.Instance}}"
+                                          SelectedDate="{Binding Filter.DateTo, Mode=TwoWay, Converter={x:Static conv:DateOnlyConverter.Instance}}"
+                                          CalendarOpened="OnSearchCalendarOpened" AutomationProperties.Name="{loc:Loc Search_DateTo}" />
+                      <Button Grid.Column="1" Classes="icon danger" Command="{Binding Filter.ClearDateToCommand}"
+                              IsVisible="{Binding Filter.DateTo, Converter={x:Static ObjectConverters.IsNotNull}}"
+                              ToolTip.Tip="{loc:Loc Search_ClearDate}" AutomationProperties.Name="{loc:Loc Search_ClearDate}">
+                        <PathIcon Data="{StaticResource Icon.Delete}" />
+                      </Button>
+                    </Grid>
                     <TextBlock Grid.Row="4" Classes="caption" Text="{loc:Loc Search_Scope}" />
                     <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="{Binding Filter.ScopeIndex}"
                               AutomationProperties.Name="{loc:Loc Search_Scope}">

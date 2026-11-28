@@ -2691,6 +2691,122 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies the day fields of the search cannot be typed into: a click opens the calendar, which offers only days
+    /// that make a range, and a button removes a chosen day.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_SearchDays_ComeFromTheCalendarOnly()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                var filter = scenario.ViewModel.Filter;
+                filter.IsExpanded = true;
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-search-days", "en");
+
+                var panel = window.FindControl<Control>("SearchFilters")!;
+                var pickers = panel.GetVisualDescendants().OfType<CalendarDatePicker>().ToList();
+                var boxes = pickers.Select(p => p.GetVisualDescendants().OfType<TextBox>().Single()).ToList();
+                boxes.Should().OnlyContain(b => b.IsReadOnly);
+                // A date pattern would invite typing.
+                pickers.Should().OnlyContain(p => p.PlaceholderText == "Select a date");
+                var clear = panel.GetVisualDescendants().OfType<Button>()
+                    .Where(b => UiQueries.Caption(b) == "Clear date")
+                    .ToList();
+                clear.Should().HaveCount(2).And.OnlyContain(b => !b.IsEffectivelyVisible);
+
+                var point = boxes[0].TranslatePoint(new Point(20, boxes[0].Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                pickers[0].IsDropDownOpen.Should().BeTrue();
+                pickers[0].IsDropDownOpen = false;
+
+                // The day of the clock of the scenario, not of this machine.
+                var today = filter.Today.ToDateTime(TimeOnly.MinValue);
+                pickers.Select(p => p.DisplayDateEnd).Should().Equal(today, today);
+                pickers[0].SelectedDate = today.AddDays(-5);
+                pickers[1].SelectedDate = today.AddDays(-2);
+                Dispatcher.UIThread.RunJobs();
+
+                pickers[0].DisplayDateEnd.Should().Be(today.AddDays(-2));
+                pickers[1].DisplayDateStart.Should().Be(today.AddDays(-5));
+                clear.Should().OnlyContain(b => b.IsEffectivelyVisible && ToolTip.GetTip(b) as string == "Clear date");
+
+                clear[0].Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+
+                filter.DateFrom.Should().BeNull();
+                pickers[0].SelectedDate.Should().BeNull();
+                boxes[0].Text.Should().BeNullOrEmpty();
+                pickers[1].DisplayDateStart.Should().BeNull();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the search conditions can be hidden where they are, by their button or with Escape, keeping them.
+    /// </summary>
+    /// <param name="escape">Whether Escape is pressed instead of the button.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MainWindow_SearchConditions_CanBeHiddenFromThePanel(bool escape)
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                var filter = scenario.ViewModel.Filter;
+                filter.IsExpanded = true;
+                filter.Subject = "report";
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-search-collapse", "en");
+
+                var panel = window.FindControl<Control>("SearchFilters")!;
+                // The card keeps clear of the edges of the list panel it lies in, inside the panel's own 1 wide edge.
+                var list = window.FindControl<Control>("MessagePane")!;
+                var offset = panel.TranslatePoint(default, list)!.Value;
+                offset.Should().Be(new Point(9, 9));
+                (list.Bounds.Width - offset.X - panel.Bounds.Width).Should().BeApproximately(9, 0.5);
+                panel.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Should().Contain("Search conditions");
+                var button = window.FindControl<Button>("CollapseFiltersButton")!;
+                UiQueries.Caption(button).Should().Be("Hide search conditions");
+                ToolTip.GetTip(button).Should().Be("Hide search conditions");
+
+                var point = (escape
+                    ? (Control)panel.GetVisualDescendants().OfType<TextBox>().First()
+                    : button).TranslatePoint(new Point(8, 8), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                if (escape)
+                {
+                    window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+                }
+
+                Dispatcher.UIThread.RunJobs();
+
+                filter.IsExpanded.Should().BeFalse();
+                panel.IsVisible.Should().BeFalse();
+                filter.Subject.Should().Be("report");
+                var toggle = window.FindControl<ToggleButton>("FilterToggle")!;
+                toggle.IsChecked.Should().BeFalse();
+                toggle.IsFocused.Should().BeTrue();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies the message actions only show while a message is open.
     /// </summary>
     [Fact]

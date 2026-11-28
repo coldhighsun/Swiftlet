@@ -39,7 +39,7 @@ public class ThemeTests
     [
         "Compose", "Reply", "Forward", "Star", "StarFilled", "Tag", "Browser", "Delete", "Sync", "Search", "Settings",
         "AddAccount", "Attach", "Download", "Close", "Inbox", "AllInboxes", "Sent", "Drafts", "Trash", "Junk", "Archive",
-        "AllMail", "Folder", "Mail", "Shield", "Info", "Contacts", "Logo", "Sparkle", "Translate",
+        "AllMail", "Folder", "Mail", "Shield", "Info", "Contacts", "Logo", "Sparkle", "Translate", "ChevronUp",
     ];
 
     /// <summary>

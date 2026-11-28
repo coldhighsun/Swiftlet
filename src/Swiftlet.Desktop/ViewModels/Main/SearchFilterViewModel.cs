@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Swiftlet.Domain.Messages;
 
 namespace Swiftlet.Desktop.ViewModels.Main;
@@ -30,10 +31,18 @@ public enum SearchScope
 public sealed partial class SearchFilterViewModel : ObservableObject
 {
     /// <summary>
+    /// The clock that tells which day it is.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="SearchFilterViewModel"/> class without conditions.
     /// </summary>
-    public SearchFilterViewModel()
+    /// <param name="timeProvider">The clock; the system clock by default.</param>
+    public SearchFilterViewModel(TimeProvider? timeProvider = null)
     {
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        RefreshToday();
         Reset(null);
     }
 
@@ -62,6 +71,7 @@ public sealed partial class SearchFilterViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActiveFilters), nameof(HasInvalidDateRange))]
+    [NotifyPropertyChangedFor(nameof(LatestDateFrom), nameof(EarliestDateTo), nameof(LatestDateTo))]
     public partial DateOnly? DateFrom { get; set; }
 
     /// <summary>
@@ -69,7 +79,15 @@ public sealed partial class SearchFilterViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActiveFilters), nameof(HasInvalidDateRange))]
+    [NotifyPropertyChangedFor(nameof(LatestDateFrom), nameof(EarliestDateTo), nameof(LatestDateTo))]
     public partial DateOnly? DateTo { get; set; }
+
+    /// <summary>
+    /// Gets the current local day, after which nothing can have been sent.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LatestDateFrom), nameof(LatestDateTo))]
+    public partial DateOnly Today { get; private set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether only messages with attachments are searched.
@@ -118,6 +136,30 @@ public sealed partial class SearchFilterViewModel : ObservableObject
     public bool HasInvalidDateRange => DateFrom > DateTo;
 
     /// <summary>
+    /// Gets the last day the calendar of the first day offers: the last day searched, or today. It never lies before the
+    /// first day, because a calendar cannot show a selection outside its bounds.
+    /// </summary>
+    public DateOnly LatestDateFrom
+    {
+        get
+        {
+            var latest = DateTo is { } last && last < Today ? last : Today;
+            return DateFrom is { } first && first > latest ? first : latest;
+        }
+    }
+
+    /// <summary>
+    /// Gets the first day the calendar of the last day offers, if limited: the first day searched, but never one after
+    /// the chosen last day.
+    /// </summary>
+    public DateOnly? EarliestDateTo => DateFrom > DateTo ? DateTo : DateFrom;
+
+    /// <summary>
+    /// Gets the last day the calendar of the last day offers: today, or a later day that is already chosen.
+    /// </summary>
+    public DateOnly LatestDateTo => DateTo is { } last && last > Today ? last : Today;
+
+    /// <summary>
     /// Gets a value indicating whether a condition or a scope other than the default is set, so hidden conditions can be
     /// pointed out.
     /// </summary>
@@ -135,6 +177,14 @@ public sealed partial class SearchFilterViewModel : ObservableObject
     /// Gets the scope used when the user chose none.
     /// </summary>
     private SearchScope DefaultScope => CanSearchAccount ? SearchScope.CurrentAccount : SearchScope.AllAccounts;
+
+    /// <summary>
+    /// Reads the current day again, which moves on while the application keeps running.
+    /// </summary>
+    public void RefreshToday()
+    {
+        Today = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+    }
 
     /// <summary>
     /// Removes every condition and offers the scopes of a tree selection; whether the conditions are shown is kept.
@@ -184,6 +234,45 @@ public sealed partial class SearchFilterViewModel : ObservableObject
             AccountId = accountId,
             FolderId = scope == SearchScope.CurrentFolder ? folder?.Folder.Id : null,
         };
+    }
+
+    /// <summary>
+    /// Reads the current day when the conditions come into view.
+    /// </summary>
+    /// <param name="value">Whether the conditions are shown.</param>
+    partial void OnIsExpandedChanged(bool value)
+    {
+        if (value)
+        {
+            RefreshToday();
+        }
+    }
+
+    /// <summary>
+    /// Hides the conditions, which stay as they are.
+    /// </summary>
+    [RelayCommand]
+    private void Collapse()
+    {
+        IsExpanded = false;
+    }
+
+    /// <summary>
+    /// Removes the first day searched.
+    /// </summary>
+    [RelayCommand]
+    private void ClearDateFrom()
+    {
+        DateFrom = null;
+    }
+
+    /// <summary>
+    /// Removes the last day searched.
+    /// </summary>
+    [RelayCommand]
+    private void ClearDateTo()
+    {
+        DateTo = null;
     }
 
     /// <summary>
