@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Platform;
 using Swiftlet.Desktop.Hosting;
 using Swiftlet.Desktop.Html;
@@ -23,6 +24,17 @@ public sealed class HtmlBodyView : Border
     /// </summary>
     public static readonly AttachedProperty<bool> IsReleasedProperty =
         AvaloniaProperty.RegisterAttached<HtmlBodyView, Control, bool>("IsReleased", inherits: true);
+
+    /// <summary>
+    /// The browser switch that makes pages prefer light colors (1 is "light"). Mail is shown on a white page, and
+    /// without it a dark system theme paints the page black between two documents.
+    /// </summary>
+    private const string PreferLightColorsArgument = "--blink-settings=preferredColorScheme=1";
+
+    /// <summary>
+    /// The empty page that replaces the previous message while there is none to show.
+    /// </summary>
+    private static readonly string BlankDocument = HtmlMailDocument.Build(string.Empty);
 
     /// <summary>
     /// The embedded web view, or <see langword="null"/> while it is released.
@@ -53,6 +65,8 @@ public sealed class HtmlBodyView : Border
     /// </summary>
     public HtmlBodyView()
     {
+        // The area a resized web view has not painted yet shows this, so it must match the white mail page.
+        Background = Brushes.White;
         UpdateWebView();
     }
 
@@ -89,7 +103,8 @@ public sealed class HtmlBodyView : Border
         var released = GetValue(IsReleasedProperty);
         if (!released && _webView is null)
         {
-            var webView = new NativeWebView();
+            // Shows through while a page is not painted yet; unset, it follows the window, which may be dark.
+            var webView = new NativeWebView { Background = Brushes.White };
             webView.EnvironmentRequested += OnEnvironmentRequested;
             webView.AdapterCreated += OnAdapterCreated;
             webView.AdapterDestroyed += OnAdapterDestroyed;
@@ -137,8 +152,20 @@ public sealed class HtmlBodyView : Border
     }
 
     /// <summary>
-    /// Keeps the web view off the graphics card when hardware rendering is switched off (Windows only; no such switch
-    /// is passed to the web views of the other platforms).
+    /// Builds the extra command line of the Windows web view.
+    /// </summary>
+    /// <param name="current">The arguments already requested, if any.</param>
+    /// <param name="hardwareRendering">Whether the graphics card may be used.</param>
+    /// <returns>The arguments to use.</returns>
+    internal static string BrowserArguments(string? current, bool hardwareRendering)
+    {
+        var arguments = string.IsNullOrWhiteSpace(current) ? PreferLightColorsArgument : $"{current} {PreferLightColorsArgument}";
+        return HardwareRendering.BrowserArguments(arguments, hardwareRendering)!;
+    }
+
+    /// <summary>
+    /// Sets the command line of the browser: light colors, and no graphics card when hardware rendering is switched off
+    /// (Windows only; no such switches are passed to the web views of the other platforms).
     /// </summary>
     /// <param name="sender">The web view.</param>
     /// <param name="e">The settings of the browser about to be created.</param>
@@ -147,8 +174,21 @@ public sealed class HtmlBodyView : Border
         if (e is WindowsWebView2EnvironmentRequestedEventArgs windows)
         {
             windows.AdditionalBrowserArguments =
-                HardwareRendering.BrowserArguments(windows.AdditionalBrowserArguments, HardwareRendering.IsEnabled);
+                BrowserArguments(windows.AdditionalBrowserArguments, HardwareRendering.IsEnabled);
         }
+    }
+
+    /// <summary>
+    /// Decides what the web view has to load. Without a document the previous one is replaced by an empty page,
+    /// because a hidden web view keeps its page and would show it for a moment when it appears with the next one.
+    /// </summary>
+    /// <param name="document">The document to show, if any.</param>
+    /// <param name="loaded">The document the web view holds, if any.</param>
+    /// <returns>The document to load, or <see langword="null"/> when nothing has to be loaded.</returns>
+    internal static string? NextDocument(string? document, string? loaded)
+    {
+        var target = document ?? (loaded is null ? null : BlankDocument);
+        return string.Equals(target, loaded, StringComparison.Ordinal) ? null : target;
     }
 
     /// <summary>
@@ -156,7 +196,7 @@ public sealed class HtmlBodyView : Border
     /// </summary>
     private void LoadDocument()
     {
-        if (_adapterReady && _webView is { } webView && Document is { } document && !string.Equals(document, _loadedDocument, StringComparison.Ordinal))
+        if (_adapterReady && _webView is { } webView && NextDocument(Document, _loadedDocument) is { } document)
         {
             _loadedDocument = document;
             webView.NavigateToString(document, null);
