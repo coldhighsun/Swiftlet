@@ -4,6 +4,11 @@
         xmlns:controls="using:Swiftlet.Desktop.Controls"
         xmlns:loc="using:Swiftlet.Desktop.Localization">
   <!-- Shared style classes. Font sizes are 12, 14, 16 and 20; spacing steps are 4, 8, 12, 16 and 24. -->
+  <Styles.Resources>
+    <!-- Times and counts, whose digits then line up. Other characters fall back to the usual fonts. -->
+    <FontFamily x:Key="Font.Mono">Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC</FontFamily>
+  </Styles.Resources>
+
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource Brush.WindowBg}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
@@ -51,6 +56,9 @@
   <Style Selector="TextBlock.title">
     <Setter Property="FontSize" Value="20" />
     <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
   </Style>
   <Style Selector="TextBlock.error">
     <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
@@ -149,7 +157,10 @@
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
   </Style>
 
-  <!-- Selected rows: a light accent behind normal text. -->
+  <!-- Selected rows: a light accent behind normal text, in a rounded block. -->
+  <Style Selector="TreeViewItem">
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
   <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot">
     <Setter Property="Background" Value="{DynamicResource Brush.AccentSubtle}" />
   </Style>
@@ -157,13 +168,15 @@
     <Setter Property="Background" Value="{DynamicResource Brush.AccentSubtle}" />
   </Style>
 
+  <!-- Message rows stand apart by their spacing; the selected one is outlined in the accent. -->
   <Style Selector="ListBox.messages ListBoxItem">
     <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="4,2" />
   </Style>
   <Style Selector="ListBox.messages ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="BorderThickness" Value="3,0,0,0" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="CornerRadius" Value="8" />
   </Style>
   <Style Selector="ListBox.messages ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Brush.AccentSubtle}" />

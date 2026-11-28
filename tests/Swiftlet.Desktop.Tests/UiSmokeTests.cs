@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Threading;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using Swiftlet.Desktop.Controls;
@@ -481,7 +482,7 @@ public class UiSmokeTests
                 Render(window, "main-window-double-click");
                 var row = window.GetVisualDescendants().OfType<ListBox>().Single()
                     .GetVisualDescendants().OfType<ListBoxItem>().ElementAt(1);
-                var point = row.TranslatePoint(new Point(40, 10), window)!.Value;
+                var point = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window)!.Value;
 
                 window.MouseDown(point, MouseButton.Left);
                 window.MouseUp(point, MouseButton.Left);
@@ -2443,6 +2444,134 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies a message row shows the avatar of the sender with the unread dot on it, no separator, and that the
+    /// selected row is a rounded block outlined in the accent.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_MessageRows_ShowAvatarAndRoundedSelection()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-row-avatars");
+
+                var rows = window.FindControl<ListBox>("MessageList")!.GetVisualDescendants().OfType<ListBoxItem>().ToList();
+                foreach (var row in rows)
+                {
+                    var item = (MessageItemViewModel)row.DataContext!;
+                    var avatar = row.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("avatar"));
+                    avatar.Bounds.Size.Should().Be(new Size(32, 32));
+                    Color(avatar.Background).Should().Be(Color(item.SenderBrush));
+                    ((TextBlock)avatar.Child!).Text.Should().Be(item.SenderInitial);
+                    var dot = row.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("unreadDot"));
+                    dot.Parent.Should().BeSameAs(avatar.Parent);
+                    row.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("messageRow"))
+                        .Should().ContainSingle().Which.BorderThickness.Should().Be(default(Thickness));
+
+                    var presenter = row.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>()
+                        .First(p => p.Name == "PART_ContentPresenter");
+                    presenter.CornerRadius.Should().Be(new CornerRadius(8));
+                    presenter.BorderThickness.Should().Be(new Thickness(1));
+                    Color(presenter.BorderBrush).Should().Be(
+                        row.IsSelected ? Token(window, "Brush.Accent") : Avalonia.Media.Colors.Transparent);
+                }
+
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies times and unread counts use the fixed width font, and the selected folder is a rounded block.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_TimesAndCounts_UseTheMonoFont()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-mono");
+
+                var time = window.FindControl<ListBox>("MessageList")!.GetVisualDescendants().OfType<TextBlock>()
+                    .First(t => t.Text == scenario.ViewModel.Messages[0].ListTimeText);
+                time.FontFamily.FamilyNames.Should().Contain("Cascadia Mono").And.Contain("Consolas");
+                VisibleBadges(window).Should().NotBeEmpty()
+                    .And.OnlyContain(b => b.FontFamily.FamilyNames.Contains("Cascadia Mono"));
+                var selected = window.GetVisualDescendants().OfType<TreeViewItem>().Single(i => i.IsSelected);
+                selected.GetVisualDescendants().OfType<Border>().First(b => b.Name == "PART_LayoutRoot")
+                    .CornerRadius.Should().Be(new CornerRadius(8));
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the message actions sit in a rounded tool bar in which only replying is written out.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_ReaderActions_FormAToolBarOfIcons()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario(withAi: true);
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-tool-bar", "en");
+
+                var bar = window.FindControl<Border>("ReaderActions")!;
+                bar.CornerRadius.Should().Be(new CornerRadius(12));
+                bar.BorderThickness.Should().Be(new Thickness(1));
+                var buttons = bar.GetVisualDescendants().OfType<Button>().ToList();
+                buttons.Where(b => b.GetVisualDescendants().OfType<TextBlock>().Any())
+                    .Select(UiQueries.Caption).Should().Equal("Reply");
+                buttons.Should().OnlyContain(b => !string.IsNullOrEmpty(ToolTip.GetTip(b) as string)
+                    && !string.IsNullOrEmpty(UiQueries.Caption(b)));
+                buttons.Should().OnlyContain(b => b.GetVisualDescendants().OfType<PathIcon>().Any(i => i.Data != null));
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the HTML body sits in a rounded white frame that keeps the native web view away from its corners.
+    /// </summary>
+    [Fact]
+    public async Task MessageView_HtmlBody_SitsInAWhiteFrame()
+    {
+        await DispatchAsync(
+            () =>
+            {
+                var view = new MessageView();
+                var window = new Window { Content = view };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                var body = view.GetLogicalDescendants().OfType<Swiftlet.Desktop.Controls.HtmlBodyView>().Single();
+                var frame = body.Parent.Should().BeOfType<Border>().Subject;
+                frame.CornerRadius.Should().Be(new CornerRadius(8));
+                frame.Padding.Should().Be(new Thickness(8));
+                frame.BorderThickness.Should().Be(new Thickness(1));
+                Color(frame.Background).Should().Be(Avalonia.Media.Colors.White);
+                window.Close();
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies the message actions only show while a message is open.
     /// </summary>
     [Fact]
@@ -2918,10 +3047,10 @@ public class UiSmokeTests
     }
 
     /// <summary>
-    /// Verifies the selected row has the subtle accent background and an accent bar, and the list has no grey fill.
+    /// Verifies the selected row has the subtle accent background and an accent outline, and the list has no grey fill.
     /// </summary>
     [Fact]
-    public async Task MainWindow_SelectedMessageRow_UsesSubtleAccentAndBar()
+    public async Task MainWindow_SelectedMessageRow_UsesSubtleAccentAndOutline()
     {
         await DispatchAsync(
             async () =>
@@ -2940,7 +3069,7 @@ public class UiSmokeTests
                     .First(c => c.Name == "PART_ContentPresenter");
                 Color(presenter.Background).Should().Be(Token(window, "Brush.AccentSubtle"));
                 Color(presenter.BorderBrush).Should().Be(Token(window, "Brush.Accent"));
-                presenter.BorderThickness.Left.Should().Be(3);
+                presenter.BorderThickness.Should().Be(new Thickness(1));
                 window.Close();
             },
             TestContext.Current.CancellationToken);

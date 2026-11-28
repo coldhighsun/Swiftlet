@@ -53,7 +53,7 @@
             </ItemsControl>
           </ScrollViewer>
           <TextBlock Grid.Row="2" Classes="caption" Text="{loc:Loc Reader_Time}" />
-          <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" Text="{Binding SentAtText}" />
+          <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption mono" Text="{Binding SentAtText}" />
         </Grid>
       </Grid>
       <Border Height="1" Margin="0,0,0,12" Background="{DynamicResource Brush.Border}" />
@@ -118,7 +118,11 @@
       </ItemsControl>
     </ScrollViewer>
     <Grid>
-      <ctl:HtmlBodyView Document="{Binding HtmlDocument}" IsVisible="{Binding HasHtml}" />
+      <!-- Mail is drawn on white. The native web view cannot be clipped to the corners, so the padding keeps it inside. -->
+      <Border IsVisible="{Binding HasHtml}" Background="White" Padding="8" CornerRadius="8" BorderThickness="1"
+              BorderBrush="{DynamicResource Brush.Border}">
+        <ctl:HtmlBodyView Document="{Binding HtmlDocument}" IsVisible="{Binding HasHtml}" />
+      </Border>
       <ScrollViewer IsVisible="{Binding !HasHtml}">
         <SelectableTextBlock Text="{Binding BodyText}" TextWrapping="Wrap" />
       </ScrollViewer>
