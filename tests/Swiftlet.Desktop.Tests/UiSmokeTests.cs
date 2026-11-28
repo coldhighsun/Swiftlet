@@ -591,6 +591,45 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies switching between messages keeps one HTML view in the window, because recreating it would flash, and
+    /// that the view is white like the mail page, which is what shows while the web view is still being resized.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_SwitchingMessages_KeepsOneWhiteHtmlView()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Messages[0] = TestData.Message(scenario.Account, scenario.Inbox, 1, "Hello 1", html: "<p>first</p>");
+                scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>second</p>");
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var htmlView = window.GetVisualDescendants().OfType<Swiftlet.Desktop.Controls.HtmlBodyView>().Single();
+                var firstDocument = htmlView.Document;
+                var detached = 0;
+                htmlView.DetachedFromVisualTree += (_, _) => detached++;
+
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[1];
+                await scenario.ViewModel.WhenIdleAsync();
+                Dispatcher.UIThread.RunJobs();
+
+                window.GetVisualDescendants().OfType<Swiftlet.Desktop.Controls.HtmlBodyView>().Single()
+                    .Should().BeSameAs(htmlView);
+                detached.Should().Be(0);
+                htmlView.Document.Should().NotBe(firstDocument);
+                htmlView.Background.Should().Be(Avalonia.Media.Brushes.White);
+                htmlView.Child.Should().BeOfType<NativeWebView>().Which.Background.Should().Be(Avalonia.Media.Brushes.White);
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies hiding the window gives up the web view only when the setting says so, and showing creates it again.
     /// </summary>
     /// <param name="enabled">Whether the setting is on.</param>
