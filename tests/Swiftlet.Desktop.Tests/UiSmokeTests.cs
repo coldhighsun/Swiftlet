@@ -2534,6 +2534,7 @@ public class UiSmokeTests
                 var bar = window.FindControl<Border>("ReaderActions")!;
                 bar.CornerRadius.Should().Be(new CornerRadius(12));
                 bar.BorderThickness.Should().Be(new Thickness(1));
+                bar.Margin.Should().Be(new Thickness(8, 8, 8, 0), "the message below has a margin of its own, and its text needs the height");
                 var buttons = bar.GetVisualDescendants().OfType<Button>().ToList();
                 buttons.Where(b => b.GetVisualDescendants().OfType<TextBlock>().Any())
                     .Select(UiQueries.Caption).Should().Equal("Reply");

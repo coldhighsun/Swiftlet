@@ -494,7 +494,8 @@
               </Button>
             </StackPanel>
           </Border>
-          <Border x:Name="ReaderActions" Classes="toolbar" ctl:Entrance.Effect="Fade" DockPanel.Dock="Top" Margin="8"
+          <!-- No space below: the message has its own margin, and its text needs the height in the lowest window. -->
+          <Border x:Name="ReaderActions" Classes="toolbar" ctl:Entrance.Effect="Fade" DockPanel.Dock="Top" Margin="8,8,8,0"
                   HorizontalAlignment="Left" IsVisible="{Binding !IsNoMessageSelected}">
           <WrapPanel>
             <Button Classes="icon" Command="{Binding ReplyCommand}"
