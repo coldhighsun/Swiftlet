@@ -610,7 +610,7 @@ internal sealed class FakeAppSettings : IAppSettings
     public string Theme { get; set; } = ThemePreference.System;
 
     /// <inheritdoc />
-    public string ColorScheme { get; set; } = Swiftlet.Desktop.Settings.ColorScheme.Ocean;
+    public string ColorScheme { get; set; } = Swiftlet.Desktop.Settings.ColorScheme.Aurora;
 
     /// <inheritdoc />
     public void SetColorScheme(string value)

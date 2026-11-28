@@ -6,7 +6,12 @@ namespace Swiftlet.Desktop.Settings;
 public static class ColorScheme
 {
     /// <summary>
-    /// The default teal scheme.
+    /// A deep blue scheme with a bright cyan accent.
+    /// </summary>
+    public const string Aurora = "aurora";
+
+    /// <summary>
+    /// A teal scheme.
     /// </summary>
     public const string Ocean = "ocean";
 
@@ -31,18 +36,23 @@ public static class ColorScheme
     public const string Graphite = "graphite";
 
     /// <summary>
+    /// The scheme used while none was chosen.
+    /// </summary>
+    public const string Default = Aurora;
+
+    /// <summary>
     /// Gets every scheme in the order the picker lists them.
     /// </summary>
-    public static IReadOnlyList<string> All { get; } = [Ocean, Indigo, Forest, Sand, Graphite];
+    public static IReadOnlyList<string> All { get; } = [Aurora, Ocean, Indigo, Forest, Sand, Graphite];
 
     /// <summary>
     /// Maps a stored value to a known scheme.
     /// </summary>
     /// <param name="value">The stored value.</param>
-    /// <returns>The value when it is known, otherwise <see cref="Ocean"/>.</returns>
+    /// <returns>The value when it is known, otherwise <see cref="Default"/>.</returns>
     public static string Normalize(string? value)
     {
-        return value is Indigo or Forest or Sand or Graphite ? value : Ocean;
+        return value is Aurora or Ocean or Indigo or Forest or Sand or Graphite ? value : Default;
     }
 
     /// <summary>
@@ -54,11 +64,12 @@ public static class ColorScheme
     {
         return Normalize(scheme) switch
         {
+            Ocean => "#0E7C9B",
             Indigo => "#4655B5",
             Forest => "#2E7D4F",
             Sand => "#A4541F",
             Graphite => "#3F4954",
-            _ => "#0E7C9B",
+            _ => "#07749A",
         };
     }
 }

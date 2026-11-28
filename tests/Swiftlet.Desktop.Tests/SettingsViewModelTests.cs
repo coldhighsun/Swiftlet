@@ -867,9 +867,9 @@ public class SettingsViewModelTests
     /// Verifies a settings file without a color scheme uses the default one.
     /// </summary>
     [Fact]
-    public void AppSettings_ColorSchemeMissing_IsOcean()
+    public void AppSettings_ColorSchemeMissing_IsAurora()
     {
-        WithSettingsFile(null, path => new AppSettings(path).ColorScheme.Should().Be(ColorScheme.Ocean));
+        WithSettingsFile(null, path => new AppSettings(path).ColorScheme.Should().Be(ColorScheme.Aurora));
     }
 
     /// <summary>
@@ -898,15 +898,26 @@ public class SettingsViewModelTests
     [InlineData("{\"language\":\"en\",\"colorScheme\":\"neon\"}")]
     [InlineData("{\"language\":\"en\",\"colorScheme\":5}")]
     [InlineData("{\"language\":\"en\",\"colorScheme\":{}}")]
-    public void AppSettings_ColorSchemeUnusable_IsOceanAndKeepsOtherSettings(string json)
+    public void AppSettings_ColorSchemeUnusable_IsAuroraAndKeepsOtherSettings(string json)
     {
         WithSettingsFile(json, path =>
         {
             var settings = new AppSettings(path);
 
-            settings.ColorScheme.Should().Be(ColorScheme.Ocean);
+            settings.ColorScheme.Should().Be(ColorScheme.Aurora);
             settings.Load().Should().Be("en");
         });
+    }
+
+    /// <summary>
+    /// Verifies the former default scheme, once saved, is kept and not replaced by the new default.
+    /// </summary>
+    [Fact]
+    public void AppSettings_ColorSchemeOceanStored_StaysOcean()
+    {
+        WithSettingsFile(
+            "{\"colorScheme\":\"ocean\"}",
+            path => new AppSettings(path).ColorScheme.Should().Be(ColorScheme.Ocean));
     }
 
     /// <summary>
@@ -919,7 +930,7 @@ public class SettingsViewModelTests
         var applier = new FakeThemeApplier();
         var viewModel = new SettingsViewModel(settings, TestLocalizer.English(), new FakeRemoteImageRules(), themeApplier: applier);
         viewModel.ColorSchemeOptions.Select(o => o.Code).Should().Equal(ColorScheme.All);
-        viewModel.ColorSchemeOptions.Select(o => o.DisplayName).Should().Equal("Ocean", "Indigo", "Forest", "Sand", "Graphite");
+        viewModel.ColorSchemeOptions.Select(o => o.DisplayName).Should().Equal("Aurora", "Ocean", "Indigo", "Forest", "Sand", "Graphite");
         viewModel.SelectedColorScheme.Code.Should().Be(ColorScheme.Sand);
         applier.AppliedSchemes.Should().BeEmpty();
 
@@ -942,7 +953,7 @@ public class SettingsViewModelTests
 
         viewModel.SelectedColorScheme = viewModel.ColorSchemeOptions.Single(o => o.Code == ColorScheme.Indigo);
 
-        viewModel.SelectedColorScheme.Code.Should().Be(ColorScheme.Ocean);
+        viewModel.SelectedColorScheme.Code.Should().Be(ColorScheme.Aurora);
         viewModel.ErrorText.Should().Contain("disk full");
         applier.AppliedSchemes.Should().BeEmpty();
     }
@@ -958,7 +969,7 @@ public class SettingsViewModelTests
 
         localizer.SetPreference("zh-Hans");
 
-        viewModel.ColorSchemeOptions.Select(o => o.DisplayName).Should().Equal("海青", "靛蓝", "松绿", "暖砂", "石墨");
+        viewModel.ColorSchemeOptions.Select(o => o.DisplayName).Should().Equal("极光", "海青", "靛蓝", "松绿", "暖砂", "石墨");
     }
 
     /// <summary>

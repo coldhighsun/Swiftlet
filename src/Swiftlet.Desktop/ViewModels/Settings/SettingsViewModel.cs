@@ -104,6 +104,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         SelectedTheme = ThemeOptions.First(o => o.Code == settings.Theme);
         ColorSchemeOptions =
         [
+            Scheme(ColorScheme.Aurora, () => localizer["Settings_ColorSchemeAurora"]),
             Scheme(ColorScheme.Ocean, () => localizer["Settings_ColorSchemeOcean"]),
             Scheme(ColorScheme.Indigo, () => localizer["Settings_ColorSchemeIndigo"]),
             Scheme(ColorScheme.Forest, () => localizer["Settings_ColorSchemeForest"]),

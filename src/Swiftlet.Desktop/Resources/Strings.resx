@@ -257,6 +257,7 @@
   <data name="Settings_ThemeLight" xml:space="preserve"><value>Light</value></data>
   <data name="Settings_ThemeDark" xml:space="preserve"><value>Dark</value></data>
   <data name="Settings_ColorScheme" xml:space="preserve"><value>Color scheme</value></data>
+  <data name="Settings_ColorSchemeAurora" xml:space="preserve"><value>Aurora</value></data>
   <data name="Settings_ColorSchemeOcean" xml:space="preserve"><value>Ocean</value></data>
   <data name="Settings_ColorSchemeIndigo" xml:space="preserve"><value>Indigo</value></data>
   <data name="Settings_ColorSchemeForest" xml:space="preserve"><value>Forest</value></data>

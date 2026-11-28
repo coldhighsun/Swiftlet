@@ -257,6 +257,7 @@
   <data name="Settings_ThemeLight" xml:space="preserve"><value>浅色</value></data>
   <data name="Settings_ThemeDark" xml:space="preserve"><value>深色</value></data>
   <data name="Settings_ColorScheme" xml:space="preserve"><value>配色</value></data>
+  <data name="Settings_ColorSchemeAurora" xml:space="preserve"><value>极光</value></data>
   <data name="Settings_ColorSchemeOcean" xml:space="preserve"><value>海青</value></data>
   <data name="Settings_ColorSchemeIndigo" xml:space="preserve"><value>靛蓝</value></data>
   <data name="Settings_ColorSchemeForest" xml:space="preserve"><value>松绿</value></data>

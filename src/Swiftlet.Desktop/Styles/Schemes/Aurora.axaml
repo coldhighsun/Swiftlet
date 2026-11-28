@@ -1,0 +1,39 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- The aurora color scheme, the default one: deep blue-black with a bright cyan accent in the dark theme. It lies
+       over Colors.axaml and defines the same keys. -->
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="Brush.Accent">#07749A</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.AccentHover">#06617F</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.AccentText">#05607F</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.OnAccent">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.AccentSubtle">#DCF3FA</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.WindowBg">#EEF3F9</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.SidebarBg">#EEF3F9</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.Surface">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.Border">#D8E1EC</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.TextPrimary">#0F1A2B</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.TextSecondary">#4F5F76</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.Danger">#C0392B</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.Star">#D98E04</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.WarningBg">#FFF4D6</SolidColorBrush>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="Brush.Accent">#38D6F5</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.AccentHover">#6CE2F8</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.AccentText">#38D6F5</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.OnAccent">#04222B</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.AccentSubtle">#12304A</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.WindowBg">#070B14</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.SidebarBg">#070B14</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.Surface">#0E1524</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.Border">#1F2C45</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.TextPrimary">#E6EEFA</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.TextSecondary">#8C9BB5</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.Danger">#FF7A6B</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.Star">#F2B33D</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.WarningBg">#3A2F12</SolidColorBrush>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

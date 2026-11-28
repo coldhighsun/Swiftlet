@@ -157,6 +157,8 @@ public class ThemeTests
                 try
                 {
                     Check(dark ? "#4FB8D4" : "#0E7C9B");
+                    applier.ApplyColorScheme(ColorScheme.Aurora);
+                    Check(dark ? "#38D6F5" : "#07749A");
                     applier.ApplyColorScheme(ColorScheme.Indigo);
                     Check(dark ? "#97A6F5" : "#4655B5");
                     applier.ApplyColorScheme(ColorScheme.Sand);

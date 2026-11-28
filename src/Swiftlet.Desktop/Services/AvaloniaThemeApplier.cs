@@ -65,11 +65,12 @@ public sealed class AvaloniaThemeApplier : IThemeApplier
     /// Gets where the colors of a scheme are defined.
     /// </summary>
     /// <param name="scheme">One of the <see cref="ColorScheme"/> values.</param>
-    /// <returns>The resource, or <see langword="null"/> for the default scheme, whose colors are always loaded.</returns>
+    /// <returns>The resource, or <see langword="null"/> for the ocean scheme, whose colors are always loaded.</returns>
     public static Uri? DictionaryUri(string scheme)
     {
         var name = ColorScheme.Normalize(scheme) switch
         {
+            ColorScheme.Aurora => "Aurora",
             ColorScheme.Indigo => "Indigo",
             ColorScheme.Forest => "Forest",
             ColorScheme.Sand => "Sand",
