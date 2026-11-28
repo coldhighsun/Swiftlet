@@ -56,43 +56,6 @@
           <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" Text="{Binding SentAtText}" />
         </Grid>
       </Grid>
-      <!-- One row and the edge of a second: many attachments scroll instead of pushing the body out of sight. -->
-      <ScrollViewer x:Name="AttachmentScroller" MaxHeight="76" HorizontalScrollBarVisibility="Disabled"
-                    IsVisible="{Binding HasAttachments}" DataContextChanged="OnAttachmentsDataContextChanged">
-        <ItemsControl ItemsSource="{Binding Attachments}" Margin="0,0,12,0">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate DataType="main:AttachmentItemViewModel">
-              <!-- One card with two buttons: the file opens it, the arrow saves it. -->
-              <Border Margin="0,0,8,8" CornerRadius="12" Padding="4"
-                      Background="{DynamicResource Brush.WindowBg}" BorderThickness="1"
-                      BorderBrush="{DynamicResource Brush.Border}">
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                  <Button Classes="attachment" Command="{Binding OpenCommand}" Padding="8,4" Background="Transparent" Cursor="Hand"
-                          AutomationProperties.Name="{Binding Label}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <PathIcon Data="{StaticResource Icon.Attach}" />
-                      <StackPanel>
-                        <TextBlock Text="{Binding FileName}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Classes="caption" Text="{Binding SizeText}" />
-                      </StackPanel>
-                    </StackPanel>
-                  </Button>
-                  <Button Classes="icon" Command="{Binding SaveCommand}" VerticalAlignment="Center"
-                          ToolTip.Tip="{loc:Loc Reader_DownloadAttachment}"
-                          AutomationProperties.Name="{loc:Loc Reader_DownloadAttachment}">
-                    <PathIcon Data="{StaticResource Icon.Download}" />
-                  </Button>
-                </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
       <Border Height="1" Margin="0,0,0,12" Background="{DynamicResource Brush.Border}" />
     </StackPanel>
     <!-- In the layout, not in a popup: the native web view below would cover one. -->
@@ -115,6 +78,45 @@
         <TextBlock Text="{loc:Loc Reader_RemoteImagesBlocked}" VerticalAlignment="Center" TextWrapping="Wrap" />
       </DockPanel>
     </Border>
+    <!-- Below the body, so its top edge stays put: a moving one shifts the previous message, which the web view keeps
+         on screen until the next one is painted. At most one row and the edge of a second, so many attachments scroll
+         instead of squeezing the body. -->
+    <ScrollViewer x:Name="AttachmentScroller" DockPanel.Dock="Bottom" Margin="0,12,0,-8" MaxHeight="76" HorizontalScrollBarVisibility="Disabled"
+                  IsVisible="{Binding HasAttachments}" DataContextChanged="OnAttachmentsDataContextChanged">
+      <ItemsControl ItemsSource="{Binding Attachments}" Margin="0,0,12,0">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="main:AttachmentItemViewModel">
+            <!-- One card with two buttons: the file opens it, the arrow saves it. -->
+            <Border Margin="0,0,8,8" CornerRadius="12" Padding="4"
+                    Background="{DynamicResource Brush.WindowBg}" BorderThickness="1"
+                    BorderBrush="{DynamicResource Brush.Border}">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button Classes="attachment" Command="{Binding OpenCommand}" Padding="8,4" Background="Transparent" Cursor="Hand"
+                        AutomationProperties.Name="{Binding Label}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource Icon.Attach}" />
+                    <StackPanel>
+                      <TextBlock Text="{Binding FileName}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="caption" Text="{Binding SizeText}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Button>
+                <Button Classes="icon" Command="{Binding SaveCommand}" VerticalAlignment="Center"
+                        ToolTip.Tip="{loc:Loc Reader_DownloadAttachment}"
+                        AutomationProperties.Name="{loc:Loc Reader_DownloadAttachment}">
+                  <PathIcon Data="{StaticResource Icon.Download}" />
+                </Button>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
     <Grid>
       <ctl:HtmlBodyView Document="{Binding HtmlDocument}" IsVisible="{Binding HasHtml}" />
       <ScrollViewer IsVisible="{Binding !HasHtml}">
