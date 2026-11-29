@@ -54,6 +54,8 @@
   <data name="Preview_DownloadOnly" xml:space="preserve"><value>Cannot be opened directly. Use the download button.</value></data>
   <data name="Preview_MoreEntries" xml:space="preserve"><value>… and {0} more</value></data>
   <data name="Reader_LoadImages" xml:space="preserve"><value>Load images</value></data>
+  <data name="Reader_ShowOriginalColors" xml:space="preserve"><value>Show original colors</value></data>
+  <data name="Reader_ShowDarkColors" xml:space="preserve"><value>Show in dark colors</value></data>
   <data name="Reader_AlwaysAllowSender" xml:space="preserve"><value>Always load images from {0}</value></data>
   <data name="Reader_AlwaysAllowDomain" xml:space="preserve"><value>Always load images from senders at {0}</value></data>
 

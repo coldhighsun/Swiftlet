@@ -317,6 +317,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(Subject));
         OnPropertyChanged(nameof(ListTimeText));
+        OnPropertyChanged(nameof(ToggleColorsText));
         RefreshPriority();
         RefreshContacts();
     }
@@ -377,7 +378,52 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>
     /// Gets the complete HTML document for the embedded web view, or <see langword="null"/> when the message has no HTML body.
     /// </summary>
-    public string? HtmlDocument => HasHtml ? HtmlMailDocument.Build(Message.BodyHtml!, AllowRemoteImages, InlineImages) : null;
+    public string? HtmlDocument => HasHtml
+        ? HtmlMailDocument.Build(Message.BodyHtml!, AllowRemoteImages, InlineImages, IsDarkBody)
+        : null;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the application theme is dark.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDarkBody))]
+    [NotifyPropertyChangedFor(nameof(HtmlDocument))]
+    [NotifyPropertyChangedFor(nameof(ToggleColorsText))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleColorsCommand))]
+    public partial bool IsDarkTheme { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the user wants this message in its own colors despite a dark theme.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDarkBody))]
+    [NotifyPropertyChangedFor(nameof(HtmlDocument))]
+    [NotifyPropertyChangedFor(nameof(ToggleColorsText))]
+    public partial bool ShowOriginalColors { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the HTML body is shown dark.
+    /// </summary>
+    public bool IsDarkBody => IsDarkTheme && !ShowOriginalColors;
+
+    /// <summary>
+    /// Gets what the color button does next.
+    /// </summary>
+    public string ToggleColorsText => IsDarkBody
+        ? _localizer["Reader_ShowOriginalColors"]
+        : _localizer["Reader_ShowDarkColors"];
+
+    /// <summary>
+    /// Gets a value indicating whether there is a choice of colors: an HTML body in a dark theme. A light theme shows
+    /// every mail in its own colors, and plain text simply follows the theme.
+    /// </summary>
+    private bool HasColorChoice => IsDarkTheme && HasHtml;
+
+    /// <summary>
+    /// Switches this message between the dark view and its own colors.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(HasColorChoice))]
+    private void ToggleColors() => ShowOriginalColors = !ShowOriginalColors;
 
     /// <summary>
     /// Gets the images embedded in the message that were downloaded so far, keyed by normalized content identifier.

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Platform;
 using Swiftlet.Desktop.Hosting;
 using Swiftlet.Desktop.Html;
@@ -20,14 +21,21 @@ public sealed class HtmlBodyView : Border
         AvaloniaProperty.Register<HtmlBodyView, string?>(nameof(Document));
 
     /// <summary>
+    /// Identifies the <see cref="IsDark"/> property.
+    /// </summary>
+    public static readonly StyledProperty<bool> IsDarkProperty =
+        AvaloniaProperty.Register<HtmlBodyView, bool>(nameof(IsDark));
+
+    /// <summary>
     /// Identifies the inherited attached property that makes every view below an element give up its web view.
     /// </summary>
     public static readonly AttachedProperty<bool> IsReleasedProperty =
         AvaloniaProperty.RegisterAttached<HtmlBodyView, Control, bool>("IsReleased", inherits: true);
 
     /// <summary>
-    /// The browser switch that makes pages prefer light colors (1 is "light"). Mail is shown on a white page, and
-    /// without it a dark system theme paints the page black between two documents.
+    /// The browser switch that makes pages prefer light colors (1 is "light"). A mail is drawn light, also when it is
+    /// inverted for a dark view afterwards, and without it a dark system theme paints the page black between two
+    /// documents.
     /// </summary>
     private const string PreferLightColorsArgument = "--blink-settings=preferredColorScheme=1";
 
@@ -35,6 +43,16 @@ public sealed class HtmlBodyView : Border
     /// The empty page that replaces the previous message while there is none to show.
     /// </summary>
     private static readonly string BlankDocument = HtmlMailDocument.Build(string.Empty);
+
+    /// <summary>
+    /// The empty page of a dark view.
+    /// </summary>
+    private static readonly string DarkBlankDocument = HtmlMailDocument.Build(string.Empty, dark: true);
+
+    /// <summary>
+    /// What shows through where a dark page is not painted yet.
+    /// </summary>
+    private static readonly IBrush DarkBrush = new ImmutableSolidColorBrush(Color.Parse(HtmlMailDocument.DarkPageColor));
 
     /// <summary>
     /// The embedded web view, or <see langword="null"/> while it is released.
@@ -58,6 +76,7 @@ public sealed class HtmlBodyView : Border
     {
         DocumentProperty.Changed.AddClassHandler<HtmlBodyView>((view, _) => view.LoadDocument());
         IsReleasedProperty.Changed.AddClassHandler<HtmlBodyView>((view, _) => view.UpdateWebView());
+        IsDarkProperty.Changed.AddClassHandler<HtmlBodyView>((view, _) => view.UpdateColors());
     }
 
     /// <summary>
@@ -65,9 +84,34 @@ public sealed class HtmlBodyView : Border
     /// </summary>
     public HtmlBodyView()
     {
-        // The area a resized web view has not painted yet shows this, so it must match the white mail page.
-        Background = Brushes.White;
+        UpdateColors();
         UpdateWebView();
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the document is a dark one, which decides what shows around it.
+    /// </summary>
+    public bool IsDark
+    {
+        get => GetValue(IsDarkProperty);
+        set => SetValue(IsDarkProperty, value);
+    }
+
+    /// <summary>
+    /// Gets the color of the page for the current mode.
+    /// </summary>
+    private IBrush PageBrush => IsDark ? DarkBrush : Brushes.White;
+
+    /// <summary>
+    /// Paints the surroundings like the page. The area a resized web view has not painted yet shows them.
+    /// </summary>
+    private void UpdateColors()
+    {
+        Background = PageBrush;
+        _webView?.Background = PageBrush;
+
+        // Without a document the loaded page is the blank one, which has to change with the mode.
+        LoadDocument();
     }
 
     /// <summary>
@@ -104,7 +148,7 @@ public sealed class HtmlBodyView : Border
         if (!released && _webView is null)
         {
             // Shows through while a page is not painted yet; unset, it follows the window, which may be dark.
-            var webView = new NativeWebView { Background = Brushes.White };
+            var webView = new NativeWebView { Background = PageBrush };
             webView.EnvironmentRequested += OnEnvironmentRequested;
             webView.AdapterCreated += OnAdapterCreated;
             webView.AdapterDestroyed += OnAdapterDestroyed;
@@ -184,10 +228,11 @@ public sealed class HtmlBodyView : Border
     /// </summary>
     /// <param name="document">The document to show, if any.</param>
     /// <param name="loaded">The document the web view holds, if any.</param>
+    /// <param name="dark">Whether an empty page has to be a dark one.</param>
     /// <returns>The document to load, or <see langword="null"/> when nothing has to be loaded.</returns>
-    internal static string? NextDocument(string? document, string? loaded)
+    internal static string? NextDocument(string? document, string? loaded, bool dark = false)
     {
-        var target = document ?? (loaded is null ? null : BlankDocument);
+        var target = document ?? (loaded is null ? null : dark ? DarkBlankDocument : BlankDocument);
         return string.Equals(target, loaded, StringComparison.Ordinal) ? null : target;
     }
 
@@ -196,7 +241,7 @@ public sealed class HtmlBodyView : Border
     /// </summary>
     private void LoadDocument()
     {
-        if (_adapterReady && _webView is { } webView && NextDocument(Document, _loadedDocument) is { } document)
+        if (_adapterReady && _webView is { } webView && NextDocument(Document, _loadedDocument, IsDark) is { } document)
         {
             _loadedDocument = document;
             webView.NavigateToString(document, null);

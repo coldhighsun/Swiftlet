@@ -547,6 +547,17 @@
               </Button.Flyout>
               <PathIcon Data="{StaticResource Icon.Tag}" />
             </Button>
+            <!-- Always present, so that no other button moves; enabled only for an HTML message in the dark theme. -->
+            <Button x:Name="ColorToggle" Classes="icon" Command="{Binding SelectedMessage.ToggleColorsCommand}"
+                    ToolTip.Tip="{Binding SelectedMessage.ToggleColorsText}"
+                    AutomationProperties.Name="{Binding SelectedMessage.ToggleColorsText}">
+              <Panel>
+                <PathIcon Data="{StaticResource Icon.Sun}"
+                          IsVisible="{Binding SelectedMessage.IsDarkBody, FallbackValue=False}" />
+                <PathIcon Data="{StaticResource Icon.Moon}"
+                          IsVisible="{Binding !SelectedMessage.IsDarkBody, FallbackValue=False}" />
+              </Panel>
+            </Button>
             <Button Classes="icon" Command="{Binding OpenHtmlCommand}"
                     ToolTip.Tip="{loc:Loc Toolbar_ViewInBrowser}" AutomationProperties.Name="{loc:Loc Toolbar_ViewInBrowser}">
               <PathIcon Data="{StaticResource Icon.Browser}" />

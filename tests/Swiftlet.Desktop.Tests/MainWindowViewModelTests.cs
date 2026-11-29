@@ -85,8 +85,14 @@ public class MainWindowViewModelTests
                 Logger,
                 Clock,
                 new Swiftlet.Desktop.Services.ContactDirectory(Dispatcher, settings: Settings),
-                aiAssist);
+                aiAssist,
+                ColorMode);
         }
+
+        /// <summary>
+        /// Gets the theme the message bodies follow; light until a test changes it.
+        /// </summary>
+        public FakeColorModeSource ColorMode { get; } = new();
 
         /// <summary>
         /// Gets the settings the contact names follow.
@@ -1761,6 +1767,111 @@ public class MainWindowViewModelTests
         remote.HtmlDocument.Should().Contain("img-src data: https: http:");
         raised.Should().Contain(["HtmlDocument", "HasBlockedRemoteImages"]);
         plain.AllowRemoteImages.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies listed messages follow the app theme, and only an HTML message in a dark theme can be switched to its original colors.
+    /// </summary>
+    /// <param name="dark">Whether the app theme is dark.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HtmlDocument_AppTheme_DecidesTheColorsOfTheBody(bool dark)
+    {
+        var scenario = new Scenario();
+        scenario.ColorMode.IsDark = dark;
+        scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
+        await scenario.StartAsync();
+        var html = scenario.ViewModel.Messages[0];
+        var text = scenario.ViewModel.Messages[1];
+
+        html.IsDarkBody.Should().Be(dark);
+        html.HtmlDocument.Should().Be(Swiftlet.Desktop.Html.HtmlMailDocument.Build("<p>rich</p>", dark: dark));
+        html.ToggleColorsCommand.CanExecute(null).Should().Be(dark);
+        html.ToggleColorsText.Should().Be(scenario.Localizer[dark ? "Reader_ShowOriginalColors" : "Reader_ShowDarkColors"]);
+        text.ToggleColorsCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies the command switches one message to its original colors and back.
+    /// </summary>
+    [Fact]
+    public async Task ToggleColorsCommand_DarkTheme_SwitchesThatMessageOnly()
+    {
+        var scenario = new Scenario();
+        scenario.ColorMode.IsDark = true;
+        scenario.Messages[0] = TestData.Message(scenario.Account, scenario.Inbox, 1, "Hello 1", html: "<p>one</p>");
+        scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>two</p>");
+        await scenario.StartAsync();
+        var item = scenario.ViewModel.Messages[0];
+        var other = scenario.ViewModel.Messages[1];
+        item.ToggleColorsText.Should().Be(scenario.Localizer["Reader_ShowOriginalColors"]);
+        var raised = new List<string?>();
+        item.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        item.ToggleColorsCommand.Execute(null);
+
+        item.IsDarkBody.Should().BeFalse();
+        item.HtmlDocument.Should().Be(Swiftlet.Desktop.Html.HtmlMailDocument.Build("<p>two</p>"));
+        item.ToggleColorsText.Should().Be(scenario.Localizer["Reader_ShowDarkColors"]);
+        raised.Should().Contain(["HtmlDocument", "IsDarkBody", "ToggleColorsText"]);
+        other.IsDarkBody.Should().BeTrue();
+
+        item.ToggleColorsCommand.Execute(null);
+
+        item.IsDarkBody.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies a theme change reaches listed messages and message windows, and keeps a chosen original view.
+    /// </summary>
+    [Fact]
+    public async Task ColorModeChanged_ListedAndWindowMessages_FollowTheTheme()
+    {
+        var scenario = new Scenario();
+        scenario.Messages[0] = TestData.Message(scenario.Account, scenario.Inbox, 1, "Hello 1", html: "<p>one</p>");
+        scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>two</p>");
+        scenario.Messages[0].SetLabels([scenario.Work]);
+        await scenario.StartAsync();
+        scenario.ViewModel.OpenMessageWindow(scenario.ViewModel.Messages[0]);
+        var windowed = scenario.Dialogs.MessageWindows.Single().Item;
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.TreeRoots.OfType<LabelNodeViewModel>().Single();
+        await scenario.ViewModel.WhenIdleAsync();
+        var listed = scenario.ViewModel.Messages.Single();
+        listed.Should().NotBeSameAs(windowed);
+        var enabledChanges = 0;
+        windowed.ToggleColorsCommand.CanExecuteChanged += (_, _) => enabledChanges++;
+
+        scenario.ColorMode.IsDark = true;
+
+        enabledChanges.Should().BePositive();
+        windowed.ToggleColorsCommand.CanExecute(null).Should().BeTrue();
+
+        listed.IsDarkBody.Should().BeTrue();
+        windowed.IsDarkBody.Should().BeTrue();
+
+        windowed.ToggleColorsCommand.Execute(null);
+        scenario.ColorMode.IsDark = false;
+        scenario.ColorMode.IsDark = true;
+
+        windowed.IsDarkBody.Should().BeFalse();
+        listed.IsDarkBody.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies a disposed view model no longer listens to the theme.
+    /// </summary>
+    [Fact]
+    public async Task ColorModeChanged_AfterDispose_DoesNothing()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        var item = scenario.ViewModel.Messages[0];
+        scenario.ViewModel.Dispose();
+
+        scenario.ColorMode.IsDark = true;
+
+        item.IsDarkTheme.Should().BeFalse();
     }
 
     /// <summary>

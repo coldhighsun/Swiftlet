@@ -21,7 +21,8 @@ public static partial class HtmlMailDocument
     private const string PolicyWithRemoteImages = "default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'";
 
     /// <summary>
-    /// The base style: a white page (mail is written for a light background), wrapping long words and scaled images.
+    /// The base style: a white page (mail is written for a light background; a dark view inverts it afterwards),
+    /// wrapping long words and scaled images.
     /// </summary>
     private const string BaseStyle =
         "html{color-scheme:light}body{margin:0;padding:8px;background:#fff;color:#000;"
@@ -29,23 +30,45 @@ public static partial class HtmlMailDocument
         + "img{max-width:100%;height:auto}";
 
     /// <summary>
+    /// The color of the page behind a mail shown dark. It equals the light gray of <see cref="DarkStyle"/> after inversion.
+    /// </summary>
+    public const string DarkPageColor = "#1e1e1e";
+
+    /// <summary>
+    /// Turns the colors of an element around: light becomes dark, while the hues stay roughly what they were.
+    /// </summary>
+    private const string Inversion = "filter:invert(1) hue-rotate(180deg)!important";
+
+    /// <summary>
+    /// Added after <see cref="BaseStyle"/> to show a mail dark. The body is inverted with whatever colors the mail
+    /// brings, and pictures are inverted once more so that they look as sent. The page itself is not filtered, because
+    /// browser engines differ in whether a filter on the root element covers its background.
+    /// </summary>
+    private const string DarkStyle =
+        "html{min-height:100%;background:" + DarkPageColor + "!important}"
+        + "body{min-height:100vh;box-sizing:border-box;background:#e1e1e1;" + Inversion + "}"
+        + "img,video,svg{" + Inversion + "}";
+
+    /// <summary>
     /// Wraps an HTML body in a complete document with the restrictive policy and the base style.
     /// </summary>
     /// <param name="html">The HTML body of the message.</param>
     /// <param name="allowRemoteImages">Whether images may be loaded from the web (this tells the sender the mail was opened).</param>
     /// <param name="inlineImages">The images embedded in the message, keyed by normalized content identifier, or <see langword="null"/>.</param>
+    /// <param name="dark">Whether the mail is shown light on dark instead of in its own colors.</param>
     /// <returns>A complete HTML document.</returns>
     public static string Build(
         string html,
         bool allowRemoteImages = false,
-        IReadOnlyDictionary<string, InlineImage>? inlineImages = null)
+        IReadOnlyDictionary<string, InlineImage>? inlineImages = null,
+        bool dark = false)
     {
         ArgumentNullException.ThrowIfNull(html);
         var body = inlineImages is { Count: > 0 } ? ReplaceInlineImages(html, inlineImages) : html;
         return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
             + $"<meta http-equiv=\"Content-Security-Policy\" content=\"{(allowRemoteImages ? PolicyWithRemoteImages : Policy)}\">"
             + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            + $"<style>{BaseStyle}</style></head><body>{body}</body></html>";
+            + $"<style>{BaseStyle}{(dark ? DarkStyle : string.Empty)}</style></head><body>{body}</body></html>";
     }
 
     /// <summary>

@@ -118,10 +118,13 @@
       </ItemsControl>
     </ScrollViewer>
     <Grid>
-      <!-- Mail is drawn on white. The native web view cannot be clipped to the corners, so the padding keeps it inside. -->
-      <Border IsVisible="{Binding HasHtml}" Background="White" Padding="8" CornerRadius="8" BorderThickness="1"
-              BorderBrush="{DynamicResource Brush.Border}">
-        <ctl:HtmlBodyView Document="{Binding HtmlDocument}" IsVisible="{Binding HasHtml}" />
+      <!-- The frame has the color of the page, white or dark. The native web view cannot be clipped to the corners, so
+           the padding keeps it inside. -->
+      <Border IsVisible="{Binding HasHtml}" Background="{Binding #HtmlBody.Background}" Padding="8" CornerRadius="8"
+              BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}">
+        <!-- The mode comes first, so that the surroundings change before the document is loaded. -->
+        <ctl:HtmlBodyView x:Name="HtmlBody" IsDark="{Binding IsDarkBody}" Document="{Binding HtmlDocument}"
+                          IsVisible="{Binding HasHtml}" />
       </Border>
       <ScrollViewer IsVisible="{Binding !HasHtml}">
         <SelectableTextBlock Text="{Binding BodyText}" TextWrapping="Wrap" />

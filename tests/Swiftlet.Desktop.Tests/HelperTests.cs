@@ -154,6 +154,32 @@ public class HelperTests
     }
 
     /// <summary>
+    /// Verifies a light document, the default, carries no color filter.
+    /// </summary>
+    [Fact]
+    public void Build_Light_AddsNoColorFilter()
+    {
+        var document = HtmlMailDocument.Build("<p>x</p>");
+
+        document.Should().Be(HtmlMailDocument.Build("<p>x</p>", dark: false)).And.NotContain("filter:");
+    }
+
+    /// <summary>
+    /// Verifies a dark document inverts the page, restores the pictures and keeps the restrictive policy.
+    /// </summary>
+    [Fact]
+    public void Build_Dark_InvertsThePageAndRestoresPictures()
+    {
+        var document = HtmlMailDocument.Build("<p>x</p>", dark: true);
+
+        document.Should().Contain($"html{{min-height:100%;background:{HtmlMailDocument.DarkPageColor}!important}}")
+            .And.Contain("body{min-height:100vh;box-sizing:border-box;background:#e1e1e1;filter:invert(1) hue-rotate(180deg)!important}")
+            .And.Contain("img,video,svg{filter:invert(1) hue-rotate(180deg)!important}")
+            .And.Contain("default-src 'none'; img-src data:;")
+            .And.Contain("<p>x</p>");
+    }
+
+    /// <summary>
     /// Verifies reply and forward subjects are not prefixed twice.
     /// </summary>
     /// <param name="subject">The original subject.</param>

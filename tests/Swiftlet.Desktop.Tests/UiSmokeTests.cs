@@ -2597,6 +2597,8 @@ public class UiSmokeTests
                 LocalizationManager.Instance.SetPreference("en");
                 var scenario = new MainWindowViewModelTests.Scenario(withAi: true);
                 scenario.Localizer.SetPreference("en");
+                scenario.ColorMode.IsDark = true;
+                scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
                 await scenario.ViewModel.WhenIdleAsync();
@@ -2713,6 +2715,8 @@ public class UiSmokeTests
                 LocalizationManager.Instance.SetPreference("en");
                 var scenario = new MainWindowViewModelTests.Scenario();
                 scenario.Localizer.SetPreference("en");
+                scenario.ColorMode.IsDark = true;
+                scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
                 await scenario.ViewModel.WhenIdleAsync();
@@ -2724,12 +2728,170 @@ public class UiSmokeTests
                 bar.Classes.Should().Contain("toolbar");
                 bar.CornerRadius.Should().Be(new CornerRadius(12));
                 var buttons = bar.GetVisualDescendants().OfType<Button>().ToList();
-                buttons.Should().HaveCount(5).And.OnlyContain(b => !string.IsNullOrEmpty(ToolTip.GetTip(b) as string));
+                buttons.Should().HaveCount(6).And.OnlyContain(b => !string.IsNullOrEmpty(ToolTip.GetTip(b) as string));
                 buttons.Where(b => b.GetVisualDescendants().OfType<TextBlock>().Any())
                     .Select(UiQueries.Caption).Should().Equal("Reply");
                 var panel = window.FindControl<Border>("MessagePanel")!;
                 panel.Classes.Should().Contain("pane");
                 panel.CornerRadius.Should().Be(new CornerRadius(12));
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies a dark theme paints the frame and the web view dark and offers the original colors in the reading pane.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_DarkTheme_ShowsDarkBodyWithColorToggle()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                scenario.ColorMode.IsDark = true;
+                scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-html-dark", "en");
+                var htmlView = window.GetVisualDescendants().OfType<Swiftlet.Desktop.Controls.HtmlBodyView>().Single();
+                var frame = htmlView.Parent.Should().BeOfType<Border>().Subject;
+                var toggle = window.FindControl<Border>("ReaderActions")!.GetVisualDescendants().OfType<Button>()
+                    .Single(b => b.Name == "ColorToggle");
+                var dark = Avalonia.Media.Color.Parse(Swiftlet.Desktop.Html.HtmlMailDocument.DarkPageColor);
+
+                htmlView.IsDark.Should().BeTrue();
+                Color(frame.Background).Should().Be(dark);
+                Color(htmlView.Child.Should().BeOfType<NativeWebView>().Subject.Background).Should().Be(dark);
+                toggle.IsVisible.Should().BeTrue();
+                toggle.IsEffectivelyEnabled.Should().BeTrue();
+                ToolTip.GetTip(toggle).Should().Be("Show original colors");
+
+                toggle.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+
+                Color(frame.Background).Should().Be(Avalonia.Media.Colors.White);
+                Color(((NativeWebView)htmlView.Child!).Background).Should().Be(Avalonia.Media.Colors.White);
+                toggle.IsVisible.Should().BeTrue();
+                ToolTip.GetTip(toggle).Should().Be("Show in dark colors");
+
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[1];
+                await scenario.ViewModel.WhenIdleAsync();
+                Dispatcher.UIThread.RunJobs();
+
+                toggle.IsVisible.Should().BeTrue();
+                toggle.IsEffectivelyEnabled.Should().BeFalse("a plain text message already follows the theme");
+                Snapshot(window, "main-window-text-dark");
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the message window always shows the color button, usable only for an HTML body in a dark theme.
+    /// </summary>
+    /// <param name="dark">Whether the app theme is dark.</param>
+    /// <param name="html">Whether the message has an HTML body.</param>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task MessageWindow_ColorToggle_AlwaysShownAndEnabledForDarkHtml(bool dark, bool html)
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.ColorMode.IsDark = dark;
+                scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: html ? "<p>rich</p>" : null);
+                await scenario.StartAsync();
+                scenario.ViewModel.OpenMessageWindow(scenario.ViewModel.Messages[0]);
+                var window = new MessageWindow { DataContext = scenario.Dialogs.MessageWindows.Single() };
+                Render(window, $"message-window-color-toggle-{dark}-{html}");
+
+                var toggle = window.FindControl<Border>("Actions")!.GetVisualDescendants().OfType<Button>()
+                    .Single(b => b.Name == "ColorToggle");
+                toggle.IsVisible.Should().BeTrue();
+                toggle.IsEffectivelyEnabled.Should().Be(dark && html);
+                toggle.GetVisualDescendants().OfType<PathIcon>().Count(i => i.IsEffectivelyVisible).Should().Be(1);
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the color mode source follows the theme the application is actually drawn in and reports changes.
+    /// </summary>
+    [Fact]
+    public async Task AvaloniaColorModeSource_ThemeSwitched_ReportsTheNewMode()
+    {
+        await DispatchAsync(
+            () =>
+            {
+                var application = Avalonia.Application.Current!;
+                var previous = application.RequestedThemeVariant;
+                try
+                {
+                    application.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+                    var source = new Swiftlet.Desktop.Services.AvaloniaColorModeSource();
+                    var seen = new List<bool>();
+                    source.Changed += (_, _) => seen.Add(source.IsDark);
+                    source.IsDark.Should().BeFalse();
+
+                    application.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+                    application.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+
+                    seen.Should().Equal(true, false);
+                }
+                finally
+                {
+                    application.RequestedThemeVariant = previous;
+                }
+
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the message actions keep their size and every button its place, whatever the theme and the message.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_ReaderActions_StayInPlaceAcrossThemesAndMessages()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                window.Show();
+                var layouts = new List<string>();
+
+                foreach (var dark in (bool[])[false, true])
+                {
+                    scenario.ColorMode.IsDark = dark;
+                    foreach (var message in scenario.ViewModel.Messages)
+                    {
+                        scenario.ViewModel.SelectedMessage = message;
+                        await scenario.ViewModel.WhenIdleAsync();
+                        Dispatcher.UIThread.RunJobs();
+                        window.UpdateLayout();
+                        var bar = window.FindControl<Border>("ReaderActions")!;
+                        var places = bar.GetVisualDescendants().OfType<Button>()
+                            .Select(b => $"{b.TranslatePoint(default, window)}{b.Bounds.Size}");
+                        layouts.Add($"{bar.Bounds}|{string.Join(';', places)}");
+                    }
+                }
+
+                layouts.Should().HaveCount(4);
+                layouts.Distinct().Should().ContainSingle();
                 window.Close();
             },
             TestContext.Current.CancellationToken);
@@ -2918,12 +3080,14 @@ public class UiSmokeTests
             async () =>
             {
                 LocalizationManager.Instance.SetPreference(language);
-                // With AI, the pane has the most actions.
+                // With AI and a dark HTML message, the pane has the most actions.
                 var scenario = new MainWindowViewModelTests.Scenario(withAi: true);
                 scenario.Localizer.SetPreference(language);
                 var longAccount = TestData.Account($"{new string('a', 68)}@example.com");
                 scenario.Dispatcher.On<Swiftlet.Application.Queries.GetAccountsQuery>(
                     _ => new List<Swiftlet.Domain.Accounts.MailAccount> { scenario.Account, longAccount });
+                scenario.ColorMode.IsDark = true;
+                scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
                 await scenario.ViewModel.WhenIdleAsync();
@@ -2937,7 +3101,7 @@ public class UiSmokeTests
                 reader.Bounds.Width.Should().BeGreaterThanOrEqualTo(300);
                 reader.Bounds.Right.Should().BeLessThanOrEqualTo(800);
                 var buttons = window.FindControl<Control>("ReaderActions")!.GetVisualDescendants().OfType<Button>().ToList();
-                buttons.Should().HaveCount(9);
+                buttons.Should().HaveCount(10);
                 foreach (var button in buttons)
                 {
                     button.Bounds.Width.Should().BeGreaterThan(0);

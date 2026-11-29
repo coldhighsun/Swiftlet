@@ -67,6 +67,16 @@ public sealed class HtmlBodyViewTests
     }
 
     /// <summary>
+    /// Verifies a dark view blanks with a dark page.
+    /// </summary>
+    [Fact]
+    public void NextDocument_DarkDocumentCleared_ReturnsDarkBlankPage()
+    {
+        HtmlBodyView.NextDocument(null, "<p>a</p>", dark: true)
+            .Should().Be(HtmlMailDocument.Build(string.Empty, dark: true));
+    }
+
+    /// <summary>
     /// Verifies a blank page is not loaded over a blank page.
     /// </summary>
     [Fact]
