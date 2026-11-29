@@ -559,8 +559,14 @@ public class UiSmokeTests
                 window.MouseDown(point, MouseButton.Left);
                 window.MouseUp(point, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
+                await scenario.ViewModel.WhenIdleAsync();
                 scenario.Dialogs.MessageWindows.Should().BeEmpty();
 
+                // The first click did the slow work (selecting and loading the message), which on a slow machine can
+                // take longer than the system double-click time. Two more clicks on the now selected row cost almost
+                // nothing, so exactly one of them completes a double click whatever the earlier click count was.
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
                 window.MouseDown(point, MouseButton.Left);
                 window.MouseUp(point, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
