@@ -140,15 +140,18 @@ public interface IImapSession : IAsyncDisposable
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Reads the flags of every message with a UID at or above a lower bound.
+    /// Reads the flags of the messages with a UID at or above a lower bound: all of them, or with a mod-sequence only
+    /// those changed since then when the server supports CONDSTORE and still knows that mod-sequence.
     /// </summary>
     /// <param name="folderFullName">The full server-side path of the folder.</param>
     /// <param name="minUid">Only messages with a UID greater than or equal to this are returned.</param>
+    /// <param name="sinceModSeq">The mod-sequence of the previous pull, or <see langword="null"/> to read every flag.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The flag states, ordered by UID.</returns>
-    Task<IReadOnlyList<RemoteFlagState>> FetchFlagsAsync(
+    /// <returns>The flag states ordered by UID, and whether they are only the changes.</returns>
+    Task<RemoteFlagPull> FetchFlagsAsync(
         string folderFullName,
         uint minUid,
+        long? sinceModSeq,
         CancellationToken cancellationToken = default);
 
     /// <summary>

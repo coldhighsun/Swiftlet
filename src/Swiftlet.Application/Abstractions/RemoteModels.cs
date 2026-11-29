@@ -37,6 +37,14 @@ public sealed record FlagUpdate(uint Uid, bool IsRead, bool IsFlagged);
 public sealed record RemoteFlagState(uint Uid, bool IsRead, bool IsFlagged, bool IsDeleted);
 
 /// <summary>
+/// The result of reading flags from a folder.
+/// </summary>
+/// <param name="States">The flag states, ordered by UID.</param>
+/// <param name="HighestModSeq">The mod-sequence the server held when the folder was opened, or <see langword="null"/> when it has none.</param>
+/// <param name="IsIncremental">Whether only messages changed since the requested mod-sequence are listed, so a missing UID does not mean the message is gone.</param>
+public sealed record RemoteFlagPull(IReadOnlyList<RemoteFlagState> States, long? HighestModSeq, bool IsIncremental);
+
+/// <summary>
 /// The envelope-level data of one message, available without downloading its body.
 /// </summary>
 /// <param name="Uid">The IMAP UID.</param>

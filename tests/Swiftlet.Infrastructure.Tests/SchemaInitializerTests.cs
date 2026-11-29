@@ -84,6 +84,10 @@ public class SchemaInitializerTests
             .SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Messages') WHERE name = 'PendingMoveFolderId'")
             .SingleAsync(ct);
         moveColumns.Should().Be(1);
+        var flagPullColumns = await context.Database
+            .SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name IN ('HighestModSeq', 'FlagsReconciledAt')")
+            .SingleAsync(ct);
+        flagPullColumns.Should().Be(2);
         var priority = await context.Database
             .SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Messages') WHERE name = 'AiPriority' AND \"notnull\" = 0")
             .SingleAsync(ct);

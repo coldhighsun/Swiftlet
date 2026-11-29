@@ -42,6 +42,17 @@ public sealed class MailFolder
     public uint? EmptyThroughUid { get; private set; }
 
     /// <summary>
+    /// Gets the mod-sequence (CONDSTORE) the server held when the flags were last pulled, or <see langword="null"/> when
+    /// unknown or not supported.
+    /// </summary>
+    public long? HighestModSeq { get; private set; }
+
+    /// <summary>
+    /// Gets when every flag of the folder was last read, or <see langword="null"/> if that never happened.
+    /// </summary>
+    public DateTimeOffset? FlagsReconciledAt { get; private set; }
+
+    /// <summary>
     /// The least time between two checkpoints, which keeps their number small.
     /// </summary>
     private static readonly TimeSpan CheckpointSpacing = TimeSpan.FromDays(1);
@@ -102,9 +113,58 @@ public sealed class MailFolder
             // The boundary names UIDs of the old epoch; applying it to the new one could delete unrelated mail.
             EmptyThroughUid = null;
             TrashCheckpoints = [];
+
+            // Mod-sequences belong to the old epoch as well; the next pull has to read every flag again.
+            HighestModSeq = null;
+            FlagsReconciledAt = null;
         }
 
         return invalidated;
+    }
+
+    /// <summary>
+    /// Records that the flags of the folder were pulled from the server.
+    /// </summary>
+    /// <param name="modSeq">The mod-sequence the server held when the folder was opened, or <see langword="null"/> when it has none.</param>
+    /// <param name="now">The current time.</param>
+    /// <param name="full">Whether every flag was read, so cached messages missing on the server could be detected.</param>
+    public void RecordFlagPull(long? modSeq, DateTimeOffset now, bool full)
+    {
+        HighestModSeq = modSeq;
+        if (full)
+        {
+            FlagsReconciledAt = now;
+        }
+    }
+
+    /// <summary>
+    /// Makes the next flag pull read every flag. Needed when messages were stored whose flags are not all known, because
+    /// a changes-only pull never returns a message whose flags did not change after the stored mod-sequence.
+    /// </summary>
+    /// <returns><see langword="true"/> if the state changed.</returns>
+    public bool InvalidateFlagReconcile()
+    {
+        if (FlagsReconciledAt is null)
+        {
+            return false;
+        }
+
+        FlagsReconciledAt = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Tells whether the next flag pull may read only the changes since the last one.
+    /// </summary>
+    /// <param name="now">The current time.</param>
+    /// <param name="reconcileInterval">The longest time between two full pulls.</param>
+    /// <returns><see langword="true"/> when a mod-sequence is known and the last full pull is recent enough.</returns>
+    public bool CanPullFlagChanges(DateTimeOffset now, TimeSpan reconcileInterval)
+    {
+        return HighestModSeq.HasValue
+            && FlagsReconciledAt.HasValue
+            && now - FlagsReconciledAt.Value < reconcileInterval
+            && now >= FlagsReconciledAt.Value;
     }
 
     /// <summary>

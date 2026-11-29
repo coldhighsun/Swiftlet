@@ -131,9 +131,9 @@ internal sealed class FakeImapConnection(FakeImapSession server) : IImapSession
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<RemoteFlagState>> FetchFlagsAsync(string folderFullName, uint minUid, CancellationToken cancellationToken = default)
+    public Task<RemoteFlagPull> FetchFlagsAsync(string folderFullName, uint minUid, long? sinceModSeq, CancellationToken cancellationToken = default)
     {
-        return RunAsync(null, () => server.FetchFlagsAsync(folderFullName, minUid, cancellationToken));
+        return RunAsync(null, () => server.FetchFlagsAsync(folderFullName, minUid, sinceModSeq, cancellationToken));
     }
 
     /// <inheritdoc />

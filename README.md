@@ -116,7 +116,7 @@ Your mail, contacts and settings stay on your computer. Swiftlet connects only t
 
 ## Project status and known limits
 
-Swiftlet is an early release. Most of it is covered by automated tests, but not every provider and platform has been tried against real servers and desktops yet; Windows and Gmail have seen the most use. Known gaps: no draft sync, no CONDSTORE flag sync for very large folders, "Sign in with Google" is hidden until a client registration is available (use an app password), and macOS / Linux packages are new. Bug reports are very welcome.
+Swiftlet is an early release. Most of it is covered by automated tests, but not every provider and platform has been tried against real servers and desktops yet; Windows and Gmail have seen the most use. Known gaps: no draft sync, "Sign in with Google" is hidden until a client registration is available (use an app password), and macOS / Linux packages are new. Bug reports are very welcome.
 
 ## For developers
 

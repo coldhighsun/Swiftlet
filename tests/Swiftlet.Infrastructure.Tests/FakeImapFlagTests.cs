@@ -27,9 +27,11 @@ public sealed class FakeImapFlagTests
     {
         var session = CreateSession();
 
-        var states = await session.FetchFlagsAsync("INBOX", 2, TestContext.Current.CancellationToken);
+        var pull = await session.FetchFlagsAsync("INBOX", 2, null, TestContext.Current.CancellationToken);
 
-        states.Should().Equal(new RemoteFlagState(2, false, false, false), new RemoteFlagState(3, false, false, false));
+        pull.IsIncremental.Should().BeFalse();
+        pull.HighestModSeq.Should().BeNull();
+        pull.States.Should().Equal(new RemoteFlagState(2, false, false, false), new RemoteFlagState(3, false, false, false));
         session.FetchFlagsCalls.Should().Equal(("INBOX", 2u));
     }
 
@@ -47,8 +49,8 @@ public sealed class FakeImapFlagTests
             TestContext.Current.CancellationToken);
 
         session.GetServerFlags("INBOX", 1).Should().Be((true, true, false));
-        var states = await session.FetchFlagsAsync("INBOX", 0, TestContext.Current.CancellationToken);
-        states.Select(s => s.Uid).Should().Equal(1u, 2u, 3u);
+        var pull = await session.FetchFlagsAsync("INBOX", 0, null, TestContext.Current.CancellationToken);
+        pull.States.Select(s => s.Uid).Should().Equal(1u, 2u, 3u);
         session.SetFlagsCalls.Should().ContainSingle();
     }
 
@@ -62,9 +64,9 @@ public sealed class FakeImapFlagTests
 
         session.MarkDeletedOnServer("INBOX", 2);
         session.RemoveFromServer("INBOX", 3);
-        var states = await session.FetchFlagsAsync("INBOX", 0, TestContext.Current.CancellationToken);
+        var pull = await session.FetchFlagsAsync("INBOX", 0, null, TestContext.Current.CancellationToken);
 
-        states.Should().Equal(new RemoteFlagState(1, false, false, false), new RemoteFlagState(2, false, false, true));
+        pull.States.Should().Equal(new RemoteFlagState(1, false, false, false), new RemoteFlagState(2, false, false, true));
         session.Messages["INBOX"].Select(m => m.Uid).Should().Equal(1u, 2u);
     }
 
@@ -79,7 +81,7 @@ public sealed class FakeImapFlagTests
         session.FetchFlagsFailure = new IOException("fetch");
 
         var set = () => session.SetFlagsAsync("INBOX", [new FlagUpdate(1, true, false)], TestContext.Current.CancellationToken);
-        var fetch = () => session.FetchFlagsAsync("INBOX", 0, TestContext.Current.CancellationToken);
+        var fetch = () => session.FetchFlagsAsync("INBOX", 0, null, TestContext.Current.CancellationToken);
 
         await set.Should().ThrowAsync<IOException>();
         await fetch.Should().ThrowAsync<IOException>();
