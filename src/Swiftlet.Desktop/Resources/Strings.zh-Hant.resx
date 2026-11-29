@@ -169,6 +169,10 @@
   <data name="AddAccount_HintUnknown" xml:space="preserve"><value>未識別的郵箱服務商，請填寫伺服器設定。</value></data>
   <data name="Account_Color" xml:space="preserve"><value>顏色</value></data>
   <data name="EditAccount_Title" xml:space="preserve"><value>賬號設定</value></data>
+  <data name="EditAccount_GroupGeneral" xml:space="preserve"><value>基本資訊</value></data>
+  <data name="EditAccount_GroupSync" xml:space="preserve"><value>同步與資料夾</value></data>
+  <data name="EditAccount_GroupConnection" xml:space="preserve"><value>登入與伺服器</value></data>
+  <data name="EditAccount_Password" xml:space="preserve"><value>密碼</value></data>
   <data name="EditAccount_DisplayName" xml:space="preserve"><value>顯示名稱</value></data>
   <data name="EditAccount_SyncInterval" xml:space="preserve"><value>同步間隔</value></data>
   <data name="EditAccount_SyncIntervalHint" xml:space="preserve"><value>伺服器支援推送時，收件箱的新郵件通常即時到達；其他情況按此間隔同步。</value></data>
