@@ -1,28 +1,28 @@
-<p align="center">
-  <img src="docs/icon.png" alt="Swiftlet" width="128">
-</p>
+<div align="center">
 
-<h1 align="center">Swiftlet</h1>
+<img src="docs/icon.png" alt="Swiftlet icon" width="128">
 
-<p align="center">
-  <a href="https://github.com/coldhighsun/Swiftlet/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/coldhighsun/Swiftlet/ci.yml?branch=main&label=CI" alt="CI"></a>
-  <a href="https://github.com/coldhighsun/Swiftlet/releases/latest"><img src="https://img.shields.io/github/v/release/coldhighsun/Swiftlet?label=release" alt="Latest release"></a>
-  <a href="https://github.com/coldhighsun/Swiftlet/releases"><img src="https://img.shields.io/github/v/release/coldhighsun/Swiftlet?include_prereleases&label=pre-release" alt="Pre-release"></a>
-  <a href="https://github.com/coldhighsun/Swiftlet/releases"><img src="https://img.shields.io/github/downloads/coldhighsun/Swiftlet/total" alt="Downloads"></a>
-  <a href="https://github.com/coldhighsun/Swiftlet/issues"><img src="https://img.shields.io/github/issues/coldhighsun/Swiftlet" alt="Issues"></a>
-  <a href="https://github.com/coldhighsun/Swiftlet/commits/main"><img src="https://img.shields.io/github/last-commit/coldhighsun/Swiftlet" alt="Last commit"></a>
-  <a href="https://github.com/coldhighsun/Swiftlet/stargazers"><img src="https://img.shields.io/github/stars/coldhighsun/Swiftlet?style=flat" alt="Stars"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-11-512BD4" alt=".NET 11"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey" alt="Platforms">
-</p>
+# Swiftlet
 
-<p align="center"><a href="README.md">English</a> | 简体中文</p>
+[![CI](https://github.com/coldhighsun/Swiftlet/actions/workflows/ci.yml/badge.svg)](https://github.com/coldhighsun/Swiftlet/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/coldhighsun/Swiftlet)](https://github.com/coldhighsun/Swiftlet/releases/latest)
+[![Latest Pre-release](https://img.shields.io/github/v/release/coldhighsun/Swiftlet?include_prereleases&label=pre-release)](https://github.com/coldhighsun/Swiftlet/releases)
+[![GitHub All Releases](https://img.shields.io/github/downloads/coldhighsun/Swiftlet/total)](https://github.com/coldhighsun/Swiftlet/releases)
+[![Open Issues](https://img.shields.io/github/issues/coldhighsun/Swiftlet)](https://github.com/coldhighsun/Swiftlet/issues)
+[![Last Commit](https://img.shields.io/github/last-commit/coldhighsun/Swiftlet)](https://github.com/coldhighsun/Swiftlet/commits/main)
+[![GitHub Stars](https://img.shields.io/github/stars/coldhighsun/Swiftlet?style=flat)](https://github.com/coldhighsun/Swiftlet/stargazers)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![.NET](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://github.com/coldhighsun/Swiftlet)
 
-<p align="center">
-基于 <a href="https://dotnet.microsoft.com/">.NET 11</a> 与 <a href="https://avaloniaui.net/">Avalonia 12</a> 打造的跨平台桌面邮件客户端：快速、注重隐私。<br>
+[English](README.md) | 简体中文
+
+</div>
+
+---
+
+基于 [.NET 11](https://dotnet.microsoft.com/) 与 [Avalonia 12](https://avaloniaui.net/) 打造的跨平台桌面邮件客户端：快速、注重隐私。  
 把所有 IMAP/SMTP 邮箱汇集到一个统一收件箱，瞬间搜索多年的邮件，并且所有数据都加密保存在你自己的电脑上。
-</p>
 
 ## 截图
 
