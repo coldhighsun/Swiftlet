@@ -37,7 +37,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <TextBox Text="{Binding ApiKey}" PasswordChar="●" PlaceholderText="{Binding KeyPlaceholder}"
                      AutomationProperties.Name="{loc:Loc Ai_ApiKey}" />
-            <Button Grid.Column="1" Margin="8,0,0,0" Content="{loc:Loc Ai_RemoveKey}"
+            <Button Grid.Column="1" Classes="inline" Margin="8,0,0,0" Content="{loc:Loc Ai_RemoveKey}"
                     Command="{Binding RemoveKeyCommand}" IsVisible="{Binding HasStoredKey}" />
           </Grid>
           <TextBlock Classes="secondary" Text="{loc:Loc Ai_MaxInput}" Margin="0,8,0,0" />

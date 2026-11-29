@@ -116,6 +116,7 @@
   <data name="Status_DeleteRetrying" xml:space="preserve"><value>伺服器操作失敗，稍後自動重試</value></data>
   <data name="Error_DeleteRejected" xml:space="preserve"><value>伺服器拒絕了操作，郵件已重新顯示</value></data>
   <data name="Menu_Message_MoveTo" xml:space="preserve"><value>移動到</value></data>
+  <data name="Menu_Message_Labels" xml:space="preserve"><value>標籤</value></data>
   <data name="Status_MoveQueued" xml:space="preserve"><value>正在後臺將 {0} 封郵件移動到“{1}”</value></data>
   <data name="Toolbar_Archive" xml:space="preserve"><value>歸檔</value></data>
   <data name="Toolbar_More" xml:space="preserve"><value>更多操作</value></data>
@@ -209,10 +210,26 @@
   <data name="Common_Close" xml:space="preserve"><value>關閉</value></data>
   <data name="Toolbar_Labels" xml:space="preserve"><value>標籤</value></data>
   <data name="Labels_Manage" xml:space="preserve"><value>管理標籤…</value></data>
+  <data name="Labels_TreeHeader" xml:space="preserve"><value>標籤</value></data>
+  <data name="Labels_NameHint" xml:space="preserve"><value>名稱中用 / 可建立子標籤，例如 工作/專案。</value></data>
+  <data name="Menu_Label_Edit" xml:space="preserve"><value>編輯標籤…</value></data>
+  <data name="Menu_Labels_Manage" xml:space="preserve"><value>管理標籤…</value></data>
+  <data name="Menu_Label_Delete" xml:space="preserve"><value>刪除標籤</value></data>
+  <data name="Menu_LabelGroup_Rename" xml:space="preserve"><value>重新命名群組…</value></data>
+  <data name="Menu_LabelGroup_Delete" xml:space="preserve"><value>刪除整組…</value></data>
+  <data name="LabelEdit_Title" xml:space="preserve"><value>編輯標籤</value></data>
+  <data name="LabelEdit_GroupTitle" xml:space="preserve"><value>重新命名群組</value></data>
+  <data name="LabelEdit_Name" xml:space="preserve"><value>名稱</value></data>
+  <data name="LabelEdit_Color" xml:space="preserve"><value>顏色</value></data>
+  <data name="LabelEdit_Save" xml:space="preserve"><value>儲存</value></data>
+  <data name="LabelDelete_ConfirmTitle" xml:space="preserve"><value>刪除標籤</value></data>
+  <data name="LabelDelete_Confirm" xml:space="preserve"><value>確定刪除標籤「{0}」嗎？帶有該標籤的郵件會保留，只移除標籤。</value></data>
+  <data name="LabelGroupDelete_Confirm" xml:space="preserve"><value>確定刪除群組「{0}」及其下的 {1} 個標籤嗎？帶有這些標籤的郵件會保留，只移除標籤。</value></data>
+  <data name="Error_EditLabel" xml:space="preserve"><value>修改標籤失敗</value></data>
+  <data name="Error_DeleteLabel" xml:space="preserve"><value>刪除標籤失敗</value></data>
   <data name="Labels_Title" xml:space="preserve"><value>管理標籤</value></data>
   <data name="Labels_Add" xml:space="preserve"><value>新增</value></data>
-  <data name="Labels_Delete" xml:space="preserve"><value>刪除</value></data>
-  <data name="Labels_Save" xml:space="preserve"><value>儲存</value></data>
+  <data name="Labels_Empty" xml:space="preserve"><value>還沒有標籤，在上方新增一個。</value></data>
   <data name="Labels_NamePlaceholder" xml:space="preserve"><value>新標籤名稱</value></data>
   <data name="Labels_ErrorDuplicate" xml:space="preserve"><value>已存在同名標籤。</value></data>
   <data name="Labels_ErrorInvalid" xml:space="preserve"><value>標籤名稱不能為空，且不能超過 50 個字元。</value></data>

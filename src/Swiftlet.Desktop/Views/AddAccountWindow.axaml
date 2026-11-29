@@ -9,15 +9,11 @@
         Title="{loc:Loc AddAccount_Title}" Width="480" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
   <controls:DialogFrame>
+    <controls:DialogFrame.Footer>
+      <Button Content="{loc:Loc Common_Cancel}" Command="{Binding CancelCommand}" IsCancel="True" />
+      <Button Content="{loc:Loc AddAccount_Add}" Command="{Binding AddCommand}" IsDefault="True" Classes="accent" />
+    </controls:DialogFrame.Footer>
     <DockPanel>
-      <Border DockPanel.Dock="Bottom" Padding="16,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Brush.Border}">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-          <Button Content="{loc:Loc Common_Cancel}" Command="{Binding CancelCommand}" IsCancel="True" MinWidth="88"
-                  HorizontalContentAlignment="Center" />
-          <Button Content="{loc:Loc AddAccount_Add}" Command="{Binding AddCommand}" IsDefault="True" Classes="accent"
-                  MinWidth="88" HorizontalContentAlignment="Center" />
-        </StackPanel>
-      </Border>
       <ProgressBar DockPanel.Dock="Bottom" Margin="16,0,16,8" IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
       <TextBlock DockPanel.Dock="Bottom" Classes="error" Margin="16,0,16,8" Text="{Binding ErrorMessage}" TextWrapping="Wrap"
                  IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

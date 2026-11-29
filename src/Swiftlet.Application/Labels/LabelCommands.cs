@@ -110,6 +110,108 @@ public sealed class DeleteLabelCommandHandler(ILabelRepository labels) : IComman
 }
 
 /// <summary>
+/// Renames a group of the label tree: every label named <c>OldPath</c> or below it gets <c>NewPath</c> as its new prefix.
+/// All or none are renamed.
+/// </summary>
+/// <param name="OldPath">The group path, such as <c>Work</c>.</param>
+/// <param name="NewPath">The new group path.</param>
+public sealed record RenameLabelGroupCommand(string OldPath, string NewPath) : ICommand<int>, ILogDetails
+{
+    /// <inheritdoc />
+    public string DescribeForLog(LogNames names)
+    {
+        return $"group {OldPath} to {NewPath}";
+    }
+}
+
+/// <summary>
+/// Handles <see cref="RenameLabelGroupCommand"/>.
+/// </summary>
+/// <param name="labels">The label repository.</param>
+public sealed class RenameLabelGroupCommandHandler(ILabelRepository labels) : ICommandHandler<RenameLabelGroupCommand, int>
+{
+    /// <inheritdoc />
+    public async ValueTask<int> Handle(RenameLabelGroupCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var oldPath = LabelPath.Normalize(command.OldPath);
+        var newPath = LabelPath.Normalize(command.NewPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(oldPath, nameof(command));
+        ArgumentException.ThrowIfNullOrWhiteSpace(newPath, nameof(command));
+
+        var all = await labels.GetAllAsync(cancellationToken);
+        var affected = all.Where(l => LabelPath.IsUnder(LabelPath.Normalize(l.Name), oldPath)).ToList();
+        if (affected.Count == 0)
+        {
+            throw new InvalidOperationException($"No label is named or below '{oldPath}'.");
+        }
+
+        // Every new name is checked before the first one is applied, so a refusal leaves all labels as they were.
+        var renamed = affected
+            .Select(l => (Label: l, Name: newPath + LabelPath.Normalize(l.Name)[oldPath.Length..]))
+            .ToList();
+        if (renamed.Any(r => r.Name.Length > Label.MaxNameLength))
+        {
+            throw new ArgumentException($"Label name must be at most {Label.MaxNameLength} characters.", nameof(command));
+        }
+
+        var taken = new HashSet<string>(
+            all.Except(affected).Select(l => l.Name.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+        if (renamed.Any(r => !taken.Add(r.Name)))
+        {
+            throw new InvalidOperationException($"A label named '{newPath}' or below already exists.");
+        }
+
+        foreach (var (label, name) in renamed)
+        {
+            label.Rename(name);
+        }
+
+        await labels.SaveChangesAsync(cancellationToken);
+        return renamed.Count;
+    }
+}
+
+/// <summary>
+/// Deletes a label and every label below it in the tree. Messages that carried them are kept.
+/// </summary>
+/// <param name="Path">The label or group path, such as <c>Work</c>.</param>
+public sealed record DeleteLabelGroupCommand(string Path) : ICommand<int>, ILogDetails
+{
+    /// <inheritdoc />
+    public string DescribeForLog(LogNames names)
+    {
+        return $"group {Path}";
+    }
+}
+
+/// <summary>
+/// Handles <see cref="DeleteLabelGroupCommand"/>.
+/// </summary>
+/// <param name="labels">The label repository.</param>
+public sealed class DeleteLabelGroupCommandHandler(ILabelRepository labels) : ICommandHandler<DeleteLabelGroupCommand, int>
+{
+    /// <inheritdoc />
+    public async ValueTask<int> Handle(DeleteLabelGroupCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var path = LabelPath.Normalize(command.Path);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path, nameof(command));
+
+        var doomed = (await labels.GetAllAsync(cancellationToken))
+            .Where(l => LabelPath.IsUnder(LabelPath.Normalize(l.Name), path))
+            .ToList();
+        foreach (var label in doomed)
+        {
+            await labels.DeleteAsync(label.Id, cancellationToken);
+        }
+
+        return doomed.Count;
+    }
+}
+
+/// <summary>
 /// Attaches a label to a message or removes it. The state is local.
 /// </summary>
 /// <param name="AccountId">The account that owns the message.</param>

@@ -10,11 +10,10 @@
         Title="{loc:Loc Settings_Title}" Width="720" Height="600" MinWidth="640" MinHeight="520"
         WindowStartupLocation="CenterOwner">
   <controls:DialogFrame>
+    <controls:DialogFrame.Footer>
+      <Button Content="{loc:Loc Common_Close}" Command="{Binding CloseCommand}" IsCancel="True" />
+    </controls:DialogFrame.Footer>
     <DockPanel>
-      <Border DockPanel.Dock="Bottom" Padding="16,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Brush.Border}">
-        <Button HorizontalAlignment="Right" MinWidth="88" HorizontalContentAlignment="Center"
-                Content="{loc:Loc Common_Close}" Command="{Binding CloseCommand}" IsCancel="True" />
-      </Border>
       <TextBlock DockPanel.Dock="Bottom" Classes="error" Margin="16,0,16,8" Text="{Binding ErrorText}" TextWrapping="Wrap"
                  IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <TabControl Classes="nav" TabStripPlacement="Left">

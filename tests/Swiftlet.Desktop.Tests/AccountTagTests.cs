@@ -110,7 +110,7 @@ public class AccountTagTests
         scenario.Messages[0].AddLabel(scenario.Work);
         await scenario.StartAsync();
 
-        scenario.ViewModel.SelectedNode = scenario.ViewModel.TreeRoots.OfType<LabelNodeViewModel>().Single();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelNodes.Single();
         await scenario.ViewModel.WhenIdleAsync();
 
         scenario.ViewModel.Messages.Should().ContainSingle().Which.AccountTag!.Name.Should().Be("me@example.com");

@@ -183,4 +183,112 @@ public class LabelCommandTests
         inbox.Should().HaveCount(2);
         byLabel.Select(m => m.Id).Should().Equal(first.Id);
     }
+
+    /// <summary>
+    /// Creates labels with the given names.
+    /// </summary>
+    /// <param name="repository">The label repository.</param>
+    /// <param name="names">The label names.</param>
+    /// <returns>A task that completes when the labels exist.</returns>
+    private static async Task CreateAsync(LabelRepository repository, params string[] names)
+    {
+        var create = new CreateLabelCommandHandler(repository);
+        foreach (var name in names)
+        {
+            await create.Handle(new CreateLabelCommand(name, "#112233"), TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Verifies renaming a group gives every label in it the new prefix and leaves the others alone.
+    /// </summary>
+    [Fact]
+    public async Task RenameLabelGroup_GroupWithLabels_ChangesOnlyThePrefixOfTheGroup()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var repository = new LabelRepository(db.Context);
+        await CreateAsync(repository, "Work/A", "Work/B/C", "Work", "Workshop", "Home");
+
+        var count = await new RenameLabelGroupCommandHandler(repository)
+            .Handle(new RenameLabelGroupCommand("Work", "Job"), ct);
+
+        count.Should().Be(3);
+        await using var verify = db.CreateVerifier();
+        (await verify.Labels().GetAllAsync(ct)).Select(l => l.Name).Should().BeEquivalentTo("Job/A", "Job/B/C", "Job", "Workshop", "Home");
+    }
+
+    /// <summary>
+    /// Verifies a name clash with a label outside the group refuses the whole rename.
+    /// </summary>
+    [Fact]
+    public async Task RenameLabelGroup_ClashWithOutsideLabel_ChangesNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var repository = new LabelRepository(db.Context);
+        await CreateAsync(repository, "Work/A", "Work/B", "job/b");
+
+        var act = async () => await new RenameLabelGroupCommandHandler(repository)
+            .Handle(new RenameLabelGroupCommand("Work", "Job"), ct);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        await using var verify = db.CreateVerifier();
+        (await verify.Labels().GetAllAsync(ct)).Select(l => l.Name).Should().BeEquivalentTo("Work/A", "Work/B", "job/b");
+    }
+
+    /// <summary>
+    /// Verifies a new name that is too long refuses the whole rename.
+    /// </summary>
+    [Fact]
+    public async Task RenameLabelGroup_NameTooLong_ChangesNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var repository = new LabelRepository(db.Context);
+        await CreateAsync(repository, "W/short", "W/" + new string('x', 46));
+
+        var act = async () => await new RenameLabelGroupCommandHandler(repository)
+            .Handle(new RenameLabelGroupCommand("W", "Longer"), ct);
+
+        await act.Should().ThrowAsync<ArgumentException>();
+        await using var verify = db.CreateVerifier();
+        (await verify.Labels().GetAllAsync(ct)).Select(l => l.Name).Should().Contain("W/short").And.NotContain("Longer/short");
+    }
+
+    /// <summary>
+    /// Verifies renaming a group that has no label is refused.
+    /// </summary>
+    [Fact]
+    public async Task RenameLabelGroup_UnknownGroup_Throws()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var repository = new LabelRepository(db.Context);
+        await CreateAsync(repository, "Work/A");
+
+        var act = async () => await new RenameLabelGroupCommandHandler(repository)
+            .Handle(new RenameLabelGroupCommand("Other", "Job"), ct);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    /// <summary>
+    /// Verifies deleting a group removes the label of that name and all below it, and nothing else.
+    /// </summary>
+    [Fact]
+    public async Task DeleteLabelGroup_GroupWithLabels_DeletesOnlyThatGroup()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var repository = new LabelRepository(db.Context);
+        await CreateAsync(repository, "Work/A", "Work/B/C", "Work", "Workshop", "Home");
+
+        var count = await new DeleteLabelGroupCommandHandler(repository)
+            .Handle(new DeleteLabelGroupCommand("Work"), ct);
+
+        count.Should().Be(3);
+        await using var verify = db.CreateVerifier();
+        (await verify.Labels().GetAllAsync(ct)).Select(l => l.Name).Should().BeEquivalentTo("Workshop", "Home");
+    }
 }

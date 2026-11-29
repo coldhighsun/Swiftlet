@@ -185,7 +185,7 @@ public interface IAppSettings : ISyncSettings
 /// <summary>
 /// Stores the language preference and the user settings in one small JSON file.
 /// </summary>
-public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSettings
+public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSettings, ILabelTreeState
 {
     /// <summary>
     /// How the AI settings are stored: the provider by name, so the file stays readable and reordering is harmless.
@@ -319,6 +319,54 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
         _checkForUpdates = file.CheckForUpdates ?? true;
         _updateCheckState = ReadUpdateCheckState(file.UpdateCheck);
         _ai = ReadAi(file.Ai);
+        _collapsedLabelGroups = ReadPathSet(file.CollapsedLabelGroups);
+    }
+
+    /// <summary>
+    /// The paths of the folded label groups; replaced as a whole, never changed in place.
+    /// </summary>
+    private volatile IReadOnlySet<string> _collapsedLabelGroups = new HashSet<string>();
+
+    /// <summary>
+    /// Reads a stored list of strings; anything else gives an empty set, so a damaged value does not discard the file.
+    /// </summary>
+    /// <param name="element">The stored value.</param>
+    /// <returns>The strings.</returns>
+    private static HashSet<string> ReadPathSet(JsonElement? element)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (element is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var item in array.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String && item.GetString() is { } text)
+                {
+                    result.Add(text);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlySet<string> CollapsedLabelGroups => _collapsedLabelGroups;
+
+    /// <inheritdoc />
+    public void SetLabelGroupCollapsed(string path, bool collapsed)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        lock (_gate)
+        {
+            var next = new HashSet<string>(_collapsedLabelGroups, StringComparer.Ordinal);
+            if (collapsed ? !next.Add(path) : !next.Remove(path))
+            {
+                return;
+            }
+
+            Write(Snapshot() with { CollapsedLabelGroups = JsonSerializer.SerializeToElement(next.Order(StringComparer.Ordinal)) });
+            _collapsedLabelGroups = next;
+        }
     }
 
     /// <summary>
@@ -341,6 +389,7 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     /// <param name="ReleaseWebViewWhenHidden">Whether the web view is released while the main window is hidden.</param>
     /// <param name="EnableAnimations">Whether the user interface is animated.</param>
     /// <param name="ColorScheme">The color scheme; raw JSON for the same reason as the theme.</param>
+    /// <param name="CollapsedLabelGroups">The paths of the folded label groups; raw JSON for the same reason as the theme.</param>
     private sealed record SettingsFile(
         string? Language,
         bool? SyncServerDeletions,
@@ -358,7 +407,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
         bool? UseHardwareRendering = null,
         bool? ReleaseWebViewWhenHidden = null,
         bool? EnableAnimations = null,
-        JsonElement? ColorScheme = null);
+        JsonElement? ColorScheme = null,
+        JsonElement? CollapsedLabelGroups = null);
 
     /// <inheritdoc />
     public bool RemoveServerDeletedMessages => _removeServerDeletedMessages;
@@ -652,7 +702,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
             _useHardwareRendering,
             _releaseWebViewWhenHidden,
             _enableAnimations,
-            JsonSerializer.SerializeToElement(_colorScheme));
+            JsonSerializer.SerializeToElement(_colorScheme),
+            JsonSerializer.SerializeToElement(_collapsedLabelGroups.Order(StringComparer.Ordinal)));
     }
 
     /// <summary>

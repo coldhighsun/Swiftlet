@@ -10,7 +10,8 @@ namespace Swiftlet.Desktop.Controls;
 /// <summary>
 /// The frame of a dialog: a title row drawn by the application, with the window title and a close button, above the
 /// content. As the content of a window it replaces the system title bar; the system still draws the window border and
-/// resizes the window.
+/// resizes the window. A dialog that ends in buttons lists them in <see cref="Footer"/>; the frame draws the bar below the
+/// content, gives every button the same width and puts them at the right, so the dialogs look alike.
 /// </summary>
 public sealed class DialogFrame : ContentControl
 {
@@ -35,6 +36,25 @@ public sealed class DialogFrame : ContentControl
     /// The close button of the applied template.
     /// </summary>
     private Button? _closeButton;
+
+    /// <summary>
+    /// The bar of the applied template that holds <see cref="Footer"/>.
+    /// </summary>
+    private Border? _footerBar;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DialogFrame"/> class.
+    /// </summary>
+    public DialogFrame()
+    {
+        Footer.CollectionChanged += (_, _) => UpdateFooterBar();
+    }
+
+    /// <summary>
+    /// Gets the buttons of the dialog, in the order they appear from left to right: cancel first, the main action last.
+    /// The bar is hidden while there are none.
+    /// </summary>
+    public Avalonia.Controls.Controls Footer { get; } = [];
 
     /// <summary>
     /// Gets the text of the title row; it follows the title of the window.
@@ -97,6 +117,22 @@ public sealed class DialogFrame : ContentControl
         {
             _closeButton.Click += OnCloseClick;
         }
+
+        _footerBar = e.NameScope.Find<Border>("PART_Footer");
+        if (e.NameScope.Find<ItemsControl>("PART_FooterItems") is { } items)
+        {
+            items.ItemsSource = Footer;
+        }
+
+        UpdateFooterBar();
+    }
+
+    /// <summary>
+    /// Shows the footer bar only while there are buttons in it.
+    /// </summary>
+    private void UpdateFooterBar()
+    {
+        _footerBar?.IsVisible = Footer.Count > 0;
     }
 
     /// <summary>

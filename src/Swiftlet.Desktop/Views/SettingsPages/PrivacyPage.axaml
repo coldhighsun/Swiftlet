@@ -20,8 +20,7 @@
                 <KeyBinding Gesture="Enter" Command="{Binding AddRemoteImageRuleCommand}" />
               </TextBox.KeyBindings>
             </TextBox>
-            <Button Grid.Column="1" Classes="accent" MinWidth="72" HorizontalContentAlignment="Center"
-                    VerticalAlignment="Stretch" VerticalContentAlignment="Center"
+            <Button Grid.Column="1" Classes="accent inline"
                     Content="{loc:Loc Settings_RemoteImagesAdd}" Command="{Binding AddRemoteImageRuleCommand}" />
           </Grid>
           <TextBlock Classes="caption error" Text="{Binding RemoteImageError}" TextWrapping="Wrap"

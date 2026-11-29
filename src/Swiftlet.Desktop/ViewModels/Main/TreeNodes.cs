@@ -271,17 +271,118 @@ public sealed partial class UnifiedInboxNodeViewModel(ILocalizer localizer) : Ob
 }
 
 /// <summary>
+/// Common part of the nodes of the label tree: a path, children and a fold state that is remembered.
+/// </summary>
+/// <param name="path">The full path of the node; empty for the "Labels" section.</param>
+public abstract partial class LabelTreeNode(string path) : ObservableObject
+{
+    /// <summary>
+    /// Whether <see cref="ExpandedChanged"/> is suppressed because the state is being set from stored data.
+    /// </summary>
+    private bool _isLoadingExpanded;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the node is expanded in the tree.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsExpanded { get; set; } = true;
+
+    /// <summary>
+    /// Raised when the user expands or collapses the node; not raised by <see cref="SetExpandedSilently"/>.
+    /// </summary>
+    public event EventHandler? ExpandedChanged;
+
+    /// <summary>
+    /// Gets the full path of the node, the label name or its group prefix such as <c>Work/Projects</c>; empty for the "Labels" section.
+    /// </summary>
+    public string Path { get; } = path;
+
+    /// <summary>
+    /// Gets the text shown in the tree: the last part of the path.
+    /// </summary>
+    public virtual string DisplayName => Path[(Path.LastIndexOf(LabelTreeBuilder.Separator) + 1)..];
+
+    /// <summary>
+    /// Gets the nodes below this one: label nodes and groups.
+    /// </summary>
+    public ObservableCollection<LabelTreeNode> Children { get; } = [];
+
+    /// <summary>
+    /// Sets the expanded state from stored data without announcing it as a user change.
+    /// </summary>
+    /// <param name="expanded">Whether the node is expanded.</param>
+    public void SetExpandedSilently(bool expanded)
+    {
+        _isLoadingExpanded = true;
+        try
+        {
+            IsExpanded = expanded;
+        }
+        finally
+        {
+            _isLoadingExpanded = false;
+        }
+    }
+
+    /// <summary>
+    /// Announces a change of <see cref="IsExpanded"/> made by the user.
+    /// </summary>
+    /// <param name="value">The new value.</param>
+    partial void OnIsExpandedChanged(bool value)
+    {
+        if (!_isLoadingExpanded)
+        {
+            ExpandedChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+}
+
+/// <summary>
+/// A node of the label tree that is no label of its own: the common prefix of several labels, such as <c>Work</c> for
+/// <c>Work/Projects</c>. Selecting it lists nothing; it only folds.
+/// </summary>
+/// <param name="path">The full path of the group.</param>
+public sealed class LabelGroupNodeViewModel(string path) : LabelTreeNode(path)
+{
+    /// <summary>
+    /// Gets the number of labels at or below the group.
+    /// </summary>
+    public int LabelCount => LabelTreeBuilder.Labels(this).Count();
+}
+
+/// <summary>
+/// The "Labels" node that holds the whole label tree, so the section can be folded as one.
+/// </summary>
+/// <param name="title">The text of the node.</param>
+public sealed class LabelSectionNodeViewModel(string title) : LabelTreeNode(string.Empty)
+{
+    /// <summary>
+    /// The text of the node.
+    /// </summary>
+    private string _title = title;
+
+    /// <summary>
+    /// Gets the text shown in the tree.
+    /// </summary>
+    public override string DisplayName => _title;
+
+    /// <summary>
+    /// Changes the text of the node, for example after the UI language changed.
+    /// </summary>
+    /// <param name="value">The new text.</param>
+    public void SetTitle(string value)
+    {
+        _title = value;
+        OnPropertyChanged(nameof(DisplayName));
+    }
+}
+
+/// <summary>
 /// A label node in the tree; selecting it lists the messages carrying the label.
 /// </summary>
 /// <param name="label">The label.</param>
-/// <param name="startsSection">Whether this is the first label node, which is set apart from the accounts above.</param>
-public sealed class LabelNodeViewModel(Label label, bool startsSection = false)
+public sealed class LabelNodeViewModel(Label label) : LabelTreeNode(LabelTreeBuilder.Normalize(label.Name))
 {
-    /// <summary>
-    /// Gets a value indicating whether this is the first label node, which is set apart from the accounts above.
-    /// </summary>
-    public bool StartsSection { get; } = startsSection;
-
     /// <summary>
     /// Gets the label.
     /// </summary>

@@ -1418,16 +1418,16 @@ public class UiSmokeTests
     }
 
     /// <summary>
-    /// Verifies the label manager lists labels with their editing controls, in both languages.
+    /// Verifies the label manager shows the labels as a tree with an edit and a delete button per row and no input
+    /// boxes in the rows, in both languages.
     /// </summary>
     /// <param name="language">The UI language.</param>
     /// <param name="title">The expected window title.</param>
     /// <param name="add">The expected add button caption.</param>
-    /// <param name="save">The expected save button caption.</param>
     [Theory]
-    [InlineData("zh-Hans", "管理标签", "添加", "保存")]
-    [InlineData("en", "Manage labels", "Add", "Save")]
-    public async Task LabelManagerWindow_Renders(string language, string title, string add, string save)
+    [InlineData("zh-Hans", "管理标签", "添加")]
+    [InlineData("en", "Manage labels", "Add")]
+    public async Task LabelManagerWindow_Renders(string language, string title, string add)
     {
         await DispatchAsync(
             async () =>
@@ -1437,23 +1437,61 @@ public class UiSmokeTests
                 dispatcher.On<Swiftlet.Application.Labels.GetLabelsQuery>(_ => (IReadOnlyList<Swiftlet.Domain.Labels.Label>)new List<Swiftlet.Domain.Labels.Label>
                 {
                     Swiftlet.Domain.Labels.Label.Create("Travel", "#1E88E5"),
-                    Swiftlet.Domain.Labels.Label.Create("Work", "#E53935"),
+                    Swiftlet.Domain.Labels.Label.Create("Work/A", "#E53935"),
+                    Swiftlet.Domain.Labels.Label.Create("Work/B", "#43A047"),
                 });
-                var viewModel = new LabelManagerViewModel(dispatcher, LocalizationManager.Instance) { NewName = "Receipts" };
+                var viewModel = new LabelManagerViewModel(dispatcher, new FakeDialogService(), LocalizationManager.Instance) { NewName = "Receipts" };
                 await viewModel.InitializeAsync();
                 viewModel.ErrorText = LocalizationManager.Instance["Labels_ErrorInvalid"];
                 var window = new LabelManagerWindow { DataContext = viewModel };
                 Render(window, $"label-manager-{language}", language);
 
                 window.Title.Should().Be(title);
-                var buttons = window.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).ToList();
-                buttons.Should().Contain(add).And.Contain(save);
-                window.GetVisualDescendants().OfType<TextBox>().Select(t => t.Text).Should().Contain(["Receipts", "Travel", "Work"]);
-                window.GetVisualDescendants().OfType<ComboBox>().Should().HaveCount(3);
-                window.GetVisualDescendants().OfType<Button>().Count(b => b.Command == viewModel.DeleteCommand).Should().Be(2);
-                window.GetVisualDescendants().OfType<Button>().Where(b => b.Command == viewModel.DeleteCommand).Should()
-                    .OnlyContain(b => b.Content is PathIcon && b.Classes.Contains("danger")
-                        && UiQueries.Caption(b) == LocalizationManager.Instance["Labels_Delete"] && ToolTip.GetTip(b) != null);
+                var buttons = window.GetVisualDescendants().OfType<Button>().ToList();
+                buttons.Select(b => b.Content as string).Should().Contain(add);
+                window.GetVisualDescendants().OfType<TextBox>().Select(t => t.Text).Should().Equal(["Receipts"]);
+                window.GetVisualDescendants().OfType<ComboBox>().Should().BeEmpty();
+                var texts = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+                texts.Should().Contain(["Travel", "Work", "A", "B"]);
+                buttons.Where(b => b.Command == viewModel.DeleteCommand).Should().HaveCount(3)
+                    .And.OnlyContain(b => b.Content is PathIcon && b.Classes.Contains("danger") && ToolTip.GetTip(b) != null);
+                buttons.Count(b => b.Command == viewModel.EditCommand).Should().Be(3);
+                var addButton = buttons.Single(b => b.Command == viewModel.AddCommand);
+                var nameBox = window.GetVisualDescendants().OfType<TextBox>().Single();
+                addButton.Bounds.Height.Should().BeApproximately(nameBox.Bounds.Height, 0.5);
+                addButton.Bounds.Width.Should().BeGreaterThanOrEqualTo(72);
+                var close = buttons.Single(b => b.Command == viewModel.CloseCommand);
+                close.MinWidth.Should().Be(88);
+                close.Bounds.Width.Should().BeGreaterThanOrEqualTo(88);
+                close.TranslatePoint(default, window)!.Value.X.Should().BeGreaterThan(window.Bounds.Width / 2);
+                buttons.Count(b => b.Command == viewModel.RenameGroupCommand).Should().Be(1);
+                buttons.Count(b => b.Command == viewModel.DeleteGroupCommand).Should().Be(1);
+                window.GetVisualDescendants().OfType<ListBox>().Single().Classes.Should().Contain("swatches");
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the label manager explains an empty list.
+    /// </summary>
+    [Fact]
+    public async Task LabelManagerWindow_NoLabels_ShowsHint()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var dispatcher = new FakeDispatcher();
+                dispatcher.On<Swiftlet.Application.Labels.GetLabelsQuery>(_ => (IReadOnlyList<Swiftlet.Domain.Labels.Label>)new List<Swiftlet.Domain.Labels.Label>());
+                var viewModel = new LabelManagerViewModel(dispatcher, new FakeDialogService(), LocalizationManager.Instance);
+                await viewModel.InitializeAsync();
+                var window = new LabelManagerWindow { DataContext = viewModel };
+                Render(window, "label-manager-empty", "en");
+
+                window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text)
+                    .Should().Contain(LocalizationManager.Instance["Labels_Empty"]);
+                window.GetVisualDescendants().OfType<TreeView>().Single().IsEffectivelyVisible.Should().BeFalse();
                 window.Close();
             },
             TestContext.Current.CancellationToken);
@@ -2120,6 +2158,134 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies a label and a group in the tree offer edit and delete, the "Labels" section none, and the entries run the commands.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_LabelTreeContextMenus_OfferEditAndDelete()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                scenario.Dispatcher.On<Swiftlet.Application.Labels.GetLabelsQuery>(_ => (IReadOnlyList<Swiftlet.Domain.Labels.Label>)new List<Swiftlet.Domain.Labels.Label>
+                {
+                    Swiftlet.Domain.Labels.Label.Create("Work/Projects", "#E53935"),
+                });
+                scenario.Dispatcher.On<Swiftlet.Application.Labels.DeleteLabelGroupCommand>(_ => 1);
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-label-menus", "en");
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                var section = scenario.ViewModel.LabelSection!;
+
+                var label = scenario.ViewModel.LabelNodes.Single();
+                var labelMenu = OpenTreeMenu(window, label);
+                var labelItems = labelMenu.Items.OfType<MenuItem>().ToList();
+                labelItems.Select(i => i.Header).Should().Equal("Edit label…", "Delete label");
+                labelItems.Should().OnlyContain(i => i.Command != null && i.CommandParameter != null);
+                labelMenu.Close();
+
+                var group = section.Children.OfType<LabelGroupNodeViewModel>().Single();
+                var groupMenu = OpenTreeMenu(window, group);
+                var groupItems = groupMenu.Items.OfType<MenuItem>().ToList();
+                groupItems.Select(i => i.Header).Should().Equal("Rename group…", "Delete group…");
+                Snapshot(window, "main-window-label-group-menu");
+                scenario.Dialogs.ConfirmResult = true;
+                groupItems[1].Command!.Execute(groupItems[1].CommandParameter);
+                await scenario.ViewModel.WhenIdleAsync();
+                scenario.Dispatcher.Sent<Swiftlet.Application.Labels.DeleteLabelGroupCommand>().Should().ContainSingle().Which.Path.Should().Be("Work");
+                groupMenu.Close();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var sectionMenu = OpenTreeMenu(window, scenario.ViewModel.LabelSection!);
+                var sectionItems = sectionMenu.Items.OfType<MenuItem>().ToList();
+                sectionItems.Select(i => i.Header).Should().Equal("Manage labels…");
+                sectionItems[0].Command!.Execute(sectionItems[0].CommandParameter);
+                await scenario.ViewModel.WhenIdleAsync();
+                scenario.Dialogs.LabelManagerCalls.Should().Be(1);
+                sectionMenu.Close();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the "Labels" row stays without labels, draws no expand arrow, and its menu opens the label manager.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_NoLabels_SectionRowStaysWithoutArrowAndOpensManager()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                scenario.Dispatcher.On<Swiftlet.Application.Labels.GetLabelsQuery>(_ => (IReadOnlyList<Swiftlet.Domain.Labels.Label>)new List<Swiftlet.Domain.Labels.Label>());
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-no-labels", "en");
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                var section = scenario.ViewModel.LabelSection!;
+                var row = window.GetVisualDescendants().OfType<TreeViewItem>().Single(i => ReferenceEquals(i.DataContext, section));
+                row.GetVisualDescendants().OfType<ToggleButton>().Where(t => t.IsEffectivelyVisible).Should().BeEmpty();
+                row.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Should().Contain("Labels");
+
+                var menu = OpenTreeMenu(window, section);
+                var item = menu.Items.OfType<MenuItem>().Single();
+                item.Command!.Execute(item.CommandParameter);
+                await scenario.ViewModel.WhenIdleAsync();
+                scenario.Dialogs.LabelManagerCalls.Should().Be(1);
+                menu.Close();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the label edit dialog shows the color only for a label, and a group has none.
+    /// </summary>
+    /// <param name="isLabel"><see langword="true"/> to edit a label, <see langword="false"/> to rename a group.</param>
+    /// <param name="title">The expected window title.</param>
+    [Theory]
+    [InlineData(true, "Edit label")]
+    [InlineData(false, "Rename group")]
+    public async Task EditLabelWindow_Renders(bool isLabel, string title)
+    {
+        await DispatchAsync(
+            () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var viewModel = new EditLabelViewModel(LocalizationManager.Instance, "Work/Projects", isLabel ? "#E53935" : null);
+                var window = new EditLabelWindow { DataContext = viewModel };
+                Render(window, isLabel ? "edit-label-window" : "edit-group-window", "en");
+
+                window.Title.Should().Be(title);
+                window.FindControl<TextBox>("NameBox")!.Text.Should().Be("Work/Projects");
+                window.GetVisualDescendants().OfType<ComboBox>().Single().IsVisible.Should().Be(isLabel);
+                var buttons = window.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).ToList();
+                buttons.Should().Contain("Save").And.Contain("Cancel");
+                var footer = window.GetVisualDescendants().OfType<Button>().Where(b => b.Content is "Save" or "Cancel").ToList();
+                footer.Should().OnlyContain(b => b.MinWidth == 88 && b.Bounds.Width >= 88);
+                var cancel = footer.Single(b => b.Content is "Cancel");
+                var save = footer.Single(b => b.Content is "Save");
+                cancel.TranslatePoint(default, window)!.Value.X.Should().BeLessThan(save.TranslatePoint(default, window)!.Value.X);
+                window.Close();
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies the message list allows selecting several messages, which reach the view model, and that Delete removes them.
     /// </summary>
     [Fact]
@@ -2245,6 +2411,92 @@ public class UiSmokeTests
                 sent.MessageIds.Should().HaveCount(2);
                 scenario.ViewModel.Messages.Should().BeEmpty();
                 menu.IsOpen.Should().BeFalse();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the message context menu offers the labels with the manager entry last, and a click labels the selection.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_MessageContextMenu_LabelsSelection()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-labels-menu", "en");
+                var list = window.GetVisualDescendants().OfType<ListBox>().Single();
+                list.SelectAll();
+                Dispatcher.UIThread.RunJobs();
+
+                var row = list.GetVisualDescendants().OfType<ListBoxItem>().First();
+                var rowPoint = row.TranslatePoint(new Point(10, 10), window)!.Value;
+                window.MouseDown(rowPoint, MouseButton.Right);
+                window.MouseUp(rowPoint, MouseButton.Right);
+                Dispatcher.UIThread.RunJobs();
+                var menu = list.ContextMenu!;
+                menu.IsOpen.Should().BeTrue();
+                var labels = menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Labels"));
+                labels.IsEffectivelyEnabled.Should().BeTrue();
+                labels.IsSubMenuOpen = true;
+                Dispatcher.UIThread.RunJobs();
+                Snapshot(window, "main-window-labels-menu-open");
+                var entry = (MenuItem)labels.ContainerFromIndex(0)!;
+                entry.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Should().Contain("Work");
+                ((MenuItem)labels.ContainerFromIndex(1)!).GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)
+                    .Should().Contain("Manage labels…");
+                var point = entry.TranslatePoint(new Point(10, 10), window)!.Value;
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await scenario.ViewModel.WhenIdleAsync();
+
+                scenario.Dispatcher.Sent<Swiftlet.Application.Labels.SetMessageLabelCommand>().Should().HaveCount(2)
+                    .And.OnlyContain(c => c.Assigned);
+                menu.IsOpen.Should().BeFalse();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies nested labels render below a foldable "Labels" section, and folding hides the children.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_NestedLabels_RenderAndFold()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                scenario.Dispatcher.On<Swiftlet.Application.Labels.GetLabelsQuery>(_ => (IReadOnlyList<Swiftlet.Domain.Labels.Label>)new List<Swiftlet.Domain.Labels.Label>
+                {
+                    Swiftlet.Domain.Labels.Label.Create("Work/Projects", "#E53935"),
+                    Swiftlet.Domain.Labels.Label.Create("Work/Invoices", "#1E88E5"),
+                });
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-nested-labels", "en");
+
+                static List<string?> Texts(MainWindow w) => [.. w.GetVisualDescendants().OfType<TreeView>().Single()
+                    .GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text)];
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Texts(window).Should().Contain("Labels").And.Contain("Work").And.Contain("Projects").And.Contain("Invoices");
+
+                scenario.ViewModel.LabelSection!.Children.Single().IsExpanded = false;
+                Dispatcher.UIThread.RunJobs();
+                Texts(window).Should().Contain("Work").And.NotContain("Projects");
                 window.Close();
             },
             TestContext.Current.CancellationToken);
@@ -4082,6 +4334,92 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies the frame draws no footer bar without buttons, and with buttons shows them in order, at the right, all at
+    /// least 88 wide, below the content.
+    /// </summary>
+    [Fact]
+    public async Task DialogFrame_Footer_DrawsBarForItsButtons()
+    {
+        await DispatchAsync(
+            () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var frame = new DialogFrame { Content = new TextBlock { Text = "Body" } };
+                var window = new Window { Width = 400, Height = 240, Content = frame };
+                Render(window, "dialog-frame-footer", "en");
+                var bar = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Footer");
+                bar.IsVisible.Should().BeFalse();
+
+                frame.Footer.Add(new Button { Content = "Cancel" });
+                frame.Footer.Add(new Button { Content = "Save", Classes = { "accent" } });
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                bar.IsVisible.Should().BeTrue();
+                AssertDialogFooter(window, "Cancel", "Save");
+                var body = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Body");
+                body.TranslatePoint(default, window)!.Value.Y.Should().BeLessThan(bar.TranslatePoint(default, window)!.Value.Y);
+                window.Close();
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the dialogs that list their buttons in the frame footer get the same bar.
+    /// </summary>
+    [Fact]
+    public async Task Dialogs_FooterButtons_ShareOneLayout()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var localizer = LocalizationManager.Instance;
+                var labels = new LabelManagerViewModel(new FakeDispatcher(), new FakeDialogService(), localizer);
+                var editLabel = new EditLabelViewModel(localizer, "Work", "#E53935");
+                var addAccount = new AddAccountViewModel(new FakeDispatcher(), localizer);
+                var editAccount = new EditAccountViewModel(new FakeDispatcher(), new FakeDialogService(), localizer);
+                editAccount.Load(TestData.Account(), []);
+                var settings = new SettingsViewModel(new FakeAppSettings(), localizer, new FakeRemoteImageRules());
+                await Task.CompletedTask;
+
+                (Window Window, string[] Captions)[] cases =
+                [
+                    (new LabelManagerWindow { DataContext = labels }, ["Close"]),
+                    (new EditLabelWindow { DataContext = editLabel }, ["Cancel", "Save"]),
+                    (new AddAccountWindow { DataContext = addAccount }, ["Cancel", localizer["AddAccount_Add"]]),
+                    (new EditAccountWindow { DataContext = editAccount }, ["Cancel", localizer["EditAccount_Save"]]),
+                    (new SettingsWindow { DataContext = settings }, ["Close"]),
+                ];
+                foreach (var (window, captions) in cases)
+                {
+                    Render(window, "dialog-footer-" + window.GetType().Name, "en");
+                    AssertDialogFooter(window, captions);
+                    window.Close();
+                }
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Checks the buttons of the dialog footer: the captions in order, each at least 88 wide, the group at the right.
+    /// </summary>
+    /// <param name="window">The rendered window.</param>
+    /// <param name="captions">The captions of the buttons, left to right.</param>
+    private static void AssertDialogFooter(Window window, params string[] captions)
+    {
+        var bar = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Footer");
+        var buttons = bar.GetVisualDescendants().OfType<Button>().ToList();
+        buttons.Select(b => b.Content as string).Should().Equal(captions);
+        buttons.Should().OnlyContain(b => b.MinWidth == 88 && b.Bounds.Width >= 88);
+        var xs = buttons.Select(b => b.TranslatePoint(default, window)!.Value.X).ToList();
+        xs.Should().BeInAscendingOrder();
+        var last = buttons[^1];
+        (xs[^1] + last.Bounds.Width).Should().BeGreaterThan(window.Bounds.Width - 40);
+    }
+
+    /// <summary>
     /// Verifies closing the contacts window from its title row asks before unsaved changes are dropped.
     /// </summary>
     /// <param name="confirmed">Whether the user drops the changes.</param>
@@ -4227,7 +4565,7 @@ public class UiSmokeTests
                 var dispatcher = new FakeDispatcher();
                 dispatcher.On<Swiftlet.Application.Labels.GetLabelsQuery>(_ =>
                     (IReadOnlyList<Swiftlet.Domain.Labels.Label>)new List<Swiftlet.Domain.Labels.Label> { scenario.Work });
-                var labels = new LabelManagerViewModel(dispatcher, LocalizationManager.Instance);
+                var labels = new LabelManagerViewModel(dispatcher, new FakeDialogService(), LocalizationManager.Instance);
                 await labels.InitializeAsync();
                 var protection = new FakeDatabaseProtection();
                 protection.Results.Enqueue(new Swiftlet.Infrastructure.Persistence.Encryption.DatabaseProtectionResult(
@@ -4658,7 +4996,18 @@ public class UiSmokeTests
     /// <returns>The opened menu.</returns>
     private static ContextMenu OpenAccountMenu(MainWindow window, AccountNodeViewModel account)
     {
-        var row = UiQueries.MenuOwner(window, account);
+        return OpenTreeMenu(window, account);
+    }
+
+    /// <summary>
+    /// Opens the context menu of the tree row of a node.
+    /// </summary>
+    /// <param name="window">The main window.</param>
+    /// <param name="node">The node shown by the row.</param>
+    /// <returns>The opened menu.</returns>
+    private static ContextMenu OpenTreeMenu(MainWindow window, object node)
+    {
+        var row = UiQueries.MenuOwner(window, node);
         var menu = row.ContextMenu!;
         menu.Open(row);
         Dispatcher.UIThread.RunJobs();

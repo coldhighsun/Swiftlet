@@ -1,6 +1,7 @@
 using Swiftlet.Application.Accounts;
 using Swiftlet.Domain.Messages;
 using Swiftlet.Domain.Labels;
+using Swiftlet.Desktop.ViewModels;
 using Swiftlet.Desktop.ViewModels.Main;
 using Swiftlet.Domain.Accounts;
 using Swiftlet.Domain.Folders;
@@ -113,6 +114,14 @@ public interface IDialogService
     /// </summary>
     /// <returns>A task that completes when the dialog has been closed.</returns>
     Task ShowLabelManagerAsync();
+
+    /// <summary>
+    /// Shows the dialog that edits one label, or renames one group of the label tree.
+    /// </summary>
+    /// <param name="name">The current name, or the path of the group.</param>
+    /// <param name="color">The current color as <c>#RRGGBB</c>; <see langword="null"/> to rename a group, which has no color.</param>
+    /// <returns>What the user saved, or <see langword="null"/> if the dialog was cancelled.</returns>
+    Task<LabelEdit?> ShowEditLabelAsync(string name, string? color);
 
     /// <summary>
     /// Shows the dialog that suggests labels and priorities for messages and applies what the user keeps ticked.
