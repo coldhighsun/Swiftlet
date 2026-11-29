@@ -42,7 +42,11 @@ internal static class Program
     public static void Main(string[] args)
     {
         MailEncodings.Register();
-        var dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Swiftlet");
+        // SWIFTLET_DATA_DIR lets screenshots and experiments run on a separate data directory; unset, the usual one is used.
+        var dataOverride = Environment.GetEnvironmentVariable("SWIFTLET_DATA_DIR");
+        var dataDirectory = string.IsNullOrWhiteSpace(dataOverride)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Swiftlet")
+            : Path.GetFullPath(dataOverride);
 
         // Only one instance may use the data, so this comes before anything else touches it.
         var (outcome, instance) = SingleInstance.AcquireAsync(dataDirectory, InstanceTimeout).GetAwaiter().GetResult();
