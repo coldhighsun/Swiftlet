@@ -19,6 +19,7 @@
 
   <data name="Language_System" xml:space="preserve"><value>Follow system</value></data>
   <data name="Language_ChineseSimplified" xml:space="preserve"><value>简体中文</value></data>
+  <data name="Language_ChineseTraditional" xml:space="preserve"><value>繁體中文</value></data>
   <data name="Language_English" xml:space="preserve"><value>English</value></data>
 
   <data name="Search_Placeholder" xml:space="preserve"><value>Search mail (press Enter)</value></data>
@@ -499,7 +500,8 @@
   <data name="Ai_SummaryTitle" xml:space="preserve"><value>Summary</value></data>
   <data name="Ai_TranslationTitle" xml:space="preserve"><value>Translation</value></data>
   <data name="Ai_LanguageEnglish" xml:space="preserve"><value>English</value></data>
-  <data name="Ai_LanguageChinese" xml:space="preserve"><value>中文</value></data>
+  <data name="Ai_LanguageChinese" xml:space="preserve"><value>简体中文</value></data>
+  <data name="Ai_LanguageChineseTraditional" xml:space="preserve"><value>繁體中文</value></data>
   <data name="Ai_Stop" xml:space="preserve"><value>Stop</value></data>
   <data name="Ai_Regenerate" xml:space="preserve"><value>Generate again</value></data>
   <data name="Ai_Copy" xml:space="preserve"><value>Copy the answer</value></data>

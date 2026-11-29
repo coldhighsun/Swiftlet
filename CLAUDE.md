@@ -1,6 +1,6 @@
 # CLAUDE.md — Swiftlet
 
-Cross-platform email client: .NET 11 + Avalonia 12, IMAP/SMTP (MailKit 5), SQLite + FTS5, OAuth2 (Google / Microsoft), English and Simplified Chinese UI.
+Cross-platform email client: .NET 11 + Avalonia 12, IMAP/SMTP (MailKit 5), SQLite + FTS5, OAuth2 (Google / Microsoft), English, Simplified Chinese and Traditional Chinese UI.
 This file lets Claude Code pick the project up in a fresh session; it also holds the project's progress and roadmap.
 
 ## First steps when taking over
@@ -158,7 +158,7 @@ Key design points (understand these before changing code):
 
 ## Localization (required reading when changing the UI)
 
-- Resources: `src/Swiftlet.Desktop/Resources/Strings.resx` (English, the default) and `Strings.zh-Hans.resx`. Keys look like `Toolbar_Compose`.
+- Resources: `src/Swiftlet.Desktop/Resources/Strings.resx` (English, the default) `Strings.zh-Hans.resx` and `Strings.zh-Hant.resx` (Traditional Chinese, converted from the Simplified file with OpenCC `s2twp` and then reviewed; zh-TW, zh-HK and zh-MO system cultures resolve to it). Keys look like `Toolbar_Compose`.
 - In XAML use `{loc:Loc Key}` (namespace `xmlns:loc="using:Swiftlet.Desktop.Localization"`); in code use `_localizer["Key"]` / `_localizer.Format("Key", args)`. **The parameter/field must be named `localizer` or `_localizer`**, otherwise the scanning tests cannot see it.
 - `LocalizationTests` checks that both resource files have identical keys, non-empty values and matching `{0}` placeholders; that every key used in code and XAML is defined; and that every defined key is used. When adding or removing text, change both files.
 - Language is switched through `LocalizationManager.SetPreference`; status-bar text already shown in a session is not rewritten. Persistent UI that must follow the language (folder names, placeholder subjects) refreshes via `RefreshLanguage()`.

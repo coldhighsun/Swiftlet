@@ -12,6 +12,8 @@
         <WrapPanel Grid.Column="1" VerticalAlignment="Center">
           <RadioButton Margin="0,0,12,0" GroupName="AiLanguage" Content="{loc:Loc Ai_LanguageChinese}"
                        IsChecked="{Binding IsChinese}" />
+          <RadioButton Margin="0,0,12,0" GroupName="AiLanguage" Content="{loc:Loc Ai_LanguageChineseTraditional}"
+                       IsChecked="{Binding IsTraditionalChinese}" />
           <RadioButton GroupName="AiLanguage" Content="{loc:Loc Ai_LanguageEnglish}" IsChecked="{Binding IsEnglish}" />
         </WrapPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">

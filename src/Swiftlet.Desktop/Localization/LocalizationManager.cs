@@ -15,6 +15,11 @@ public sealed class LocalizationManager : ILocalizer, INotifyPropertyChanged
     public const string SimplifiedChinese = "zh-Hans";
 
     /// <summary>
+    /// The language code of Traditional Chinese.
+    /// </summary>
+    public const string TraditionalChinese = "zh-Hant";
+
+    /// <summary>
     /// The language code of English, which is also the neutral resource language.
     /// </summary>
     public const string English = "en";
@@ -80,16 +85,23 @@ public sealed class LocalizationManager : ILocalizer, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Maps any culture to one of the supported languages: every Chinese culture to Simplified Chinese, everything else to English.
+    /// Maps any culture to one of the supported languages: Traditional Chinese cultures (script Hant, Taiwan, Hong Kong, Macao) to Traditional Chinese, every other Chinese culture to Simplified Chinese, everything else to English.
     /// </summary>
     /// <param name="culture">The culture to map.</param>
     /// <returns>The supported culture.</returns>
     public static CultureInfo Resolve(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
-        return string.Equals(culture.TwoLetterISOLanguageName, "zh", StringComparison.OrdinalIgnoreCase)
-            ? CultureInfo.GetCultureInfo(SimplifiedChinese)
-            : CultureInfo.GetCultureInfo(English);
+        if (!string.Equals(culture.TwoLetterISOLanguageName, "zh", StringComparison.OrdinalIgnoreCase))
+        {
+            return CultureInfo.GetCultureInfo(English);
+        }
+
+        var traditional = culture.Name.Contains("Hant", StringComparison.OrdinalIgnoreCase)
+            || culture.Name.EndsWith("-TW", StringComparison.OrdinalIgnoreCase)
+            || culture.Name.EndsWith("-HK", StringComparison.OrdinalIgnoreCase)
+            || culture.Name.EndsWith("-MO", StringComparison.OrdinalIgnoreCase);
+        return CultureInfo.GetCultureInfo(traditional ? TraditionalChinese : SimplifiedChinese);
     }
 
     /// <inheritdoc />
@@ -125,6 +137,11 @@ public sealed class LocalizationManager : ILocalizer, INotifyPropertyChanged
         if (string.Equals(preference, SimplifiedChinese, StringComparison.OrdinalIgnoreCase))
         {
             return SimplifiedChinese;
+        }
+
+        if (string.Equals(preference, TraditionalChinese, StringComparison.OrdinalIgnoreCase))
+        {
+            return TraditionalChinese;
         }
 
         return string.Equals(preference, English, StringComparison.OrdinalIgnoreCase) ? English : System;

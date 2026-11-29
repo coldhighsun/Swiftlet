@@ -70,7 +70,7 @@ Bring all your IMAP/SMTP accounts into one unified inbox, search years of mail i
 
 **Feels like a native app**
 - Tray icon with an unread indicator, new-mail pop-up with quick actions, optional start at sign-in and hidden start.
-- English and Simplified Chinese UI, light / dark / system themes, six color schemes.
+- English, Simplified Chinese and Traditional Chinese UI, light / dark / system themes, six color schemes.
 - Automatic update checks with checksum-verified installers on Windows.
 
 ## Installation

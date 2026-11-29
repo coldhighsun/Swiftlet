@@ -11,12 +11,12 @@ public interface ILocalizer
     event EventHandler? LanguageChanged;
 
     /// <summary>
-    /// Gets the code of the effective language, <c>en</c> or <c>zh-Hans</c>.
+    /// Gets the code of the effective language, <c>en</c>, <c>zh-Hans</c> or <c>zh-Hant</c>.
     /// </summary>
     string Language { get; }
 
     /// <summary>
-    /// Gets the user's preference: <c>system</c>, <c>en</c> or <c>zh-Hans</c>.
+    /// Gets the user's preference: <c>system</c>, <c>en</c>, <c>zh-Hans</c> or <c>zh-Hant</c>.
     /// </summary>
     string Preference { get; }
 
@@ -38,6 +38,6 @@ public interface ILocalizer
     /// <summary>
     /// Applies a language preference.
     /// </summary>
-    /// <param name="preference"><c>system</c>, <c>en</c> or <c>zh-Hans</c>; anything else is treated as <c>system</c>.</param>
+    /// <param name="preference"><c>system</c>, <c>en</c>, <c>zh-Hans</c> or <c>zh-Hant</c>; anything else is treated as <c>system</c>.</param>
     void SetPreference(string preference);
 }

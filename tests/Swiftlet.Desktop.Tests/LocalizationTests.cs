@@ -36,7 +36,10 @@ public partial class LocalizationTests
     [InlineData("en-GB", "en")]
     [InlineData("zh-CN", "zh-Hans")]
     [InlineData("zh-Hans-CN", "zh-Hans")]
-    [InlineData("zh-TW", "zh-Hans")]
+    [InlineData("zh-TW", "zh-Hant")]
+    [InlineData("zh-HK", "zh-Hant")]
+    [InlineData("zh-Hant", "zh-Hant")]
+    [InlineData("zh-Hant-TW", "zh-Hant")]
     [InlineData("fr-FR", "en")]
     [InlineData("ja-JP", "en")]
     public void Resolve_Culture_MapsToSupportedLanguage(string culture, string expected)
@@ -51,6 +54,7 @@ public partial class LocalizationTests
     /// <param name="expectedToolbarCompose">The expected text of the Compose button.</param>
     [Theory]
     [InlineData("zh-CN", "写邮件")]
+    [InlineData("zh-TW", "寫郵件")]
     [InlineData("en-US", "Compose")]
     [InlineData("de-DE", "Compose")]
     public void SystemPreference_FollowsOperatingSystemLanguage(string systemCulture, string expectedToolbarCompose)
@@ -98,6 +102,22 @@ public partial class LocalizationTests
     }
 
     /// <summary>
+    /// Verifies an explicit Traditional Chinese preference is kept and localizes text.
+    /// </summary>
+    [Fact]
+    public void SetPreference_TraditionalChinese_UsesTraditionalText()
+    {
+        var localizer = new LocalizationManager(CultureInfo.GetCultureInfo("en-US"));
+
+        localizer.SetPreference("zh-Hant");
+
+        localizer.Preference.Should().Be("zh-Hant");
+        localizer.Language.Should().Be("zh-Hant");
+        localizer["Toolbar_Compose"].Should().Be("寫郵件");
+        localizer["Language_ChineseTraditional"].Should().Be("繁體中文");
+    }
+
+    /// <summary>
     /// Verifies formatting uses the arguments and a missing key is visible instead of throwing.
     /// </summary>
     [Fact]
@@ -117,14 +137,17 @@ public partial class LocalizationTests
     public void Resources_BothLanguages_AreComplete()
     {
         var english = ReadAll(CultureInfo.InvariantCulture);
-        var chinese = ReadAll(CultureInfo.GetCultureInfo("zh-Hans"));
-
-        chinese.Keys.Should().BeEquivalentTo(english.Keys);
         english.Values.Should().OnlyContain(v => v.Length > 0);
-        chinese.Values.Should().OnlyContain(v => v.Length > 0);
-        foreach (var (key, value) in english)
+        foreach (var language in new[] { "zh-Hans", "zh-Hant" })
         {
-            Placeholders(chinese[key]).Should().BeEquivalentTo(Placeholders(value), $"placeholders of '{key}' must match");
+            var chinese = ReadAll(CultureInfo.GetCultureInfo(language));
+
+            chinese.Keys.Should().BeEquivalentTo(english.Keys, language);
+            chinese.Values.Should().OnlyContain(v => v.Length > 0, language);
+            foreach (var (key, value) in english)
+            {
+                Placeholders(chinese[key]).Should().BeEquivalentTo(Placeholders(value), $"placeholders of '{key}' in {language} must match");
+            }
         }
     }
 
@@ -241,6 +264,18 @@ public partial class LocalizationTests
         compose.Title.Should().Be("Reply");
         await compose.SendCommand.ExecuteAsync(null);
         compose.ErrorMessage.Should().Be("Please enter at least one recipient");
+    }
+
+    /// <summary>
+    /// Verifies the language picker offers Traditional Chinese under its own name.
+    /// </summary>
+    [Fact]
+    public void LanguageSelector_Options_IncludeTraditionalChinese()
+    {
+        var selector = new LanguageSelectorViewModel(TestLocalizer.English(), new FakeLanguageStore(), NullLogger<LanguageSelectorViewModel>.Instance);
+
+        selector.Options.Select(o => o.Code).Should().Equal("system", "zh-Hans", "zh-Hant", "en");
+        selector.Options.Single(o => o.Code == "zh-Hant").DisplayName.Should().Be("繁體中文");
     }
 
     /// <summary>

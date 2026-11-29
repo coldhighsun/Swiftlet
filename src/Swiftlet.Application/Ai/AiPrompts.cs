@@ -100,7 +100,12 @@ public static class AiPrompts
     /// <returns>The instructions.</returns>
     public static string System(AiMessageTask task, AiLanguage language, string tag)
     {
-        var name = language == AiLanguage.SimplifiedChinese ? "Simplified Chinese" : "English";
+        var name = language switch
+        {
+            AiLanguage.SimplifiedChinese => "Simplified Chinese",
+            AiLanguage.TraditionalChinese => "Traditional Chinese",
+            _ => "English",
+        };
         var instruction = task switch
         {
             AiMessageTask.Summarize =>

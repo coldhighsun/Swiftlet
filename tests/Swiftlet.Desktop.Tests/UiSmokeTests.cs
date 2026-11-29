@@ -1874,7 +1874,7 @@ public class UiSmokeTests
                 panel.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text
                     .Should().StartWith("The answer of the model.");
                 panel.GetVisualDescendants().OfType<RadioButton>().Select(b => b.IsChecked)
-                    .Should().Equal(language == "zh-Hans", language == "en");
+                    .Should().Equal(language == "zh-Hans", false, language == "en");
                 window.Close();
             },
             TestContext.Current.CancellationToken);

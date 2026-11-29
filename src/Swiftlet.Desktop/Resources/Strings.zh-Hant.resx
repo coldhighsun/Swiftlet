@@ -1,0 +1,550 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+
+  <data name="Common_Cancel" xml:space="preserve"><value>取消</value></data>
+
+  <data name="Toolbar_Compose" xml:space="preserve"><value>寫郵件</value></data>
+  <data name="Toolbar_Reply" xml:space="preserve"><value>回覆</value></data>
+  <data name="Toolbar_Forward" xml:space="preserve"><value>轉發</value></data>
+  <data name="Toolbar_Star" xml:space="preserve"><value>星標</value></data>
+  <data name="Toolbar_ViewInBrowser" xml:space="preserve"><value>瀏覽器檢視</value></data>
+  <data name="Toolbar_Sync" xml:space="preserve"><value>同步</value></data>
+  <data name="Toolbar_AddAccount" xml:space="preserve"><value>新增賬號</value></data>
+  <data name="Toolbar_Delete" xml:space="preserve"><value>刪除</value></data>
+  <data name="Toolbar_Language" xml:space="preserve"><value>語言</value></data>
+
+  <data name="Language_System" xml:space="preserve"><value>跟隨系統</value></data>
+  <data name="Language_ChineseSimplified" xml:space="preserve"><value>简体中文</value></data>
+  <data name="Language_ChineseTraditional" xml:space="preserve"><value>繁體中文</value></data>
+  <data name="Language_English" xml:space="preserve"><value>English</value></data>
+
+  <data name="Search_Placeholder" xml:space="preserve"><value>搜尋郵件（回車）</value></data>
+  <data name="Search_Filters" xml:space="preserve"><value>篩選條件</value></data>
+  <data name="Search_FiltersTitle" xml:space="preserve"><value>搜尋條件</value></data>
+  <data name="Search_Collapse" xml:space="preserve"><value>收起搜尋條件</value></data>
+  <data name="Search_ClearDate" xml:space="preserve"><value>清除日期</value></data>
+  <data name="Search_PickDate" xml:space="preserve"><value>選擇日期</value></data>
+  <data name="Search_Participants" xml:space="preserve"><value>聯絡人</value></data>
+  <data name="Search_ParticipantsPlaceholder" xml:space="preserve"><value>姓名或郵箱（發件人、收件人、抄送）</value></data>
+  <data name="Search_Subject" xml:space="preserve"><value>主題</value></data>
+  <data name="Search_DateFrom" xml:space="preserve"><value>起始日期</value></data>
+  <data name="Search_DateTo" xml:space="preserve"><value>結束日期</value></data>
+  <data name="Search_Scope" xml:space="preserve"><value>範圍</value></data>
+  <data name="Search_ScopeAccount" xml:space="preserve"><value>當前賬戶</value></data>
+  <data name="Search_ScopeFolder" xml:space="preserve"><value>當前資料夾</value></data>
+  <data name="Search_ScopeAll" xml:space="preserve"><value>所有賬戶</value></data>
+  <data name="Search_InvalidDateRange" xml:space="preserve"><value>起始日期晚於結束日期。</value></data>
+  <data name="Search_HasAttachments" xml:space="preserve"><value>含附件</value></data>
+  <data name="Search_UnreadOnly" xml:space="preserve"><value>僅未讀</value></data>
+  <data name="Search_FlaggedOnly" xml:space="preserve"><value>僅星標</value></data>
+  <data name="Search_Clear" xml:space="preserve"><value>清除</value></data>
+  <data name="Search_Run" xml:space="preserve"><value>搜尋</value></data>
+  <data name="Reader_Placeholder" xml:space="preserve"><value>選擇一封郵件閱讀</value></data>
+  <data name="Reader_From" xml:space="preserve"><value>發件人：</value></data>
+  <data name="Reader_To" xml:space="preserve"><value>收件人：</value></data>
+  <data name="Reader_Time" xml:space="preserve"><value>時間：</value></data>
+  <data name="Reader_RemoteImagesBlocked" xml:space="preserve"><value>為保護隱私，已阻止載入遠端圖片。</value></data>
+  <data name="Preview_Loading" xml:space="preserve"><value>正在載入預覽…</value></data>
+  <data name="Preview_NotAvailable" xml:space="preserve"><value>無法預覽此檔案</value></data>
+  <data name="Preview_TooLarge" xml:space="preserve"><value>檔案過大，無法預覽</value></data>
+  <data name="Preview_ClickToOpen" xml:space="preserve"><value>點選附件即可開啟</value></data>
+  <data name="Preview_DownloadOnly" xml:space="preserve"><value>該型別不能直接開啟，請點右側下載按鈕</value></data>
+  <data name="Preview_MoreEntries" xml:space="preserve"><value>……另有 {0} 項</value></data>
+  <data name="Reader_LoadImages" xml:space="preserve"><value>載入圖片</value></data>
+  <data name="Reader_ShowOriginalColors" xml:space="preserve"><value>顯示原始顏色</value></data>
+  <data name="Reader_ShowDarkColors" xml:space="preserve"><value>以深色顯示</value></data>
+  <data name="Reader_AlwaysAllowSender" xml:space="preserve"><value>總是載入 {0} 的圖片</value></data>
+  <data name="Reader_AlwaysAllowDomain" xml:space="preserve"><value>總是載入 {0} 域發件人的圖片</value></data>
+
+  <data name="Folder_Inbox" xml:space="preserve"><value>收件箱</value></data>
+  <data name="Folder_Sent" xml:space="preserve"><value>已傳送</value></data>
+  <data name="Folder_Drafts" xml:space="preserve"><value>草稿</value></data>
+  <data name="Folder_Trash" xml:space="preserve"><value>已刪除</value></data>
+  <data name="Folder_Junk" xml:space="preserve"><value>垃圾郵件</value></data>
+  <data name="Folder_Archive" xml:space="preserve"><value>歸檔</value></data>
+  <data name="Folder_AllMail" xml:space="preserve"><value>所有郵件</value></data>
+  <data name="Folder_UnifiedInbox" xml:space="preserve"><value>統一收件箱</value></data>
+  <data name="Message_NoSubject" xml:space="preserve"><value>(無主題)</value></data>
+
+  <data name="Error_Format" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Error_LoadAccounts" xml:space="preserve"><value>載入賬號失敗</value></data>
+  <data name="Error_ReorderAccounts" xml:space="preserve"><value>調整賬號順序失敗</value></data>
+  <data name="Error_Refresh" xml:space="preserve"><value>重新整理失敗</value></data>
+  <data name="Error_Search" xml:space="preserve"><value>搜尋失敗</value></data>
+  <data name="Error_LoadMessages" xml:space="preserve"><value>載入郵件失敗</value></data>
+  <data name="Error_SaveAttachment" xml:space="preserve"><value>儲存附件失敗</value></data>
+  <data name="Error_OpenAttachment" xml:space="preserve"><value>開啟附件失敗</value></data>
+  <data name="Status_AttachmentOpened" xml:space="preserve"><value>已開啟 {0}</value></data>
+  <data name="Status_AttachmentNotOpened" xml:space="preserve"><value>系統無法開啟 {0}，請下載後處理。</value></data>
+  <data name="Status_AttachmentOpenBlocked" xml:space="preserve"><value>{0} 可能執行程式，不能直接開啟。如果信任發件人，請下載。</value></data>
+  <data name="Status_MessageGone" xml:space="preserve"><value>這封郵件已不在原處，未做任何更改。</value></data>
+  <data name="Reader_DownloadAttachment" xml:space="preserve"><value>下載附件</value></data>
+  <data name="Error_Flag" xml:space="preserve"><value>標記失敗</value></data>
+  <data name="Error_MarkRead" xml:space="preserve"><value>標記已讀失敗</value></data>
+  <data name="Error_InlineImages" xml:space="preserve"><value>載入郵件內嵌圖片失敗</value></data>
+  <data name="Error_SaveImageRule" xml:space="preserve"><value>儲存圖片規則失敗</value></data>
+  <data name="Error_DeleteMessage" xml:space="preserve"><value>刪除郵件失敗</value></data>
+  <data name="Error_MoveMessage" xml:space="preserve"><value>移動郵件失敗</value></data>
+  <data name="Error_DeleteAccount" xml:space="preserve"><value>移除賬號失敗</value></data>
+  <data name="Error_Reauthenticate" xml:space="preserve"><value>重新登入失敗</value></data>
+  <data name="Menu_Account_Delete" xml:space="preserve"><value>移除賬號</value></data>
+  <data name="Menu_Account_Reauthenticate" xml:space="preserve"><value>重新登入</value></data>
+  <data name="Menu_Account_Settings" xml:space="preserve"><value>賬號設定…</value></data>
+  <data name="Confirm_DeleteAccount_Title" xml:space="preserve"><value>移除賬號</value></data>
+  <data name="Confirm_DeleteAccount_Text" xml:space="preserve"><value>將從 Swiftlet 中移除賬號 {0}，以及本地快取的郵件、資料夾和已儲存的登入資訊。&#10;伺服器上的郵箱不受影響，郵件仍保留在伺服器上。&#10;是否繼續？</value></data>
+  <data name="Status_AccountDeleted" xml:space="preserve"><value>已移除賬號 {0}</value></data>
+  <data name="Status_AccountUpdated" xml:space="preserve"><value>已儲存 {0} 的設定</value></data>
+  <data name="Status_Reauthenticating" xml:space="preserve"><value>正在瀏覽器中等待 {0} 登入…</value></data>
+  <data name="Status_ReauthenticationRequired" xml:space="preserve"><value>{0} 需要重新登入：請在資料夾列表中右鍵點選該賬號，選擇“重新登入”</value></data>
+
+  <data name="Status_Downloading" xml:space="preserve"><value>正在下載 {0}…</value></data>
+  <data name="Status_Saved" xml:space="preserve"><value>已儲存到 {0}</value></data>
+  <data name="Status_Syncing" xml:space="preserve"><value>正在同步 {0}…</value></data>
+  <data name="Status_SyncDone" xml:space="preserve"><value>同步完成，{0} 封新郵件</value></data>
+  <data name="Status_SyncDoneWithProblems" xml:space="preserve"><value>同步完成，{0} 封新郵件；問題：{1}</value></data>
+  <data name="Status_AccountFoldersFailed" xml:space="preserve"><value>{0}: {1} 個資料夾同步失敗</value></data>
+  <data name="Status_ProblemSeparator" xml:space="preserve"><value>；</value></data>
+  <data name="Status_SearchResults" xml:space="preserve"><value>找到 {0} 封郵件</value></data>
+  <data name="Status_DeleteQueued" xml:space="preserve"><value>正在後臺刪除 {0} 封郵件</value></data>
+  <data name="Status_Deleting" xml:space="preserve"><value>正在更新伺服器：已完成 {0} 封，剩餘 {1} 封</value></data>
+  <data name="Status_DeleteDone" xml:space="preserve"><value>已在伺服器上處理 {0} 封郵件</value></data>
+  <data name="Status_DeleteRetrying" xml:space="preserve"><value>伺服器操作失敗，稍後自動重試</value></data>
+  <data name="Error_DeleteRejected" xml:space="preserve"><value>伺服器拒絕了操作，郵件已重新顯示</value></data>
+  <data name="Menu_Message_MoveTo" xml:space="preserve"><value>移動到</value></data>
+  <data name="Status_MoveQueued" xml:space="preserve"><value>正在後臺將 {0} 封郵件移動到“{1}”</value></data>
+  <data name="Toolbar_Archive" xml:space="preserve"><value>歸檔</value></data>
+  <data name="Status_ArchiveQueued" xml:space="preserve"><value>正在後臺歸檔 {0} 封郵件</value></data>
+  <data name="Error_ArchiveMessage" xml:space="preserve"><value>歸檔郵件失敗</value></data>
+  <data name="EditAccount_ArchiveFolder" xml:space="preserve"><value>歸檔資料夾</value></data>
+  <data name="EditAccount_ArchiveAutomatic" xml:space="preserve"><value>自動（{0}）</value></data>
+  <data name="EditAccount_ArchiveAutomaticNone" xml:space="preserve"><value>自動（未找到歸檔資料夾）</value></data>
+  <data name="EditAccount_ArchiveMissing" xml:space="preserve"><value>{0}（未找到）</value></data>
+  <data name="EditAccount_TrashRetention" xml:space="preserve"><value>清理已刪除郵件</value></data>
+  <data name="EditAccount_TrashRetentionHint" xml:space="preserve"><value>郵件在“已刪除”中滿所選時間後，將從伺服器上永久刪除。時間從 Swiftlet 首次在其中看到該郵件時起算。</value></data>
+  <data name="EditAccount_TrashRetentionNoTrash" xml:space="preserve"><value>沒有找到此賬號的“已刪除”資料夾。</value></data>
+  <data name="TrashRetention_Never" xml:space="preserve"><value>從不</value></data>
+  <data name="TrashRetention_Days" xml:space="preserve"><value>{0} 天后</value></data>
+  <data name="Confirm_TrashRetention_Title" xml:space="preserve"><value>自動清理已刪除郵件</value></data>
+  <data name="Confirm_TrashRetention_Message" xml:space="preserve"><value>{0} 的“已刪除”中存放滿 {1} 天的郵件將從伺服器上永久刪除，無法恢復。</value></data>
+  <data name="Confirm_TrashRetention_Ok" xml:space="preserve"><value>確認開啟</value></data>
+  <data name="Menu_Message_MarkUnread" xml:space="preserve"><value>標記為未讀</value></data>
+  <data name="Error_MarkUnread" xml:space="preserve"><value>標記未讀失敗</value></data>
+  <data name="Menu_Folder_MarkAllRead" xml:space="preserve"><value>全部標為已讀</value></data>
+  <data name="Menu_Folder_Empty" xml:space="preserve"><value>刪除全部郵件</value></data>
+  <data name="Error_EmptyFolder" xml:space="preserve"><value>刪除資料夾內的郵件失敗</value></data>
+  <data name="Status_EmptyQueued" xml:space="preserve"><value>正在後臺刪除“{0}”中的全部郵件</value></data>
+  <data name="Status_NothingToDelete" xml:space="preserve"><value>“{0}”中沒有可刪除的已下載郵件</value></data>
+  <data name="Confirm_EmptyFolder_Title" xml:space="preserve"><value>刪除全部郵件</value></data>
+  <data name="Confirm_EmptyFolder_ToTrash" xml:space="preserve"><value>{1} 的資料夾“{0}”中的全部郵件（包括尚未下載的郵件）將被移入郵箱伺服器的已刪除資料夾。&#10;要繼續嗎？</value></data>
+  <data name="Confirm_EmptyFolder_Permanent" xml:space="preserve"><value>{1} 的資料夾“{0}”中的全部郵件（包括尚未下載的郵件）將從郵箱伺服器上永久刪除，且無法恢復。&#10;要繼續嗎？</value></data>
+  <data name="Confirm_DeleteMany_ToTrash" xml:space="preserve"><value>{0} 封郵件將被移入郵箱伺服器的已刪除資料夾。&#10;要繼續嗎？</value></data>
+  <data name="Confirm_DeleteMany_Permanent" xml:space="preserve"><value>{0} 封郵件將從郵箱伺服器上永久刪除，且無法恢復。&#10;要繼續嗎？</value></data>
+  <data name="Confirm_DeleteMany_Mixed" xml:space="preserve"><value>{0} 封郵件將被移入已刪除資料夾，另有 {1} 封將永久刪除且無法恢復。&#10;要繼續嗎？</value></data>
+  <data name="Confirm_Delete_Title" xml:space="preserve"><value>刪除郵件</value></data>
+  <data name="Confirm_Delete_ToTrash" xml:space="preserve"><value>這封郵件將被移入郵箱伺服器的已刪除資料夾：&#10;“{0}”&#10;要繼續嗎？</value></data>
+  <data name="Confirm_Delete_Permanent" xml:space="preserve"><value>這封郵件將從郵箱伺服器上永久刪除，且無法恢復：&#10;“{0}”&#10;要繼續嗎？</value></data>
+
+  <data name="AddAccount_Title" xml:space="preserve"><value>新增郵箱賬號</value></data>
+  <data name="AddAccount_DisplayName" xml:space="preserve"><value>顯示名稱（可選）</value></data>
+  <data name="AddAccount_Email" xml:space="preserve"><value>郵箱地址</value></data>
+  <data name="AddAccount_Password" xml:space="preserve"><value>密碼 / 應用專用密碼 / 授權碼</value></data>
+  <data name="AddAccount_ServerSettings" xml:space="preserve"><value>伺服器設定</value></data>
+  <data name="AddAccount_Add" xml:space="preserve"><value>新增</value></data>
+  <data name="AddAccount_PortMustBeNumber" xml:space="preserve"><value>埠必須是數字</value></data>
+  <data name="AddAccount_HintAppPassword" xml:space="preserve"><value>{0}：請使用應用專用密碼或授權碼，而不是登入密碼。</value></data>
+  <data name="AddAccount_CreateGmailAppPassword" xml:space="preserve"><value>生成 Gmail 應用專用密碼（需先開啟兩步驗證）</value></data>
+  <data name="AddAccount_CreateICloudAppPassword" xml:space="preserve"><value>生成 iCloud App 專用密碼（需先開啟雙重認證）</value></data>
+  <data name="AddAccount_SignInGoogle" xml:space="preserve"><value>使用 Google 登入</value></data>
+  <data name="AddAccount_SignInMicrosoft" xml:space="preserve"><value>使用 Microsoft 登入</value></data>
+  <data name="AddAccount_OrPassword" xml:space="preserve"><value>或使用密碼</value></data>
+  <data name="AddAccount_WaitingBrowser" xml:space="preserve"><value>請在瀏覽器中完成登入…</value></data>
+  <data name="AddAccount_OAuthNotConfigured" xml:space="preserve"><value>尚未配置 {0} 登入。{1}</value></data>
+  <data name="AddAccount_SignInFailed" xml:space="preserve"><value>登入失敗：{0}</value></data>
+  <data name="AddAccount_HintUnknown" xml:space="preserve"><value>未識別的郵箱服務商，請填寫伺服器設定。</value></data>
+  <data name="Account_Color" xml:space="preserve"><value>顏色</value></data>
+  <data name="EditAccount_Title" xml:space="preserve"><value>賬號設定</value></data>
+  <data name="EditAccount_DisplayName" xml:space="preserve"><value>顯示名稱</value></data>
+  <data name="EditAccount_SyncInterval" xml:space="preserve"><value>同步間隔</value></data>
+  <data name="EditAccount_SyncIntervalHint" xml:space="preserve"><value>伺服器支援推送時，收件箱的新郵件通常即時到達；其他情況按此間隔同步。</value></data>
+  <data name="EditAccount_IntervalOneMinute" xml:space="preserve"><value>每 1 分鐘</value></data>
+  <data name="EditAccount_IntervalMinutes" xml:space="preserve"><value>每 {0} 分鐘</value></data>
+  <data name="EditAccount_NewPassword" xml:space="preserve"><value>新密碼或授權碼（留空保持不變）</value></data>
+  <data name="EditAccount_OAuthHint" xml:space="preserve"><value>此賬號透過瀏覽器登入，伺服器設定固定。登入出現問題時，請右鍵賬號選擇“重新登入”。</value></data>
+  <data name="EditAccount_PortInvalid" xml:space="preserve"><value>埠必須是 1 到 65535 之間的數字</value></data>
+  <data name="EditAccount_Save" xml:space="preserve"><value>儲存</value></data>
+  <data name="EditAccount_SaveFailed" xml:space="preserve"><value>設定未儲存：{0}</value></data>
+
+  <data name="Compose_TitleNew" xml:space="preserve"><value>寫郵件</value></data>
+  <data name="Compose_TitleReply" xml:space="preserve"><value>回覆</value></data>
+  <data name="Compose_TitleForward" xml:space="preserve"><value>轉發</value></data>
+  <data name="Compose_From" xml:space="preserve"><value>發件人</value></data>
+  <data name="Compose_To" xml:space="preserve"><value>收件人</value></data>
+  <data name="Compose_Cc" xml:space="preserve"><value>抄送</value></data>
+  <data name="Compose_Bcc" xml:space="preserve"><value>密送</value></data>
+  <data name="Compose_ShowCcBcc" xml:space="preserve"><value>抄送/密送</value></data>
+  <data name="Compose_Subject" xml:space="preserve"><value>主題</value></data>
+  <data name="Compose_RecipientsPlaceholder" xml:space="preserve"><value>多個地址用逗號或分號分隔</value></data>
+  <data name="Compose_AddAttachment" xml:space="preserve"><value>新增附件…</value></data>
+  <data name="Compose_Send" xml:space="preserve"><value>傳送</value></data>
+  <data name="Compose_NoRecipients" xml:space="preserve"><value>請填寫收件人</value></data>
+  <data name="Compose_InvalidRecipient" xml:space="preserve"><value>收件人地址無效：{0}</value></data>
+  <data name="Compose_SendFailed" xml:space="preserve"><value>傳送失敗：{0}</value></data>
+
+  <data name="Template_ReplyHeader" xml:space="preserve"><value>{0}，{1} 寫道：</value></data>
+  <data name="Template_ForwardMarker" xml:space="preserve"><value>---------- 轉發的郵件 ----------</value></data>
+  <data name="Template_From" xml:space="preserve"><value>發件人: {0}</value></data>
+  <data name="Template_Date" xml:space="preserve"><value>日期: {0}</value></data>
+  <data name="Template_Subject" xml:space="preserve"><value>主題: {0}</value></data>
+  <data name="Template_To" xml:space="preserve"><value>收件人: {0}</value></data>
+  <data name="Common_Close" xml:space="preserve"><value>關閉</value></data>
+  <data name="Toolbar_Labels" xml:space="preserve"><value>標籤</value></data>
+  <data name="Labels_Manage" xml:space="preserve"><value>管理標籤…</value></data>
+  <data name="Labels_Title" xml:space="preserve"><value>管理標籤</value></data>
+  <data name="Labels_Add" xml:space="preserve"><value>新增</value></data>
+  <data name="Labels_Delete" xml:space="preserve"><value>刪除</value></data>
+  <data name="Labels_Save" xml:space="preserve"><value>儲存</value></data>
+  <data name="Labels_NamePlaceholder" xml:space="preserve"><value>新標籤名稱</value></data>
+  <data name="Labels_ErrorDuplicate" xml:space="preserve"><value>已存在同名標籤。</value></data>
+  <data name="Labels_ErrorInvalid" xml:space="preserve"><value>標籤名稱不能為空，且不能超過 50 個字元。</value></data>
+  <data name="Labels_ErrorFailed" xml:space="preserve"><value>標籤操作失敗</value></data>
+  <data name="Error_SetLabel" xml:space="preserve"><value>更新標籤失敗</value></data>
+  <data name="Toolbar_Settings" xml:space="preserve"><value>設定</value></data>
+  <data name="Settings_Title" xml:space="preserve"><value>設定</value></data>
+  <data name="Settings_RemoveServerDeleted" xml:space="preserve"><value>刪除伺服器上已刪除的郵件的本地副本</value></data>
+  <data name="Settings_RemoveServerDeletedHint" xml:space="preserve"><value>只會刪除本地副本，不會改動伺服器上的郵件。在其他應用或網頁端刪除的郵件，也會從 Swiftlet 中消失。預設開啟。</value></data>
+  <data name="Settings_DownloadHistory" xml:space="preserve"><value>在後臺下載完整的郵件歷史</value></data>
+  <data name="Settings_DownloadHistoryHint" xml:space="preserve"><value>最新的郵件會先顯示；更早的郵件隨後分批下載，不會阻塞新郵件。郵箱特別大時可關閉以節省空間和流量。已刪除和垃圾郵件資料夾最後下載。Gmail 的“所有郵件”資料夾也包含在內，已從其他資料夾下載過的郵件會在本地複製，不會重複下載。</value></data>
+  <data name="Status_HistoryDownloading" xml:space="preserve"><value>正在下載更早的郵件：已下載 {0} 封…</value></data>
+  <data name="Status_HistoryDownloadingFolder" xml:space="preserve"><value>正在下載更早的郵件（{1}，{2}）：已下載 {0} 封，該資料夾還剩 {3} 封…</value></data>
+  <data name="Status_HistoryDone" xml:space="preserve"><value>更早的郵件已下載：共 {0} 封</value></data>
+  <data name="Settings_SaveFailed" xml:space="preserve"><value>儲存設定失敗</value></data>
+  <data name="Settings_RemoteImages" xml:space="preserve"><value>遠端圖片</value></data>
+  <data name="Settings_RemoteImagesHint" xml:space="preserve"><value>來自下列發件人（地址）或發件人域（含子域）的郵件會自動載入圖片。載入遠端圖片會讓發件人知道你開啟了郵件。</value></data>
+  <data name="Settings_RemoteImagesFilter" xml:space="preserve"><value>搜尋規則</value></data>
+  <data name="Settings_RemoteImagesCount" xml:space="preserve"><value>顯示 {0} / 共 {1} 條</value></data>
+  <data name="Settings_RemoteImagesPlaceholder" xml:space="preserve"><value>地址或域名，例如 news@shop.com 或 shop.com</value></data>
+  <data name="Settings_RemoteImagesAdd" xml:space="preserve"><value>新增</value></data>
+  <data name="Settings_RemoteImagesRemove" xml:space="preserve"><value>刪除</value></data>
+  <data name="Settings_RemoteImagesKindAddress" xml:space="preserve"><value>地址</value></data>
+  <data name="Settings_RemoteImagesKindDomain" xml:space="preserve"><value>域名</value></data>
+  <data name="Settings_RemoteImagesEmpty" xml:space="preserve"><value>還沒有允許的發件人。</value></data>
+  <data name="Settings_RemoteImagesNoMatch" xml:space="preserve"><value>沒有匹配的規則。</value></data>
+  <data name="Settings_RemoteImagesInvalid" xml:space="preserve"><value>請輸入有效的發件人地址或域名，例如 news@shop.com 或 shop.com。</value></data>
+  <data name="Splash_CheckingDatabase" xml:space="preserve"><value>正在檢查資料庫…</value></data>
+  <data name="Splash_OpeningDatabase" xml:space="preserve"><value>正在開啟郵件資料庫…</value></data>
+  <data name="Splash_OpeningAccount" xml:space="preserve"><value>正在開啟賬戶資料庫（{0}/{1}）…</value></data>
+  <data name="Splash_StartingServices" xml:space="preserve"><value>正在啟動後臺服務…</value></data>
+  <data name="Splash_LoadingWindow" xml:space="preserve"><value>正在載入主視窗…</value></data>
+  <data name="Startup_Title" xml:space="preserve"><value>正在準備郵件資料</value></data>
+  <data name="Startup_Converting" xml:space="preserve"><value>正在加密本地郵件資料（第 {0} / 共 {1} 個）</value></data>
+  <data name="Startup_NotEnoughSpace" xml:space="preserve"><value>磁碟剩餘空間不足，無法加密郵件資料。</value></data>
+  <data name="Startup_InUse" xml:space="preserve"><value>郵件資料正被其他程式佔用。</value></data>
+  <data name="Startup_ConversionFailed" xml:space="preserve"><value>郵件資料加密失敗：{0}</value></data>
+  <data name="Startup_KeyStoreUnavailable" xml:space="preserve"><value>無法使用系統鑰匙串。請解鎖後重試。</value></data>
+  <data name="Startup_KeyLost" xml:space="preserve"><value>本地郵件資料的金鑰丟失或不匹配。如果系統鑰匙串處於鎖定狀態，請先解鎖再重試。重置會把讀不出的資料移到一邊，之後可能需要重新新增賬號和標籤；伺服器上的郵件不受影響。</value></data>
+  <data name="Startup_AccountUnreadable" xml:space="preserve"><value>無法讀取 {0} 的本地郵件資料。重置後郵件會重新下載，本地標籤丟失。</value></data>
+  <data name="Startup_Busy" xml:space="preserve"><value>另一個 Swiftlet 正在處理郵件資料。</value></data>
+  <data name="Startup_DatabaseError" xml:space="preserve"><value>無法開啟郵件資料：{0}</value></data>
+  <data name="Startup_Retry" xml:space="preserve"><value>重試</value></data>
+  <data name="Startup_ContinueUnencrypted" xml:space="preserve"><value>本次以明文繼續</value></data>
+  <data name="Startup_Reset" xml:space="preserve"><value>重置本地資料…</value></data>
+  <data name="Startup_Quit" xml:space="preserve"><value>退出</value></data>
+  <data name="Startup_ResetConfirmTitle" xml:space="preserve"><value>重置本地資料</value></data>
+  <data name="Startup_ResetConfirm" xml:space="preserve"><value>讀不出的檔案會改名保留。應用內無法撤銷。是否繼續？</value></data>
+  <data name="Settings_DatabaseEncrypted" xml:space="preserve"><value>本地郵件資料已加密。</value></data>
+  <data name="Settings_DatabaseNoKeychain" xml:space="preserve"><value>本地郵件資料未加密：沒有可用的系統鑰匙串。</value></data>
+  <data name="Settings_DatabasePartly" xml:space="preserve"><value>部分本地郵件資料尚未加密，下次啟動會再試。</value></data>
+  <data name="Startup_KeyStoreMissing" xml:space="preserve"><value>郵件資料已加密，但沒有找到系統鑰匙串。請確認鑰匙串已啟動並解鎖，然後退出並重新啟動 Swiftlet。</value></data>
+  <data name="Settings_Theme" xml:space="preserve"><value>主題</value></data>
+  <data name="Settings_ThemeSystem" xml:space="preserve"><value>跟隨系統</value></data>
+  <data name="Settings_ThemeLight" xml:space="preserve"><value>淺色</value></data>
+  <data name="Settings_ThemeDark" xml:space="preserve"><value>深色</value></data>
+  <data name="Settings_ColorScheme" xml:space="preserve"><value>配色</value></data>
+  <data name="Settings_ColorSchemeAurora" xml:space="preserve"><value>極光</value></data>
+  <data name="Settings_ColorSchemeOcean" xml:space="preserve"><value>海青</value></data>
+  <data name="Settings_ColorSchemeIndigo" xml:space="preserve"><value>靛藍</value></data>
+  <data name="Settings_ColorSchemeForest" xml:space="preserve"><value>松綠</value></data>
+  <data name="Settings_ColorSchemeSand" xml:space="preserve"><value>暖砂</value></data>
+  <data name="Settings_ColorSchemeGraphite" xml:space="preserve"><value>石墨</value></data>
+  <data name="Settings_SectionGeneral" xml:space="preserve"><value>通用</value></data>
+  <data name="Settings_SectionSync" xml:space="preserve"><value>同步</value></data>
+  <data name="Settings_SectionData" xml:space="preserve"><value>資料安全</value></data>
+  <data name="Time_Yesterday" xml:space="preserve"><value>昨天</value></data>
+  <data name="Empty_NoAccounts" xml:space="preserve"><value>新增一個郵件賬號即可開始使用</value></data>
+  <data name="Empty_View" xml:space="preserve"><value>這裡沒有郵件</value></data>
+  <data name="Empty_Search" xml:space="preserve"><value>沒有符合搜尋條件的郵件</value></data>
+  <data name="Compose_RemoveAttachment" xml:space="preserve"><value>移除附件</value></data>
+  <data name="Settings_CloseToTray" xml:space="preserve"><value>關閉視窗後縮到托盤繼續執行</value></data>
+  <data name="Settings_CloseToTrayHint" xml:space="preserve"><value>郵件會繼續同步，可從托盤圖示的選單退出。如果你的桌面環境不顯示托盤圖示，請關閉此項。</value></data>
+  <data name="Settings_NewMailNotifications" xml:space="preserve"><value>有新郵件時彈出提示</value></data>
+  <data name="Settings_NewMailNotificationsHint" xml:space="preserve"><value>收件箱收到未讀郵件時，在螢幕角落顯示一個小視窗，可以直接刪除、存檔或標記郵件。</value></data>
+  <data name="Settings_StartAtLogin" xml:space="preserve"><value>開機自動啟動</value></data>
+  <data name="Settings_StartAtLoginHint" xml:space="preserve"><value>登入系統後自動啟動當前這份應用；移動應用資料夾後需重新勾選。如需啟動時不顯示視窗，請同時勾選下面的選項。</value></data>
+  <data name="Settings_StartAtLoginFailed" xml:space="preserve"><value>無法修改開機啟動設定</value></data>
+  <data name="Settings_StartMinimized" xml:space="preserve"><value>啟動後自動最小化到托盤</value></data>
+  <data name="Settings_StartMinimizedHint" xml:space="preserve"><value>應用啟動時不顯示主視窗，可從托盤圖示開啟。需要桌面環境顯示托盤圖示；再次啟動應用也會把視窗帶回前臺。</value></data>
+  <data name="Settings_SaveMemory" xml:space="preserve"><value>節省記憶體</value></data>
+  <data name="Settings_SaveMemoryHint" xml:space="preserve"><value>勾選的選項會減少記憶體佔用，代價見各項說明。</value></data>
+  <data name="Settings_SoftwareRendering" xml:space="preserve"><value>使用軟體渲染</value></data>
+  <data name="Settings_SoftwareRenderingHint" xml:space="preserve"><value>改由處理器而非顯示卡繪製介面。記憶體佔用明顯減少，但滾動和縮放視窗時處理器佔用會升高；畫面顯示異常時也可嘗試開啟。重啟應用後生效（請從托盤圖示退出，僅關閉視窗可能不夠）。</value></data>
+  <data name="Settings_ReleaseWebView" xml:space="preserve"><value>隱藏到托盤時釋放郵件顯示元件</value></data>
+  <data name="Settings_ReleaseWebViewHint" xml:space="preserve"><value>主視窗隱藏時關閉用於顯示 HTML 郵件的元件，從而釋放記憶體。重新顯示視窗時會再次載入當前郵件：正文會稍慢出現，並回到頂部。</value></data>
+  <data name="Settings_NoAnimations" xml:space="preserve"><value>關閉介面動畫</value></data>
+  <data name="Settings_NoAnimationsHint" xml:space="preserve"><value>面板和彈出視窗不再淡入或滑動，顏色直接切換，同步圖示不旋轉。可節省處理器佔用，尤其是在使用軟體渲染時。立即生效。</value></data>
+  <data name="Settings_TrayUnread" xml:space="preserve"><value>托盤未讀提示</value></data>
+  <data name="Settings_TrayUnreadDot" xml:space="preserve"><value>右下角紅點</value></data>
+  <data name="Settings_TrayUnreadBlink" xml:space="preserve"><value>圖示閃爍</value></data>
+  <data name="Notification_NewMessage" xml:space="preserve"><value>新郵件</value></data>
+  <data name="Notification_NewMessages" xml:space="preserve"><value>{0} 封新郵件</value></data>
+  <data name="Notification_Position" xml:space="preserve"><value>第 {0} / {1} 封</value></data>
+  <data name="Notification_Previous" xml:space="preserve"><value>上一封</value></data>
+  <data name="Notification_Next" xml:space="preserve"><value>下一封</value></data>
+  <data name="Notification_MarkRead" xml:space="preserve"><value>標記已讀</value></data>
+  <data name="Notification_Star" xml:space="preserve"><value>加星標並標記已讀</value></data>
+  <data name="Notification_NoArchive" xml:space="preserve"><value>該賬戶沒有存檔資料夾</value></data>
+  <data name="Notification_NoTrash" xml:space="preserve"><value>該賬戶沒有回收站，請到主視窗刪除</value></data>
+  <data name="Notification_ActionFailed" xml:space="preserve"><value>操作失敗，請重試。</value></data>
+  <data name="Notification_Open" xml:space="preserve"><value>檢視新郵件</value></data>
+  <data name="Reader_NewMail" xml:space="preserve"><value>新郵件</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>開啟 Swiftlet</value></data>
+  <data name="Tray_Compose" xml:space="preserve"><value>寫郵件</value></data>
+  <data name="Tray_SyncAll" xml:space="preserve"><value>同步全部賬戶</value></data>
+  <data name="Tray_Settings" xml:space="preserve"><value>設定</value></data>
+  <data name="Tray_Exit" xml:space="preserve"><value>退出</value></data>
+  <data name="Tray_SummaryUnread" xml:space="preserve"><value>Swiftlet - {0} 封未讀</value></data>
+  <data name="Tray_SummaryNoUnread" xml:space="preserve"><value>Swiftlet - 沒有未讀郵件</value></data>
+  <data name="Tray_SummaryNoAccounts" xml:space="preserve"><value>Swiftlet - 尚未新增賬戶</value></data>
+  <data name="Tray_SummaryAccount" xml:space="preserve"><value>{0}：{1}</value></data>
+  <data name="Tray_SummaryMore" xml:space="preserve"><value>另有 {0} 個賬戶</value></data>
+  <data name="Settings_PagePrivacy" xml:space="preserve"><value>隱私與安全</value></data>
+  <data name="Settings_PagePerformance" xml:space="preserve"><value>效能</value></data>
+  <data name="Settings_PageAbout" xml:space="preserve"><value>關於</value></data>
+  <data name="About_Description" xml:space="preserve"><value>跨平臺郵件客戶端。</value></data>
+  <data name="About_Version" xml:space="preserve"><value>版本 {0}</value></data>
+  <data name="About_Links" xml:space="preserve"><value>專案</value></data>
+  <data name="About_Homepage" xml:space="preserve"><value>專案主頁</value></data>
+  <data name="About_ReportIssue" xml:space="preserve"><value>反饋問題</value></data>
+  <data name="About_Legal" xml:space="preserve"><value>法律資訊</value></data>
+  <data name="About_License" xml:space="preserve"><value>許可證（MIT）</value></data>
+  <data name="About_ThirdParty" xml:space="preserve"><value>第三方元件宣告</value></data>
+  <data name="About_Privacy" xml:space="preserve"><value>隱私政策</value></data>
+  <data name="About_Terms" xml:space="preserve"><value>使用條款</value></data>
+  <data name="About_Troubleshooting" xml:space="preserve"><value>故障排查</value></data>
+  <data name="About_OpenLogs" xml:space="preserve"><value>開啟日誌目錄</value></data>
+  <data name="About_OpenData" xml:space="preserve"><value>開啟資料目錄</value></data>
+  <data name="About_OpenFolderFailed" xml:space="preserve"><value>無法開啟目錄：{0}</value></data>
+  <data name="Error_AccountPage" xml:space="preserve"><value>載入賬號資訊失敗</value></data>
+  <data name="AccountPage_SyncNow" xml:space="preserve"><value>立即同步</value></data>
+  <data name="AccountPage_SyncStatus" xml:space="preserve"><value>同步狀態</value></data>
+  <data name="AccountPage_Syncing" xml:space="preserve"><value>正在同步…</value></data>
+  <data name="AccountPage_NotSynced" xml:space="preserve"><value>本次啟動後尚未同步</value></data>
+  <data name="AccountPage_SyncSucceeded" xml:space="preserve"><value>上次同步成功：{0}</value></data>
+  <data name="AccountPage_SyncFailed" xml:space="preserve"><value>同步失敗：{0}</value></data>
+  <data name="AccountPage_SignInRequired" xml:space="preserve"><value>登入已過期或被撤銷，請點選“重新登入”。</value></data>
+  <data name="AccountPage_FailedFolders" xml:space="preserve"><value>同步失敗的資料夾：{0}</value></data>
+  <data name="AccountPage_Statistics" xml:space="preserve"><value>郵件統計</value></data>
+  <data name="AccountPage_InboxUnread" xml:space="preserve"><value>收件箱未讀</value></data>
+  <data name="AccountPage_Messages" xml:space="preserve"><value>郵件數</value></data>
+  <data name="AccountPage_Folders" xml:space="preserve"><value>資料夾數</value></data>
+  <data name="AccountPage_ColumnFolder" xml:space="preserve"><value>資料夾</value></data>
+  <data name="AccountPage_ColumnMessages" xml:space="preserve"><value>總數</value></data>
+  <data name="AccountPage_ColumnUnread" xml:space="preserve"><value>未讀</value></data>
+  <data name="AccountPage_StatisticsHint" xml:space="preserve"><value>僅統計已下載的郵件；同一封郵件在多個資料夾中會分別計數。</value></data>
+  <data name="AccountPage_Details" xml:space="preserve"><value>賬號與同步</value></data>
+  <data name="AccountPage_SignInMethod" xml:space="preserve"><value>登入方式</value></data>
+  <data name="AccountPage_SignInPassword" xml:space="preserve"><value>密碼</value></data>
+  <data name="AccountPage_SignInBrowser" xml:space="preserve"><value>{0}（瀏覽器登入）</value></data>
+  <data name="AccountPage_SenderName" xml:space="preserve"><value>發件人名稱</value></data>
+  <data name="AccountPage_AddedAt" xml:space="preserve"><value>新增時間</value></data>
+  <data name="AccountPage_Servers" xml:space="preserve"><value>伺服器</value></data>
+  <data name="Toolbar_Contacts" xml:space="preserve"><value>通訊錄</value></data>
+  <data name="Menu_Message_AddContact" xml:space="preserve"><value>加入通訊錄</value></data>
+  <data name="Menu_Message_Correspondence" xml:space="preserve"><value>往來郵件</value></data>
+  <data name="Menu_Message_ContactFrom" xml:space="preserve"><value>發件人：{0}</value></data>
+  <data name="Menu_Message_ContactTo" xml:space="preserve"><value>收件人：{0}</value></data>
+  <data name="Menu_Message_ContactSaved" xml:space="preserve"><value>{0}（已新增）</value></data>
+  <data name="Menu_Address_AddContact" xml:space="preserve"><value>新增到通訊錄</value></data>
+  <data name="Menu_Address_ViewContact" xml:space="preserve"><value>檢視聯絡人</value></data>
+  <data name="Menu_Address_Correspondence" xml:space="preserve"><value>往來郵件</value></data>
+  <data name="Menu_Address_Write" xml:space="preserve"><value>寫郵件</value></data>
+  <data name="Menu_Address_Copy" xml:space="preserve"><value>複製地址</value></data>
+  <data name="Contacts_Title" xml:space="preserve"><value>通訊錄</value></data>
+  <data name="Contacts_TabContacts" xml:space="preserve"><value>聯絡人</value></data>
+  <data name="Contacts_TabCollected" xml:space="preserve"><value>自動收集</value></data>
+  <data name="Contacts_SearchPlaceholder" xml:space="preserve"><value>搜尋聯絡人</value></data>
+  <data name="Contacts_New" xml:space="preserve"><value>新建聯絡人</value></data>
+  <data name="Contacts_Company" xml:space="preserve"><value>公司</value></data>
+  <data name="Contacts_Note" xml:space="preserve"><value>備註</value></data>
+  <data name="Contacts_Save" xml:space="preserve"><value>儲存</value></data>
+  <data name="Contacts_Delete" xml:space="preserve"><value>刪除</value></data>
+  <data name="Contacts_Write" xml:space="preserve"><value>寫郵件</value></data>
+  <data name="Contacts_Correspondence" xml:space="preserve"><value>往來郵件</value></data>
+  <data name="Contacts_Add" xml:space="preserve"><value>加入聯絡人</value></data>
+  <data name="Contacts_Remove" xml:space="preserve"><value>從自動收集中移除</value></data>
+  <data name="Contacts_Import" xml:space="preserve"><value>匯入…</value></data>
+  <data name="Contacts_Export" xml:space="preserve"><value>匯出</value></data>
+  <data name="Contacts_ExportVCard" xml:space="preserve"><value>vCard 檔案（.vcf）…</value></data>
+  <data name="Contacts_ExportCsv" xml:space="preserve"><value>CSV 檔案（.csv）…</value></data>
+  <data name="Contacts_FileType" xml:space="preserve"><value>聯絡人檔案</value></data>
+  <data name="Contacts_NoSelection" xml:space="preserve"><value>選擇一個聯絡人，或新建聯絡人</value></data>
+  <data name="Contacts_EmptyCollected" xml:space="preserve"><value>你發過郵件的地址會顯示在這裡</value></data>
+  <data name="Contacts_DeleteTitle" xml:space="preserve"><value>刪除聯絡人</value></data>
+  <data name="Contacts_DeleteMessage" xml:space="preserve"><value>確定刪除聯絡人 {0} 嗎？</value></data>
+  <data name="Contacts_ImportDone" xml:space="preserve"><value>匯入完成：新增 {0}，更新 {1}，跳過 {2}</value></data>
+  <data name="Contacts_ExportDone" xml:space="preserve"><value>已匯出 {0} 個聯絡人</value></data>
+  <data name="Contacts_ErrorNoEmail" xml:space="preserve"><value>請至少填寫一個郵箱地址。</value></data>
+  <data name="Contacts_ErrorInvalidEmail" xml:space="preserve"><value>{0} 不是有效的郵箱地址。</value></data>
+  <data name="Contacts_ErrorDuplicate" xml:space="preserve"><value>{0} 已屬於另一個聯絡人。</value></data>
+  <data name="Contacts_ErrorFileFormat" xml:space="preserve"><value>該檔案不是 vCard 檔案，也不是帶郵箱列的 CSV 檔案。</value></data>
+  <data name="Contacts_ErrorFileTooLarge" xml:space="preserve"><value>檔案超過 10 MB。</value></data>
+  <data name="Contacts_ErrorFailed" xml:space="preserve"><value>通訊錄操作失敗</value></data>
+  <data name="Contacts_FirstName" xml:space="preserve"><value>名</value></data>
+  <data name="Contacts_LastName" xml:space="preserve"><value>姓</value></data>
+  <data name="Contacts_FamilyNameFirst" xml:space="preserve"><value>true</value></data>
+  <data name="Contacts_Emails" xml:space="preserve"><value>郵箱地址</value></data>
+  <data name="Contacts_Phones" xml:space="preserve"><value>電話號碼</value></data>
+  <data name="Contacts_EmailAddress" xml:space="preserve"><value>郵箱地址</value></data>
+  <data name="Contacts_PhoneNumber" xml:space="preserve"><value>電話號碼</value></data>
+  <data name="Contacts_AddEmail" xml:space="preserve"><value>新增郵箱</value></data>
+  <data name="Contacts_AddPhone" xml:space="preserve"><value>新增電話</value></data>
+  <data name="Contacts_RemoveEmail" xml:space="preserve"><value>刪除此郵箱</value></data>
+  <data name="Contacts_RemovePhone" xml:space="preserve"><value>刪除此電話</value></data>
+  <data name="Contacts_Edit" xml:space="preserve"><value>編輯</value></data>
+  <data name="Contacts_Copy" xml:space="preserve"><value>複製</value></data>
+  <data name="Contacts_Copied" xml:space="preserve"><value>已複製 {0}</value></data>
+  <data name="Contacts_Primary" xml:space="preserve"><value>首選</value></data>
+  <data name="Contacts_MakePrimary" xml:space="preserve"><value>設為首選</value></data>
+  <data name="Contacts_DiscardTitle" xml:space="preserve"><value>放棄修改</value></data>
+  <data name="Contacts_DiscardMessage" xml:space="preserve"><value>對該聯絡人的修改尚未儲存，確定放棄嗎？</value></data>
+  <data name="Contacts_Discard" xml:space="preserve"><value>放棄</value></data>
+  <data name="Contacts_SelectedCount" xml:space="preserve"><value>已選擇 {0} 個地址</value></data>
+  <data name="Contacts_AddedCount" xml:space="preserve"><value>已加入 {0} 個聯絡人</value></data>
+  <data name="Contacts_RemoveManyTitle" xml:space="preserve"><value>移除自動收集的地址</value></data>
+  <data name="Contacts_RemoveManyMessage" xml:space="preserve"><value>確定移除這 {0} 個地址嗎？它們不會再被自動收集。</value></data>
+  <data name="Contacts_NoCollectedSelection" xml:space="preserve"><value>選擇一個或多個地址</value></data>
+  <data name="Settings_ContactNameOrder" xml:space="preserve"><value>聯絡人姓名</value></data>
+  <data name="Settings_ContactNameOrderAuto" xml:space="preserve"><value>自動</value></data>
+  <data name="Settings_ContactNameOrderFamilyFirst" xml:space="preserve"><value>姓在前</value></data>
+  <data name="Settings_ContactNameOrderGivenFirst" xml:space="preserve"><value>名在前</value></data>
+  <data name="Settings_ContactNameOrderHint" xml:space="preserve"><value>用於通訊錄中的聯絡人，也用於所發郵件的收件人姓名。“自動”時中日韓姓名姓在前，其他姓名名在前。</value></data>
+  <data name="Update_Title" xml:space="preserve"><value>軟體更新</value></data>
+  <data name="Update_Header" xml:space="preserve"><value>Swiftlet {0} 已釋出</value></data>
+  <data name="Update_CurrentVersion" xml:space="preserve"><value>當前版本：{0}</value></data>
+  <data name="Update_WhatsNew" xml:space="preserve"><value>更新內容</value></data>
+  <data name="Update_InstallNote" xml:space="preserve"><value>Swiftlet 將關閉，安裝更新後重新啟動。</value></data>
+  <data name="Update_ManualNote" xml:space="preserve"><value>此副本無法自動更新，請從釋出頁下載新版本。</value></data>
+  <data name="Update_Starting" xml:space="preserve"><value>正在開始下載…</value></data>
+  <data name="Update_Progress" xml:space="preserve"><value>{0} / {1}（{2}/秒）</value></data>
+  <data name="Update_ProgressUnknownTotal" xml:space="preserve"><value>已下載 {0}（{1}/秒）</value></data>
+  <data name="Update_Now" xml:space="preserve"><value>立即更新</value></data>
+  <data name="Update_Retry" xml:space="preserve"><value>重試</value></data>
+  <data name="Update_Skip" xml:space="preserve"><value>跳過此版本</value></data>
+  <data name="Update_Later" xml:space="preserve"><value>稍後提醒</value></data>
+  <data name="Update_ViewRelease" xml:space="preserve"><value>開啟發布頁</value></data>
+  <data name="Update_CancelDownload" xml:space="preserve"><value>取消下載</value></data>
+  <data name="Update_Failed" xml:space="preserve"><value>更新失敗：{0}</value></data>
+  <data name="Update_NotStarted" xml:space="preserve"><value>無法開始更新，請重試。</value></data>
+  <data name="Update_CloseWindowsFirst" xml:space="preserve"><value>請先關閉所有寫信視窗和聯絡人視窗，然後重試。</value></data>
+  <data name="Update_NoticeText" xml:space="preserve"><value>新版本 {0} 已釋出，點選檢視。</value></data>
+  <data name="About_Updates" xml:space="preserve"><value>更新</value></data>
+  <data name="About_AutoCheck" xml:space="preserve"><value>自動檢查更新</value></data>
+  <data name="About_CheckNow" xml:space="preserve"><value>檢查更新</value></data>
+  <data name="About_ShowUpdate" xml:space="preserve"><value>檢視新版本</value></data>
+  <data name="About_Checking" xml:space="preserve"><value>正在檢查更新…</value></data>
+  <data name="About_UpToDate" xml:space="preserve"><value>已是最新版本。</value></data>
+  <data name="About_UpdateAvailable" xml:space="preserve"><value>發現新版本 {0}。</value></data>
+  <data name="About_Downloading" xml:space="preserve"><value>正在下載版本 {0}…</value></data>
+  <data name="About_CheckFailed" xml:space="preserve"><value>檢查更新失敗：{0}</value></data>
+  <data name="Settings_PageAi" xml:space="preserve"><value>AI</value></data>
+  <data name="Ai_Enable" xml:space="preserve"><value>啟用 AI 功能</value></data>
+  <data name="Ai_Hint" xml:space="preserve"><value>預設關閉。只有在你使用某個 AI 操作時，郵件內容才會傳送到下面的服務；附件不會傳送。</value></data>
+  <data name="Ai_Service" xml:space="preserve"><value>服務</value></data>
+  <data name="Ai_Provider" xml:space="preserve"><value>提供方</value></data>
+  <data name="Ai_ProviderClaude" xml:space="preserve"><value>Claude</value></data>
+  <data name="Ai_ProviderOpenAi" xml:space="preserve"><value>OpenAI 相容（含本地服務）</value></data>
+  <data name="Ai_Endpoint" xml:space="preserve"><value>服務地址</value></data>
+  <data name="Ai_EndpointHint" xml:space="preserve"><value>必須使用 https；只有本機地址（localhost）可以使用 http。</value></data>
+  <data name="Ai_Model" xml:space="preserve"><value>模型</value></data>
+  <data name="Ai_ApiKey" xml:space="preserve"><value>API Key</value></data>
+  <data name="Ai_KeySaved" xml:space="preserve"><value>已儲存金鑰，留空則繼續使用</value></data>
+  <data name="Ai_KeyEmpty" xml:space="preserve"><value>輸入 API Key</value></data>
+  <data name="Ai_KeyOptional" xml:space="preserve"><value>本地服務可不填</value></data>
+  <data name="Ai_RemoveKey" xml:space="preserve"><value>刪除已儲存的金鑰</value></data>
+  <data name="Ai_MaxInput" xml:space="preserve"><value>單次最多傳送的正文字元數</value></data>
+  <data name="Ai_Save" xml:space="preserve"><value>儲存</value></data>
+  <data name="Ai_Test" xml:space="preserve"><value>測試連線</value></data>
+  <data name="Ai_Testing" xml:space="preserve"><value>正在測試連線…</value></data>
+  <data name="Ai_TestSucceeded" xml:space="preserve"><value>連線成功。</value></data>
+  <data name="Ai_Saved" xml:space="preserve"><value>已儲存。</value></data>
+  <data name="Ai_KeyRemoved" xml:space="preserve"><value>已刪除儲存的金鑰。</value></data>
+  <data name="Ai_InvalidEndpoint" xml:space="preserve"><value>請輸入 https 地址，或本機的 http 地址。</value></data>
+  <data name="Ai_ModelRequired" xml:space="preserve"><value>請填寫模型。</value></data>
+  <data name="Ai_KeyRequired" xml:space="preserve"><value>請為該地址填寫 API Key。</value></data>
+  <data name="Ai_ConsentTitle" xml:space="preserve"><value>要把郵件內容傳送到該服務嗎？</value></data>
+  <data name="Ai_ConsentMessage" xml:space="preserve"><value>使用 AI 操作時，相關郵件的主題、發件人、時間和正文，或你撰寫的文字（分類時還包括你的標籤名稱），會傳送到 {0}。該服務按其自身條款處理這些內容，並可能向你收費。</value></data>
+  <data name="Ai_ConsentAllow" xml:space="preserve"><value>允許</value></data>
+  <data name="Ai_ErrorUnauthorized" xml:space="preserve"><value>服務拒絕了該 API Key。</value></data>
+  <data name="Ai_ErrorNotFound" xml:space="preserve"><value>找不到該地址或模型。</value></data>
+  <data name="Ai_ErrorRateLimited" xml:space="preserve"><value>請求過於頻繁，或賬戶額度不足。</value></data>
+  <data name="Ai_ErrorRejected" xml:space="preserve"><value>服務拒絕了該請求。</value></data>
+  <data name="Ai_ErrorUnavailable" xml:space="preserve"><value>服務暫時不可用，請稍後再試。</value></data>
+  <data name="Ai_ErrorNetwork" xml:space="preserve"><value>無法連線到該服務。</value></data>
+  <data name="Ai_ErrorTimeout" xml:space="preserve"><value>服務響應超時。</value></data>
+  <data name="Ai_ErrorUnknown" xml:space="preserve"><value>請求失敗，詳情見日誌。</value></data>
+  <data name="Ai_Summarize" xml:space="preserve"><value>摘要</value></data>
+  <data name="Ai_Translate" xml:space="preserve"><value>翻譯</value></data>
+  <data name="Ai_SummaryTitle" xml:space="preserve"><value>郵件摘要</value></data>
+  <data name="Ai_TranslationTitle" xml:space="preserve"><value>郵件翻譯</value></data>
+  <data name="Ai_LanguageEnglish" xml:space="preserve"><value>English</value></data>
+  <data name="Ai_LanguageChinese" xml:space="preserve"><value>簡體中文</value></data>
+  <data name="Ai_LanguageChineseTraditional" xml:space="preserve"><value>繁體中文</value></data>
+  <data name="Ai_Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="Ai_Regenerate" xml:space="preserve"><value>重新生成</value></data>
+  <data name="Ai_Copy" xml:space="preserve"><value>複製結果</value></data>
+  <data name="Ai_ClosePanel" xml:space="preserve"><value>關閉 AI 面板</value></data>
+  <data name="Ai_Waiting" xml:space="preserve"><value>正在等待回覆…</value></data>
+  <data name="Ai_Stopped" xml:space="preserve"><value>已停止，結果不完整。</value></data>
+  <data name="Ai_InputTruncated" xml:space="preserve"><value>郵件較長，只傳送了開頭部分。</value></data>
+  <data name="Ai_OutputTruncated" xml:space="preserve"><value>結果達到長度上限，已被截斷。</value></data>
+  <data name="Ai_Refused" xml:space="preserve"><value>模型拒絕處理此郵件。</value></data>
+  <data name="Ai_EmptyAnswer" xml:space="preserve"><value>模型沒有返回內容。</value></data>
+  <data name="Ai_ErrorNotConfigured" xml:space="preserve"><value>AI 尚未配置，請檢查設定中的 AI 頁。</value></data>
+  <data name="Ai_Writing" xml:space="preserve"><value>寫作輔助</value></data>
+  <data name="Ai_Notes" xml:space="preserve"><value>想回復什麼？（可不填）</value></data>
+  <data name="Ai_DraftReply" xml:space="preserve"><value>起草回覆</value></data>
+  <data name="Ai_RewriteHint" xml:space="preserve"><value>改寫你寫的內容，引用的郵件保持不變：</value></data>
+  <data name="Ai_Polish" xml:space="preserve"><value>潤色</value></data>
+  <data name="Ai_Formal" xml:space="preserve"><value>更正式</value></data>
+  <data name="Ai_Concise" xml:space="preserve"><value>更簡潔</value></data>
+  <data name="Ai_Friendly" xml:space="preserve"><value>更親切</value></data>
+  <data name="Ai_Proofread" xml:space="preserve"><value>糾錯</value></data>
+  <data name="Ai_ToEnglish" xml:space="preserve"><value>譯成英文</value></data>
+  <data name="Ai_ToChinese" xml:space="preserve"><value>譯成中文</value></data>
+  <data name="Ai_Replace" xml:space="preserve"><value>替換我的內容</value></data>
+  <data name="Ai_Insert" xml:space="preserve"><value>插入到上方</value></data>
+  <data name="Ai_Discard" xml:space="preserve"><value>丟棄</value></data>
+  <data name="Ai_NothingToRewrite" xml:space="preserve"><value>請先寫一些內容；引用的郵件不會被改寫。</value></data>
+  <data name="Ai_TextChanged" xml:space="preserve"><value>提問後你的內容有改動，因此沒有替換。請改用插入，或重新提問。</value></data>
+  <data name="Ai_ErrorTooLong" xml:space="preserve"><value>內容超過了 AI 設定中的字元上限，沒有傳送。</value></data>
+  <data name="Menu_Message_Classify" xml:space="preserve"><value>AI 分類…</value></data>
+  <data name="Menu_Message_ClearPriority" xml:space="preserve"><value>清除優先順序</value></data>
+  <data name="Priority_High" xml:space="preserve"><value>高</value></data>
+  <data name="Priority_Low" xml:space="preserve"><value>低</value></data>
+  <data name="Priority_Normal" xml:space="preserve"><value>普通</value></data>
+  <data name="Error_Priority" xml:space="preserve"><value>無法更改優先順序</value></data>
+  <data name="Classify_Title" xml:space="preserve"><value>郵件分類</value></data>
+  <data name="Classify_Hint" xml:space="preserve"><value>只有點選“應用”後，勾選的建議才會生效。標籤和優先順序僅儲存在本機。</value></data>
+  <data name="Classify_Limit" xml:space="preserve"><value>只對選中的前 {0} 封郵件分類。</value></data>
+  <data name="Classify_Progress" xml:space="preserve"><value>已完成 {0} / {1}</value></data>
+  <data name="Classify_Waiting" xml:space="preserve"><value>等待中…</value></data>
+  <data name="Classify_NotAsked" xml:space="preserve"><value>未分類</value></data>
+  <data name="Classify_NoSuggestion" xml:space="preserve"><value>無建議</value></data>
+  <data name="Classify_Label" xml:space="preserve"><value>標籤：{0}</value></data>
+  <data name="Classify_Priority" xml:space="preserve"><value>優先順序：{0}</value></data>
+  <data name="Classify_Apply" xml:space="preserve"><value>應用</value></data>
+  <data name="Classify_ApplyFailed" xml:space="preserve"><value>無法應用建議：{0}</value></data>
+</root>

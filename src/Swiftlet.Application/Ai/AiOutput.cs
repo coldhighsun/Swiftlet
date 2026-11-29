@@ -14,6 +14,11 @@ public enum AiLanguage
     /// Simplified Chinese.
     /// </summary>
     SimplifiedChinese,
+
+    /// <summary>
+    /// Traditional Chinese.
+    /// </summary>
+    TraditionalChinese,
 }
 
 /// <summary>
