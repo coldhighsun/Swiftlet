@@ -199,6 +199,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly ILogger _logger;
 
     /// <summary>
+    /// The theme HTML bodies follow; <see langword="null"/> when there is none.
+    /// </summary>
+    private readonly IColorModeSource? _colorMode;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="MainWindowViewModel"/> class.
     /// </summary>
     /// <param name="dispatcher">The request dispatcher.</param>
@@ -211,6 +216,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="timeProvider">The clock; optional.</param>
     /// <param name="contacts">The address book names are taken from; optional.</param>
     /// <param name="aiAssist">The AI panel of the reading pane; optional.</param>
+    /// <param name="colorMode">The theme HTML bodies follow; optional, light without one.</param>
     public MainWindowViewModel(
         IRequestDispatcher dispatcher,
         IDialogService dialogs,
@@ -221,9 +227,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ILogger<MainWindowViewModel>? logger = null,
         TimeProvider? timeProvider = null,
         IContactDirectory? contacts = null,
-        AiAssistViewModel? aiAssist = null)
+        AiAssistViewModel? aiAssist = null,
+        IColorModeSource? colorMode = null)
     {
         AiAssist = aiAssist;
+        _colorMode = colorMode;
+        _colorMode?.Changed += OnColorModeChanged;
         _contacts = contacts ?? new ContactDirectory(dispatcher);
         _addressActions = new MessageAddressActions(
             (name, address) => ShowContactsAsync(new ContactsRequest(name, address)),
@@ -282,6 +291,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _syncEvents.SyncStatusChanged -= OnSyncStatusChanged;
         _syncEvents.NewMailArrived -= OnNewMailArrived;
         _contacts.NamesChanged -= OnContactNamesChanged;
+        _colorMode?.Changed -= OnColorModeChanged;
         AiAssist?.Dispose();
     }
 
@@ -1642,6 +1652,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnContactNamesChanged(object? sender, EventArgs e) => RefreshContactNames();
 
     /// <summary>
+    /// Shows the listed messages and those in windows of their own in the new theme. Raised on the UI thread.
+    /// </summary>
+    /// <param name="sender">The theme source.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnColorModeChanged(object? sender, EventArgs e)
+    {
+        foreach (var message in ShownMessages())
+        {
+            message.IsDarkTheme = _colorMode?.IsDark ?? false;
+        }
+    }
+
+    /// <summary>
     /// Re-reads the address book names of the listed messages.
     /// </summary>
     private void RefreshContactNames()
@@ -2806,7 +2829,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             RememberRemoteImagesAsync,
             _timeProvider,
             _contacts,
-            _addressActions);
+            _addressActions)
+        {
+            IsDarkTheme = _colorMode?.IsDark ?? false,
+        };
     }
 
     /// <summary>

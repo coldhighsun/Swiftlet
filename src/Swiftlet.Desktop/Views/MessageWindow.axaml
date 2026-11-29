@@ -32,6 +32,15 @@
                     ToolTip.Tip="{loc:Loc Toolbar_Star}" AutomationProperties.Name="{loc:Loc Toolbar_Star}">
               <PathIcon Classes="star" Classes.flagged="{Binding Item.IsFlagged}" />
             </Button>
+            <!-- Always present, so that no other button moves; enabled only for an HTML message in the dark theme. -->
+            <Button x:Name="ColorToggle" Classes="icon" Command="{Binding Item.ToggleColorsCommand}"
+                    ToolTip.Tip="{Binding Item.ToggleColorsText}"
+                    AutomationProperties.Name="{Binding Item.ToggleColorsText}">
+              <Panel>
+                <PathIcon Data="{StaticResource Icon.Sun}" IsVisible="{Binding Item.IsDarkBody}" />
+                <PathIcon Data="{StaticResource Icon.Moon}" IsVisible="{Binding !Item.IsDarkBody}" />
+              </Panel>
+            </Button>
             <Button Classes="icon" Command="{Binding ArchiveCommand}"
                     ToolTip.Tip="{loc:Loc Toolbar_Archive}" AutomationProperties.Name="{loc:Loc Toolbar_Archive}">
               <PathIcon Data="{StaticResource Icon.Archive}" />

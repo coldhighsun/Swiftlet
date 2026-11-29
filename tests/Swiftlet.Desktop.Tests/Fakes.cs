@@ -1122,6 +1122,31 @@ internal sealed class FakeUiThread : IUiThread
 }
 
 /// <summary>
+/// A theme a test switches by hand.
+/// </summary>
+internal sealed class FakeColorModeSource : IColorModeSource
+{
+    /// <summary>
+    /// Whether the theme is dark.
+    /// </summary>
+    private bool _isDark;
+
+    /// <inheritdoc />
+    public event EventHandler? Changed;
+
+    /// <inheritdoc />
+    public bool IsDark
+    {
+        get => _isDark;
+        set
+        {
+            _isDark = value;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+}
+
+/// <summary>
 /// A scriptable <see cref="IDatabaseProtection"/>.
 /// </summary>
 internal sealed class FakeDatabaseProtection : IDatabaseProtection

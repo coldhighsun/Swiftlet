@@ -54,6 +54,8 @@
   <data name="Preview_DownloadOnly" xml:space="preserve"><value>该类型不能直接打开，请点右侧下载按钮</value></data>
   <data name="Preview_MoreEntries" xml:space="preserve"><value>……另有 {0} 项</value></data>
   <data name="Reader_LoadImages" xml:space="preserve"><value>加载图片</value></data>
+  <data name="Reader_ShowOriginalColors" xml:space="preserve"><value>显示原始颜色</value></data>
+  <data name="Reader_ShowDarkColors" xml:space="preserve"><value>以深色显示</value></data>
   <data name="Reader_AlwaysAllowSender" xml:space="preserve"><value>总是加载 {0} 的图片</value></data>
   <data name="Reader_AlwaysAllowDomain" xml:space="preserve"><value>总是加载 {0} 域发件人的图片</value></data>
 
