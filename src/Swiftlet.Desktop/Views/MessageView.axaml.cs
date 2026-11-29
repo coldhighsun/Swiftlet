@@ -17,6 +17,12 @@ public partial class MessageView : UserControl
         AvaloniaProperty.Register<MessageView, AiAssistViewModel?>(nameof(AiAssist));
 
     /// <summary>
+    /// Identifies the <see cref="Actions"/> property.
+    /// </summary>
+    public static readonly StyledProperty<object?> ActionsProperty =
+        AvaloniaProperty.Register<MessageView, object?>(nameof(Actions));
+
+    /// <summary>
     /// The message whose attachments were listed last.
     /// </summary>
     private Guid? _attachmentsMessageId;
@@ -36,6 +42,15 @@ public partial class MessageView : UserControl
     {
         get => GetValue(AiAssistProperty);
         set => SetValue(AiAssistProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the actions shown at the right of the header; <see langword="null"/> where there are none.
+    /// </summary>
+    public object? Actions
+    {
+        get => GetValue(ActionsProperty);
+        set => SetValue(ActionsProperty, value);
     }
 
     /// <summary>

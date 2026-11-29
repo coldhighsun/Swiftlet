@@ -117,6 +117,7 @@
   <data name="Menu_Message_MoveTo" xml:space="preserve"><value>移动到</value></data>
   <data name="Status_MoveQueued" xml:space="preserve"><value>正在后台将 {0} 封邮件移动到“{1}”</value></data>
   <data name="Toolbar_Archive" xml:space="preserve"><value>归档</value></data>
+  <data name="Toolbar_More" xml:space="preserve"><value>更多操作</value></data>
   <data name="Status_ArchiveQueued" xml:space="preserve"><value>正在后台归档 {0} 封邮件</value></data>
   <data name="Error_ArchiveMessage" xml:space="preserve"><value>归档邮件失败</value></data>
   <data name="EditAccount_ArchiveFolder" xml:space="preserve"><value>归档文件夹</value></data>

@@ -1,6 +1,7 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
+using Swiftlet.Desktop.Controls;
 
 namespace Swiftlet.Desktop.Tests;
 
@@ -27,6 +28,27 @@ internal static class UiQueries
     public static List<string?> ButtonCaptions(Control root)
     {
         return [.. root.GetVisualDescendants().OfType<Button>().Select(Caption)];
+    }
+
+    /// <summary>
+    /// Finds the message actions of the reading pane, which live in the header of the shown message.
+    /// </summary>
+    /// <param name="window">The main window.</param>
+    /// <returns>The action bar, or <see langword="null"/> while no message is shown.</returns>
+    public static Border? ReaderActions(Window window)
+    {
+        return window.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "ReaderActions");
+    }
+
+    /// <summary>
+    /// Expands the message actions the way resting the pointer on them does, so their buttons can be found and shown.
+    /// </summary>
+    /// <param name="window">The main window.</param>
+    public static void ExpandReaderActions(Window window)
+    {
+        UiQueries.ReaderActions(window)!.Classes.Set(HoverExpand.ExpandedClass, true);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
     }
 
     /// <summary>

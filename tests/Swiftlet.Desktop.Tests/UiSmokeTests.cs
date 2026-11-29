@@ -1206,9 +1206,12 @@ public class UiSmokeTests
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedNode = scenario.ViewModel.TreeRoots[0];
                 await scenario.ViewModel.WhenIdleAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
 
                 var window = new MainWindow { DataContext = scenario.ViewModel };
                 Render(window, $"main-window-labels-{language}", language);
+                UiQueries.ExpandReaderActions(window);
 
                 window.GetVisualDescendants().OfType<TreeView>().Single().ItemCount.Should().Be(3);
                 var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
@@ -1858,8 +1861,9 @@ public class UiSmokeTests
                         token));
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
-                var window = new MainWindow { DataContext = scenario.ViewModel };
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
                 Render(window, $"main-window-ai-closed-{language}", language);
+                UiQueries.ExpandReaderActions(window);
 
                 window.GetVisualDescendants().OfType<AiPanel>().Single().IsVisible.Should().BeFalse();
                 var button = window.GetVisualDescendants().OfType<Button>().Single(b => UiQueries.Caption(b) == summarize);
@@ -1894,8 +1898,9 @@ public class UiSmokeTests
                 scenario.Localizer.SetPreference("en");
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
-                var window = new MainWindow { DataContext = scenario.ViewModel };
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
                 Render(window, "main-window-no-ai", "en");
+                UiQueries.ExpandReaderActions(window);
 
                 window.GetVisualDescendants().OfType<Button>()
                     .Where(b => UiQueries.Caption(b) is "Summarize" or "Translate")
@@ -2043,8 +2048,9 @@ public class UiSmokeTests
                 scenario.Localizer.SetPreference("en");
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
-                var window = new MainWindow { DataContext = scenario.ViewModel };
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
                 Render(window, "main-window-labels-flyout", "en");
+                UiQueries.ExpandReaderActions(window);
 
                 var button = window.GetVisualDescendants().OfType<Button>().Single(b => UiQueries.Caption(b) == "Labels");
                 button.IsEnabled.Should().BeTrue();
@@ -2254,11 +2260,12 @@ public class UiSmokeTests
                     return c.MessageIds.Count;
                 });
                 await scenario.StartAsync();
-                var window = new MainWindow { DataContext = scenario.ViewModel };
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
                 Render(window, "main-window-archive", "en");
                 var list = window.GetVisualDescendants().OfType<ListBox>().Single();
                 list.SelectAll();
                 Dispatcher.UIThread.RunJobs();
+                UiQueries.ExpandReaderActions(window);
                 Snapshot(window, "main-window-archive-selected");
                 window.GetVisualDescendants().OfType<Button>()
                     .Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Archive")
@@ -2395,13 +2402,16 @@ public class UiSmokeTests
                 var scenario = new MainWindowViewModelTests.Scenario();
                 scenario.Localizer.SetPreference("en");
                 await scenario.StartAsync();
-                var window = new MainWindow { DataContext = scenario.ViewModel };
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
                 Render(window, "main-window-sidebar", "en");
+                UiQueries.ExpandReaderActions(window);
 
                 var sidebar = window.FindControl<Control>("Sidebar")!;
                 UiQueries.ButtonCaptions(sidebar).Should().Contain(["Compose", "Add account", "Settings"]);
                 UiQueries.ButtonCaptions(window.FindControl<Control>("TopBar")!).Should().Contain("Sync");
-                UiQueries.ButtonCaptions(window.FindControl<Control>("ReaderActions")!)
+                UiQueries.ButtonCaptions(UiQueries.ReaderActions(window)!)
                     .Should().Contain(["Reply", "Forward", "Star", "Labels", "View in browser", "Delete"]);
                 window.GetVisualDescendants().OfType<ComboBox>().Should().BeEmpty();
                 window.Close();
@@ -2602,20 +2612,182 @@ public class UiSmokeTests
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
                 await scenario.ViewModel.WhenIdleAsync();
-                var window = new MainWindow { DataContext = scenario.ViewModel };
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
                 Render(window, "main-window-tool-bar", "en");
+                UiQueries.ExpandReaderActions(window);
 
-                var bar = window.FindControl<Border>("ReaderActions")!;
+                var bar = UiQueries.ReaderActions(window)!;
                 bar.CornerRadius.Should().Be(new CornerRadius(12));
                 bar.BorderThickness.Should().Be(new Thickness(1));
-                bar.Margin.Should().Be(new Thickness(8, 8, 8, 0), "the message below has a margin of its own, and its text needs the height");
                 var buttons = bar.GetVisualDescendants().OfType<Button>().ToList();
                 buttons.Where(b => b.GetVisualDescendants().OfType<TextBlock>().Any())
                     .Select(UiQueries.Caption).Should().Equal("Reply");
+                bar.Parent.Should().NotBeNull();
+                bar.GetVisualAncestors().OfType<MessageView>().Should().ContainSingle("the bar sits in the message header");
                 buttons.Should().OnlyContain(b => !string.IsNullOrEmpty(ToolTip.GetTip(b) as string)
                     && !string.IsNullOrEmpty(UiQueries.Caption(b)));
-                buttons.Should().OnlyContain(b => b.GetVisualDescendants().OfType<PathIcon>().Any(i => i.Data != null));
+                // A hidden button (the folded-state menu here) is not templated, so only the shown ones have an icon.
+                buttons.Where(b => b.IsEffectivelyVisible)
+                    .Should().OnlyContain(b => b.GetVisualDescendants().OfType<PathIcon>().Any(i => i.Data != null));
                 window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies a wide header shows every action inline and a narrow one folds the secondary actions into a menu.
+    /// </summary>
+    /// <param name="width">The window width.</param>
+    /// <param name="inline">Whether the secondary actions are expected inline.</param>
+    [Theory]
+    [InlineData(1900, true)]
+    [InlineData(1000, false)]
+    public async Task MainWindow_ReaderActions_FoldSecondaryActionsWhenNarrow(int width, bool inline)
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = width, Height = 900 };
+                Render(window, $"main-window-actions-{width}", "en");
+                UiQueries.ExpandReaderActions(window);
+
+                var bar = UiQueries.ReaderActions(window)!;
+                var visible = bar.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible)
+                    .Select(UiQueries.Caption).ToList();
+                visible.Should().Contain(["Reply", "Forward", "Star", "Delete"]);
+                if (inline)
+                {
+                    visible.Should().Contain(["Labels", "Archive", "View in browser"]).And.NotContain("More actions");
+                }
+                else
+                {
+                    visible.Should().Contain("More actions").And.NotContain(["Labels", "Archive"]);
+                }
+
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the bar in a wide header is compact and starts at the top edge of the avatar instead of floating in the middle.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_ReaderActions_AreCompactAndTopAligned()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
+                Render(window, "main-window-actions-compact", "en");
+                UiQueries.ExpandReaderActions(window);
+
+                var bar = UiQueries.ReaderActions(window)!;
+                var avatar = window.GetVisualDescendants().OfType<Border>()
+                    .First(b => b.Width == 40 && b.Height == 40 && b.CornerRadius == new CornerRadius(20));
+                var barTop = bar.TranslatePoint(default, window)!.Value.Y;
+                var avatarTop = avatar.TranslatePoint(default, window)!.Value.Y;
+                barTop.Should().BeApproximately(avatarTop, 2);
+                bar.Bounds.Height.Should().BeLessThanOrEqualTo(40);
+                bar.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible)
+                    .Should().OnlyContain(b => b.Bounds.Height <= 32);
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the bar shows only a handle at rest, expands while the pointer rests on it, stays open while one of its
+    /// menus is open and folds again after the pointer left.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_ReaderActions_ExpandOnHoverAndFoldAfterwards()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
+                Render(window, "main-window-actions-hover", "en");
+
+                var bar = UiQueries.ReaderActions(window)!;
+                HoverExpand.SetDelay(bar, TimeSpan.FromMilliseconds(30));
+                var handle = bar.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Handle");
+                var reply = bar.GetVisualDescendants().OfType<Button>().SingleOrDefault(b => UiQueries.Caption(b) == "Reply");
+                handle.IsEffectivelyVisible.Should().BeTrue();
+                (reply?.IsEffectivelyVisible ?? false).Should().BeFalse();
+                bar.Classes.Should().NotContain(HoverExpand.ExpandedClass);
+
+                var inside = handle.TranslatePoint(new Point(10, 10), window)!.Value;
+                window.MouseMove(inside);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                bar.Classes.Should().Contain(HoverExpand.ExpandedClass);
+                handle.IsEffectivelyVisible.Should().BeFalse();
+                bar.GetVisualDescendants().OfType<Button>().Single(b => UiQueries.Caption(b) == "Reply")
+                    .IsEffectivelyVisible.Should().BeTrue();
+
+                window.MouseMove(new Point(5, 5));
+                await Task.Delay(150, TestContext.Current.CancellationToken);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                bar.Classes.Should().NotContain(HoverExpand.ExpandedClass);
+                handle.IsEffectivelyVisible.Should().BeTrue();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the bar floats over the header, so expanding it does not change the height of the header.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_ReaderActions_DoNotChangeTheHeaderHeightWhenExpanding()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                foreach (var width in (int[])[1900, 800])
+                {
+                    var window = new MainWindow { DataContext = scenario.ViewModel, Width = width, Height = 900 };
+                    Render(window, $"main-window-actions-stable-{width}", "en");
+                    var view = window.GetVisualDescendants().OfType<MessageView>().Single();
+                    var before = view.Bounds.Height;
+                    var heights = window.GetVisualDescendants().OfType<Border>().Where(b => b.Name == "ReaderActions")
+                        .Select(b => b.Bounds.Height).ToList();
+
+                    UiQueries.ExpandReaderActions(window);
+                    Snapshot(window, $"main-window-actions-stable-{width}-expanded");
+
+                    window.GetVisualDescendants().OfType<MessageView>().Single().Bounds.Height.Should().Be(before);
+                    UiQueries.ReaderActions(window)!.Bounds.Height.Should().Be(heights.Single());
+                    window.Close();
+                }
             },
             TestContext.Current.CancellationToken);
     }
@@ -2756,11 +2928,12 @@ public class UiSmokeTests
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
                 await scenario.ViewModel.WhenIdleAsync();
-                var window = new MainWindow { DataContext = scenario.ViewModel };
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
                 Render(window, "main-window-html-dark", "en");
+                UiQueries.ExpandReaderActions(window);
                 var htmlView = window.GetVisualDescendants().OfType<Swiftlet.Desktop.Controls.HtmlBodyView>().Single();
                 var frame = htmlView.Parent.Should().BeOfType<Border>().Subject;
-                var toggle = window.FindControl<Border>("ReaderActions")!.GetVisualDescendants().OfType<Button>()
+                var toggle = UiQueries.ReaderActions(window)!.GetVisualDescendants().OfType<Button>()
                     .Single(b => b.Name == "ColorToggle");
                 var dark = Avalonia.Media.Color.Parse(Swiftlet.Desktop.Html.HtmlMailDocument.DarkPageColor);
 
@@ -2883,7 +3056,7 @@ public class UiSmokeTests
                         await scenario.ViewModel.WhenIdleAsync();
                         Dispatcher.UIThread.RunJobs();
                         window.UpdateLayout();
-                        var bar = window.FindControl<Border>("ReaderActions")!;
+                        var bar = UiQueries.ReaderActions(window)!;
                         var places = bar.GetVisualDescendants().OfType<Button>()
                             .Select(b => $"{b.TranslatePoint(default, window)}{b.Bounds.Size}");
                         layouts.Add($"{bar.Bounds}|{string.Join(';', places)}");
@@ -3054,14 +3227,13 @@ public class UiSmokeTests
                 await scenario.StartAsync();
                 var window = new MainWindow { DataContext = scenario.ViewModel };
                 Render(window, "main-window-no-actions");
-                var actions = window.FindControl<Control>("ReaderActions")!;
-                actions.IsEffectivelyVisible.Should().BeFalse();
+                UiQueries.ReaderActions(window).Should().BeNull();
 
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
                 await scenario.ViewModel.WhenIdleAsync();
                 Snapshot(window, "main-window-actions");
 
-                actions.IsEffectivelyVisible.Should().BeTrue();
+                UiQueries.ReaderActions(window)!.IsEffectivelyVisible.Should().BeTrue();
                 window.Close();
             },
             TestContext.Current.CancellationToken);
@@ -3094,14 +3266,18 @@ public class UiSmokeTests
 
                 var window = new MainWindow { DataContext = scenario.ViewModel, Width = 800, Height = 480 };
                 Render(window, $"main-window-narrow-{language}", language);
+                UiQueries.ExpandReaderActions(window);
 
                 window.FindControl<Control>("Sidebar")!.Bounds.Width.Should().BeGreaterThanOrEqualTo(180);
                 window.FindControl<Control>("MessagePane")!.Bounds.Width.Should().BeGreaterThanOrEqualTo(260);
                 var reader = window.FindControl<Control>("ReaderPane")!;
                 reader.Bounds.Width.Should().BeGreaterThanOrEqualTo(300);
                 reader.Bounds.Right.Should().BeLessThanOrEqualTo(800);
-                var buttons = window.FindControl<Control>("ReaderActions")!.GetVisualDescendants().OfType<Button>().ToList();
-                buttons.Should().HaveCount(10);
+                // Narrow: the secondary actions sit behind the "more" button.
+                var buttons = UiQueries.ReaderActions(window)!.GetVisualDescendants().OfType<Button>()
+                    .Where(b => b.IsEffectivelyVisible).ToList();
+                buttons.Should().HaveCount(5);
+                buttons.Should().Contain(b => b.Name == "ReaderMoreSecondary");
                 foreach (var button in buttons)
                 {
                     button.Bounds.Width.Should().BeGreaterThan(0);
@@ -3407,13 +3583,14 @@ public class UiSmokeTests
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
                 await scenario.ViewModel.WhenIdleAsync();
-                var window = new MainWindow { DataContext = scenario.ViewModel };
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
                 Render(window, "main-window-selection-colors");
+                UiQueries.ExpandReaderActions(window);
 
                 var row = window.GetVisualDescendants().OfType<TreeViewItem>().Single(i => i.IsSelected);
                 var layout = row.GetVisualDescendants().OfType<Border>().First(b => b.Name == "PART_LayoutRoot");
                 Color(layout.Background).Should().Be(Token(window, "Brush.AccentSubtle"));
-                var disabled = window.FindControl<Control>("ReaderActions")!.GetVisualDescendants().OfType<Button>()
+                var disabled = UiQueries.ReaderActions(window)!.GetVisualDescendants().OfType<Button>()
                     .Where(b => b.IsEffectivelyVisible && !b.IsEffectivelyEnabled)
                     .ToList();
                 disabled.Should().NotBeEmpty();

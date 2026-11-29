@@ -494,84 +494,6 @@
               </Button>
             </StackPanel>
           </Border>
-          <!-- No space below: the message has its own margin, and its text needs the height in the lowest window. -->
-          <Border x:Name="ReaderActions" Classes="toolbar" ctl:Entrance.Effect="Fade" DockPanel.Dock="Top" Margin="8,8,8,0"
-                  HorizontalAlignment="Left" IsVisible="{Binding !IsNoMessageSelected}">
-          <WrapPanel>
-            <Button Classes="icon" Command="{Binding ReplyCommand}"
-                    ToolTip.Tip="{loc:Loc Toolbar_Reply}" AutomationProperties.Name="{loc:Loc Toolbar_Reply}">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource Icon.Reply}" />
-                <TextBlock Text="{loc:Loc Toolbar_Reply}" />
-              </StackPanel>
-            </Button>
-            <Button Classes="icon" Command="{Binding ForwardCommand}"
-                    ToolTip.Tip="{loc:Loc Toolbar_Forward}" AutomationProperties.Name="{loc:Loc Toolbar_Forward}">
-              <PathIcon Data="{StaticResource Icon.Forward}" />
-            </Button>
-            <!-- Present only while AI is switched on and set up. -->
-            <Button Classes="icon" Command="{Binding AiAssist.SummarizeCommand}"
-                    IsVisible="{Binding AiAssist.IsAvailable, FallbackValue=False}"
-                    ToolTip.Tip="{loc:Loc Ai_Summarize}" AutomationProperties.Name="{loc:Loc Ai_Summarize}">
-              <PathIcon Data="{StaticResource Icon.Sparkle}" />
-            </Button>
-            <Button Classes="icon" Command="{Binding AiAssist.TranslateCommand}"
-                    IsVisible="{Binding AiAssist.IsAvailable, FallbackValue=False}"
-                    ToolTip.Tip="{loc:Loc Ai_Translate}" AutomationProperties.Name="{loc:Loc Ai_Translate}">
-              <PathIcon Data="{StaticResource Icon.Translate}" />
-            </Button>
-            <Button Classes="icon" Command="{Binding ToggleFlagCommand}"
-                    ToolTip.Tip="{loc:Loc Toolbar_Star}" AutomationProperties.Name="{loc:Loc Toolbar_Star}">
-              <PathIcon Classes="star" Classes.flagged="{Binding SelectedMessage.IsFlagged, FallbackValue=False}" />
-            </Button>
-            <Button Classes="icon" ToolTip.Tip="{loc:Loc Toolbar_Labels}" AutomationProperties.Name="{loc:Loc Toolbar_Labels}">
-              <Button.Flyout>
-              <Flyout Placement="BottomEdgeAlignedLeft">
-                <StackPanel Spacing="4" MinWidth="180">
-                  <ItemsControl ItemsSource="{Binding MessageLabelChoices}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate DataType="main:MessageLabelChoiceViewModel">
-                        <CheckBox IsChecked="{Binding IsAssigned}" Command="{Binding ToggleCommand}" CommandParameter="{Binding}">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Border Width="10" Height="10" CornerRadius="5" Background="{Binding Brush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding Name}" />
-                          </StackPanel>
-                        </CheckBox>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <Separator />
-                  <Button Content="{loc:Loc Labels_Manage}" Command="{Binding ManageLabelsCommand}" HorizontalAlignment="Stretch" />
-                </StackPanel>
-              </Flyout>
-              </Button.Flyout>
-              <PathIcon Data="{StaticResource Icon.Tag}" />
-            </Button>
-            <!-- Always present, so that no other button moves; enabled only for an HTML message in the dark theme. -->
-            <Button x:Name="ColorToggle" Classes="icon" Command="{Binding SelectedMessage.ToggleColorsCommand}"
-                    ToolTip.Tip="{Binding SelectedMessage.ToggleColorsText}"
-                    AutomationProperties.Name="{Binding SelectedMessage.ToggleColorsText}">
-              <Panel>
-                <PathIcon Data="{StaticResource Icon.Sun}"
-                          IsVisible="{Binding SelectedMessage.IsDarkBody, FallbackValue=False}" />
-                <PathIcon Data="{StaticResource Icon.Moon}"
-                          IsVisible="{Binding !SelectedMessage.IsDarkBody, FallbackValue=False}" />
-              </Panel>
-            </Button>
-            <Button Classes="icon" Command="{Binding OpenHtmlCommand}"
-                    ToolTip.Tip="{loc:Loc Toolbar_ViewInBrowser}" AutomationProperties.Name="{loc:Loc Toolbar_ViewInBrowser}">
-              <PathIcon Data="{StaticResource Icon.Browser}" />
-            </Button>
-            <Button Classes="icon" Command="{Binding ArchiveSelectedCommand}"
-                    ToolTip.Tip="{loc:Loc Toolbar_Archive}" AutomationProperties.Name="{loc:Loc Toolbar_Archive}">
-              <PathIcon Data="{StaticResource Icon.Archive}" />
-            </Button>
-            <Button Classes="icon" Command="{Binding DeleteSelectedCommand}"
-                    ToolTip.Tip="{loc:Loc Toolbar_Delete}" AutomationProperties.Name="{loc:Loc Toolbar_Delete}">
-              <PathIcon Data="{StaticResource Icon.Delete}" />
-            </Button>
-          </WrapPanel>
-          </Border>
           <Grid>
             <StackPanel Classes="empty" ctl:Entrance.Effect="Fade" IsVisible="{Binding IsNoMessageSelected}">
               <PathIcon Data="{StaticResource Icon.Mail}" />
@@ -580,7 +502,64 @@
             <ContentControl Content="{Binding SelectedMessage}">
             <ContentControl.DataTemplates>
               <DataTemplate DataType="main:MessageItemViewModel">
-                <views:MessageView AiAssist="{Binding $parent[Window].((main:MainWindowViewModel)DataContext).AiAssist}" />
+                <views:MessageView AiAssist="{Binding $parent[Window].((main:MainWindowViewModel)DataContext).AiAssist}">
+                  <views:MessageView.Actions>
+                    <!-- Floats at the top right of the message header and takes no room of its own. At rest only a small
+                         handle shows; while the pointer rests on it every action shows, and it folds again shortly after the
+                         pointer left (ctl:HoverExpand). Wide header: all actions inline. Narrow header: the secondary ones move
+                         into a "more" menu. -->
+                    <Border x:Name="ReaderActions" Classes="toolbar" ctl:Entrance.Effect="Fade" ctl:HoverExpand.Delay="0:0:0.35"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Padding="2" MinHeight="38"
+                            x:DataType="main:MainWindowViewModel" DataContext="{Binding $parent[Window].DataContext}">
+                      <Border.Styles>
+                        <Style Selector="Border#ReaderActions:not(.expanded) StackPanel#ActionContent">
+                          <Setter Property="IsVisible" Value="False" />
+                        </Style>
+                        <Style Selector="Border#ReaderActions.expanded Border#Handle">
+                          <Setter Property="IsVisible" Value="False" />
+                        </Style>
+                        <Style Selector="Border#InlineSecondary">
+                          <Setter Property="IsVisible" Value="False" />
+                        </Style>
+                        <Style Selector="Border#NarrowMore">
+                          <Setter Property="IsVisible" Value="True" />
+                        </Style>
+                        <ContainerQuery Name="reader" Query="min-width:760">
+                          <Style Selector="Border#InlineSecondary">
+                            <Setter Property="IsVisible" Value="True" />
+                          </Style>
+                          <Style Selector="Border#NarrowMore">
+                            <Setter Property="IsVisible" Value="False" />
+                          </Style>
+                        </ContainerQuery>
+                      </Border.Styles>
+                      <Panel>
+                        <!-- Transparent but not empty, so that the pointer can find it. -->
+                        <Border x:Name="Handle" Width="28" Height="28" Background="Transparent">
+                          <PathIcon Width="14" Height="14" Data="{StaticResource Icon.More}" Foreground="{DynamicResource Brush.TextSecondary}" />
+                        </Border>
+                        <StackPanel x:Name="ActionContent" Orientation="Horizontal">
+                          <views:ReaderPrimaryActions />
+                          <!-- Their visibility comes from the styles above (the header width), so it is not set here. -->
+                          <Border x:Name="InlineSecondary">
+                            <views:ReaderSecondaryActions />
+                          </Border>
+                          <Border x:Name="NarrowMore">
+                            <Button x:Name="ReaderMoreSecondary" Classes="icon compact"
+                                    ToolTip.Tip="{loc:Loc Toolbar_More}" AutomationProperties.Name="{loc:Loc Toolbar_More}">
+                              <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight">
+                                  <views:ReaderSecondaryActions />
+                                </Flyout>
+                              </Button.Flyout>
+                              <PathIcon Data="{StaticResource Icon.More}" />
+                            </Button>
+                          </Border>
+                        </StackPanel>
+                      </Panel>
+                    </Border>
+                  </views:MessageView.Actions>
+                </views:MessageView>
               </DataTemplate>
             </ContentControl.DataTemplates>
             </ContentControl>

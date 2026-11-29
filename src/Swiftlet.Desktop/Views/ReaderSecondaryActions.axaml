@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:main="using:Swiftlet.Desktop.ViewModels.Main"
+             xmlns:loc="using:Swiftlet.Desktop.Localization"
+             x:Class="Swiftlet.Desktop.Views.ReaderSecondaryActions"
+             x:DataType="main:MainWindowViewModel">
+  <!-- The actions that move into the "more" menu when the bar is narrow. -->
+  <StackPanel Orientation="Horizontal">
+    <!-- Present only while AI is switched on and set up. -->
+    <Button Classes="icon compact" Command="{Binding AiAssist.SummarizeCommand}"
+            IsVisible="{Binding AiAssist.IsAvailable, FallbackValue=False}"
+            ToolTip.Tip="{loc:Loc Ai_Summarize}" AutomationProperties.Name="{loc:Loc Ai_Summarize}">
+      <PathIcon Data="{StaticResource Icon.Sparkle}" />
+    </Button>
+    <Button Classes="icon compact" Command="{Binding AiAssist.TranslateCommand}"
+            IsVisible="{Binding AiAssist.IsAvailable, FallbackValue=False}"
+            ToolTip.Tip="{loc:Loc Ai_Translate}" AutomationProperties.Name="{loc:Loc Ai_Translate}">
+      <PathIcon Data="{StaticResource Icon.Translate}" />
+    </Button>
+    <Button Classes="icon compact" ToolTip.Tip="{loc:Loc Toolbar_Labels}" AutomationProperties.Name="{loc:Loc Toolbar_Labels}">
+      <Button.Flyout>
+        <Flyout Placement="BottomEdgeAlignedLeft">
+          <StackPanel Spacing="4" MinWidth="180">
+            <ItemsControl ItemsSource="{Binding MessageLabelChoices}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="main:MessageLabelChoiceViewModel">
+                  <CheckBox IsChecked="{Binding IsAssigned}" Command="{Binding ToggleCommand}" CommandParameter="{Binding}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Border Width="10" Height="10" CornerRadius="5" Background="{Binding Brush}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding Name}" />
+                    </StackPanel>
+                  </CheckBox>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Separator />
+            <Button Content="{loc:Loc Labels_Manage}" Command="{Binding ManageLabelsCommand}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+        </Flyout>
+      </Button.Flyout>
+      <PathIcon Data="{StaticResource Icon.Tag}" />
+    </Button>
+    <!-- Always present, so that no other button moves; enabled only for an HTML message in the dark theme. -->
+    <Button x:Name="ColorToggle" Classes="icon compact" Command="{Binding SelectedMessage.ToggleColorsCommand}"
+            ToolTip.Tip="{Binding SelectedMessage.ToggleColorsText}"
+            AutomationProperties.Name="{Binding SelectedMessage.ToggleColorsText}">
+      <Panel>
+        <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Sun}"
+                  IsVisible="{Binding SelectedMessage.IsDarkBody, FallbackValue=False}" />
+        <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Moon}"
+                  IsVisible="{Binding !SelectedMessage.IsDarkBody, FallbackValue=False}" />
+      </Panel>
+    </Button>
+    <Button Classes="icon compact" Command="{Binding OpenHtmlCommand}"
+            ToolTip.Tip="{loc:Loc Toolbar_ViewInBrowser}" AutomationProperties.Name="{loc:Loc Toolbar_ViewInBrowser}">
+      <PathIcon Data="{StaticResource Icon.Browser}" />
+    </Button>
+    <Button Classes="icon compact" Command="{Binding ArchiveSelectedCommand}"
+            ToolTip.Tip="{loc:Loc Toolbar_Archive}" AutomationProperties.Name="{loc:Loc Toolbar_Archive}">
+      <PathIcon Data="{StaticResource Icon.Archive}" />
+    </Button>
+  </StackPanel>
+</UserControl>
