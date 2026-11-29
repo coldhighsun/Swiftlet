@@ -169,9 +169,9 @@ public sealed partial class TrayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task SyncAllAsync()
     {
-        if (_main.SyncAllCommand.CanExecute(null))
+        if (_main.SyncCommand.CanExecute(null))
         {
-            await _main.SyncAllCommand.ExecuteAsync(null);
+            await _main.SyncCommand.ExecuteAsync(null);
         }
     }
 

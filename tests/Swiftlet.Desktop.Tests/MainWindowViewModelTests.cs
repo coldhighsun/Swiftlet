@@ -1100,6 +1100,49 @@ public class MainWindowViewModelTests
     }
 
     /// <summary>
+    /// Verifies the toolbar sync covers every account although one account is selected.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SyncCommand_AccountSelected_SyncsEveryAccount()
+    {
+        // Arrange
+        var scenario = new Scenario();
+        var second = TestData.Account("second@example.com");
+        scenario.Dispatcher.On<GetAccountsQuery>(_ => new List<MailAccount> { scenario.Account, second });
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.Accounts.First(a => a.Account.Id == scenario.Account.Id);
+
+        // Act
+        await scenario.ViewModel.SyncCommand.ExecuteAsync(null);
+
+        // Assert
+        scenario.Dispatcher.Sent<SyncAccountCommand>().Select(c => c.AccountId)
+            .Should().BeEquivalentTo([scenario.Account.Id, second.Id]);
+    }
+
+    /// <summary>
+    /// Verifies the account sync command synchronizes only the given account.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SyncAccountCommand_GivenNode_SyncsOnlyThatAccount()
+    {
+        // Arrange
+        var scenario = new Scenario();
+        var second = TestData.Account("second@example.com");
+        scenario.Dispatcher.On<GetAccountsQuery>(_ => new List<MailAccount> { scenario.Account, second });
+        await scenario.StartAsync();
+        var node = scenario.ViewModel.Accounts.First(a => a.Account.Id == second.Id);
+
+        // Act
+        await scenario.ViewModel.SyncAccountCommand.ExecuteAsync(node);
+
+        // Assert
+        scenario.Dispatcher.Sent<SyncAccountCommand>().Should().ContainSingle().Which.AccountId.Should().Be(second.Id);
+    }
+
+    /// <summary>
     /// Verifies a failing account is reported without throwing and busy state is cleared.
     /// </summary>
     [Fact]
