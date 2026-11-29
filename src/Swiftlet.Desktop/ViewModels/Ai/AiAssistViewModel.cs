@@ -154,7 +154,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     /// Gets or sets the language of the answer.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEnglish), nameof(IsChinese))]
+    [NotifyPropertyChangedFor(nameof(IsEnglish), nameof(IsChinese), nameof(IsTraditionalChinese))]
     public partial AiLanguage Language { get; set; }
 
     /// <summary>
@@ -184,12 +184,21 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the answer is in Chinese; choosing it asks again.
+    /// Gets or sets a value indicating whether the answer is in Simplified Chinese; choosing it asks again.
     /// </summary>
     public bool IsChinese
     {
         get => Language == AiLanguage.SimplifiedChinese;
         set => ChooseLanguage(value, AiLanguage.SimplifiedChinese);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the answer is in Traditional Chinese; choosing it asks again.
+    /// </summary>
+    public bool IsTraditionalChinese
+    {
+        get => Language == AiLanguage.TraditionalChinese;
+        set => ChooseLanguage(value, AiLanguage.TraditionalChinese);
     }
 
     /// <summary>
@@ -337,9 +346,12 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     {
         if (!IsOpen)
         {
-            Language = _localizer.Language.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
-                ? AiLanguage.SimplifiedChinese
-                : AiLanguage.English;
+            Language = _localizer.Language switch
+            {
+                var code when code.StartsWith("zh-Hant", StringComparison.OrdinalIgnoreCase) => AiLanguage.TraditionalChinese,
+                var code when code.StartsWith("zh", StringComparison.OrdinalIgnoreCase) => AiLanguage.SimplifiedChinese,
+                _ => AiLanguage.English,
+            };
         }
 
         _task = task;

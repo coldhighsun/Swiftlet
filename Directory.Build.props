@@ -12,7 +12,7 @@
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <!-- Without this, tests/Directory.Build.props would make the test projects use their own tests/artifacts. -->
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
-    <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;zh-Hans;zh-Hant</SatelliteResourceLanguages>
     <DebugType>embedded</DebugType>
     <!-- MinVer: release tags look like v1.2.3. -->
     <MinVerTagPrefix>v</MinVerTagPrefix>

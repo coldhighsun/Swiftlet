@@ -27,6 +27,7 @@
   <array>
     <string>en</string>
     <string>zh-Hans</string>
+    <string>zh-Hant</string>
   </array>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.productivity</string>

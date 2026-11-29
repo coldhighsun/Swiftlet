@@ -85,6 +85,17 @@ public sealed class AiTextTests
     }
 
     /// <summary>
+    /// The instructions name Traditional Chinese when it is chosen.
+    /// </summary>
+    [Fact]
+    public void System_TraditionalChinese_NamesTraditionalChinese()
+    {
+        var prompt = AiPrompts.System(AiMessageTask.Translate, AiLanguage.TraditionalChinese, "email-x");
+
+        prompt.Should().Contain("Traditional Chinese");
+    }
+
+    /// <summary>
     /// The cache drops the least recently used answer and tells keys apart by every part.
     /// </summary>
     [Fact]

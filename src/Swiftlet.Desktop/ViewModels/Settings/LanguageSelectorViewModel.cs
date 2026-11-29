@@ -70,6 +70,7 @@ public sealed partial class LanguageSelectorViewModel : ObservableObject
         [
             new LanguageOptionViewModel(LocalizationManager.System, () => localizer["Language_System"]),
             new LanguageOptionViewModel(LocalizationManager.SimplifiedChinese, () => localizer["Language_ChineseSimplified"]),
+            new LanguageOptionViewModel(LocalizationManager.TraditionalChinese, () => localizer["Language_ChineseTraditional"]),
             new LanguageOptionViewModel(LocalizationManager.English, () => localizer["Language_English"]),
         ];
 

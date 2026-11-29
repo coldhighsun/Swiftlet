@@ -119,6 +119,24 @@ public sealed class AiAssistViewModelTests
     }
 
     /// <summary>
+    /// The panel opens in Traditional Chinese when the interface is, and the radio property follows.
+    /// </summary>
+    [Fact]
+    public void Show_TraditionalChineseInterface_DefaultsToTraditionalChinese()
+    {
+        var localizer = TestLocalizer.Chinese();
+        localizer.SetPreference("zh-Hant");
+        var viewModel = Create(localizer);
+        viewModel.Show(_message);
+
+        viewModel.SummarizeCommand.Execute(null);
+
+        viewModel.Language.Should().Be(AiLanguage.TraditionalChinese);
+        viewModel.IsTraditionalChinese.Should().BeTrue();
+        viewModel.IsChinese.Should().BeFalse();
+    }
+
+    /// <summary>
     /// A refusal removes the partial answer.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
