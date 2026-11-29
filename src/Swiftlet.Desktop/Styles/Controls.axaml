@@ -323,6 +323,18 @@
   </Style>
 
   <!-- Borderless inputs inside forms that draw their own row separators. -->
+  <!-- The search box in the top row: a light edge until it is focused, and the accent color, drawn thicker, once it is focused. -->
+  <Style Selector="TextBox.search /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+  </Style>
+  <Style Selector="TextBox.search:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+  </Style>
+  <Style Selector="TextBox.search:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
   <Style Selector="TextBox.flat /template/ Border#PART_BorderElement">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
