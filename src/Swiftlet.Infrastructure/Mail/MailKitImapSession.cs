@@ -484,23 +484,36 @@ internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapS
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<RemoteFlagState>> FetchFlagsAsync(
+    public async Task<RemoteFlagPull> FetchFlagsAsync(
         string folderFullName,
         uint minUid,
+        long? sinceModSeq,
         CancellationToken cancellationToken = default)
     {
-        logger.LogDebug("Fetching flags from UID {Uid} in {Folder}", minUid, folderFullName);
         var folder = await client.GetFolderAsync(folderFullName, cancellationToken);
         await folder.OpenAsync(FolderAccess.ReadOnly, cancellationToken);
 
-        var summaries = await folder.FetchAsync(
-            new UniqueIdRange(new UniqueId(Math.Max(1u, minUid)), UniqueId.MaxValue),
-            MessageSummaryItems.UniqueId | MessageSummaryItems.Flags,
-            cancellationToken);
+        // Read right after opening and before the fetch: a change between the two is then read again next time, never missed.
+        // A folder without CONDSTORE (or answering NOMODSEQ) reports no value.
+        long? highestModSeq = folder.Supports(FolderFeature.ModSequences) && folder.HighestModSeq > 0 ? (long)folder.HighestModSeq : null;
+
+        // A server whose mod-sequence went backwards was restored or reset, so the old value says nothing about it.
+        var incremental = sinceModSeq.HasValue && highestModSeq.HasValue && highestModSeq.Value >= sinceModSeq.Value;
+        logger.LogDebug(
+            "Fetching {Mode} flags from UID {Uid} in {Folder}",
+            incremental ? "changed" : "all",
+            minUid,
+            folderFullName);
+
+        var range = new UniqueIdRange(new UniqueId(Math.Max(1u, minUid)), UniqueId.MaxValue);
+        var items = MessageSummaryItems.UniqueId | MessageSummaryItems.Flags;
+        var summaries = incremental
+            ? await folder.FetchAsync(range, (ulong)sinceModSeq!.Value, items, cancellationToken)
+            : await folder.FetchAsync(range, items, cancellationToken);
 
         // "UID n:*" always matches the last message even when it is older than n, so filter explicitly.
         // Not unit-testable without a real IMAP server.
-        return summaries
+        var states = summaries
             .Where(s => s.UniqueId.Id >= minUid)
             .OrderBy(s => s.UniqueId.Id)
             .Select(s =>
@@ -513,6 +526,7 @@ internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapS
                     flags.HasFlag(MessageFlags.Deleted));
             })
             .ToList();
+        return new RemoteFlagPull(states, highestModSeq, incremental);
     }
 
     /// <inheritdoc />

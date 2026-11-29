@@ -229,6 +229,93 @@ public class MailMessageAndFolderTests
     }
 
     /// <summary>
+    /// Verifies a new folder has to read every flag first.
+    /// </summary>
+    [Fact]
+    public void CanPullFlagChanges_NewFolder_ReturnsFalse()
+    {
+        var folder = MailFolder.Create(Guid.NewGuid(), "INBOX", "Inbox", FolderRole.Inbox);
+
+        folder.CanPullFlagChanges(DateTimeOffset.UtcNow, TimeSpan.FromHours(1)).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a full pull allows changes-only pulls until the reconcile interval has passed.
+    /// </summary>
+    [Fact]
+    public void CanPullFlagChanges_AfterFullPull_ReturnsTrueUntilIntervalPassed()
+    {
+        var folder = MailFolder.Create(Guid.NewGuid(), "INBOX", "Inbox", FolderRole.Inbox);
+        var start = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
+        folder.RecordFlagPull(100, start, full: true);
+
+        folder.CanPullFlagChanges(start.AddMinutes(59), TimeSpan.FromHours(1)).Should().BeTrue();
+        folder.CanPullFlagChanges(start.AddHours(1), TimeSpan.FromHours(1)).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a changes-only pull moves the mod-sequence but not the time of the last full pull.
+    /// </summary>
+    [Fact]
+    public void RecordFlagPull_Incremental_KeepsReconcileTime()
+    {
+        var folder = MailFolder.Create(Guid.NewGuid(), "INBOX", "Inbox", FolderRole.Inbox);
+        var start = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
+        folder.RecordFlagPull(100, start, full: true);
+
+        folder.RecordFlagPull(120, start.AddMinutes(30), full: false);
+
+        folder.HighestModSeq.Should().Be(120);
+        folder.FlagsReconciledAt.Should().Be(start);
+    }
+
+    /// <summary>
+    /// Verifies a server without mod-sequences never allows a changes-only pull.
+    /// </summary>
+    [Fact]
+    public void CanPullFlagChanges_NoModSeq_ReturnsFalse()
+    {
+        var folder = MailFolder.Create(Guid.NewGuid(), "INBOX", "Inbox", FolderRole.Inbox);
+        var start = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
+        folder.RecordFlagPull(null, start, full: true);
+
+        folder.CanPullFlagChanges(start, TimeSpan.FromHours(1)).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies invalidating the reconcile forces a full pull, keeps the mod-sequence and reports whether anything changed.
+    /// </summary>
+    [Fact]
+    public void InvalidateFlagReconcile_AfterFullPull_ForcesFullPullOnce()
+    {
+        var folder = MailFolder.Create(Guid.NewGuid(), "INBOX", "Inbox", FolderRole.Inbox);
+        var start = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
+        folder.RecordFlagPull(100, start, full: true);
+
+        folder.InvalidateFlagReconcile().Should().BeTrue();
+        folder.InvalidateFlagReconcile().Should().BeFalse();
+
+        folder.CanPullFlagChanges(start, TimeSpan.FromHours(1)).Should().BeFalse();
+        folder.HighestModSeq.Should().Be(100);
+    }
+
+    /// <summary>
+    /// Verifies a changed UIDVALIDITY forgets the mod-sequence.
+    /// </summary>
+    [Fact]
+    public void UpdateUidValidity_Changed_ClearsFlagPullState()
+    {
+        var folder = MailFolder.Create(Guid.NewGuid(), "INBOX", "Inbox", FolderRole.Inbox);
+        folder.UpdateUidValidity(1);
+        folder.RecordFlagPull(100, DateTimeOffset.UtcNow, full: true);
+
+        folder.UpdateUidValidity(2);
+
+        folder.HighestModSeq.Should().BeNull();
+        folder.FlagsReconciledAt.Should().BeNull();
+    }
+
+    /// <summary>
     /// Verifies a copy keeps the content and attachment order but gets its own identity, folder, UID and read state.
     /// </summary>
     [Fact]

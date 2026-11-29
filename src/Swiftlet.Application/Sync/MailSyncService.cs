@@ -30,11 +30,19 @@ public sealed record FolderSyncResult(int NewMessages, bool Changed);
 /// <param name="InitialFetchCount">The number of newest messages downloaded when a folder has no cached messages; the rest is backfilled.</param>
 /// <param name="BackfillBatchSize">The number of older messages downloaded per backfill batch.</param>
 /// <param name="ConnectionsPerAccount">The most IMAP connections one sync, and separately one backfill pass, uses for an account; 1 works serially.</param>
+/// <param name="FlagReconcileInterval">The longest time between two full flag pulls of a folder; in between only changes are read when the server supports it.</param>
 public sealed record MailSyncOptions(
     int MaxMessagesPerFolderPerSync = 200,
     int InitialFetchCount = 20,
     int BackfillBatchSize = 100,
-    int ConnectionsPerAccount = 3);
+    int ConnectionsPerAccount = 3,
+    TimeSpan? FlagReconcileInterval = null)
+{
+    /// <summary>
+    /// Gets the longest time between two full flag pulls of a folder.
+    /// </summary>
+    public TimeSpan EffectiveFlagReconcileInterval => FlagReconcileInterval ?? TimeSpan.FromHours(1);
+}
 
 /// <summary>
 /// Synchronizes folders and new messages of an account from IMAP into the local cache.
@@ -467,12 +475,23 @@ public sealed class MailSyncService(
             return false;
         }
 
-        var remote = await session.FetchFlagsAsync(folder.FullName, cached[0].Uid, cancellationToken);
+        // Only the changes since the last pull are read while a recent full pull vouches for the rest; the full pull
+        // is what notices messages deleted on the server, because a changes-only answer says nothing about the others.
+        var now = _timeProvider.GetUtcNow();
+        var sinceModSeq = folder.CanPullFlagChanges(now, options.EffectiveFlagReconcileInterval) ? folder.HighestModSeq : (long?)null;
+        var pull = await session.FetchFlagsAsync(folder.FullName, cached[0].Uid, sinceModSeq, cancellationToken);
+        var remote = pull.States;
         var remoteByUid = remote.ToDictionary(r => r.Uid);
         var gone = new List<Guid>();
         var changed = false;
         foreach (var message in cached)
         {
+            if (pull.IsIncremental && !remoteByUid.ContainsKey(message.Uid))
+            {
+                // Unchanged since the last pull.
+                continue;
+            }
+
             if (remoteByUid.TryGetValue(message.Uid, out var state) && !state.IsDeleted)
             {
                 // The repository skips pending rows in the statement itself, so a change the user made after the
@@ -493,12 +512,14 @@ public sealed class MailSyncService(
 
         if (gone.Count == 0 || !settings.RemoveServerDeletedMessages)
         {
+            await RecordFlagPullAsync(database, folder, pull, now, cancellationToken);
             return changed;
         }
 
         if (remote.Count == 0)
         {
             // Either the folder was emptied or the server hiccupped, so nothing is removed unless a search agrees.
+            // Nothing is recorded either, so the next sync reads every flag again.
             var found = await session.ListUidsBetweenAsync(folder.FullName, cached[0].Uid - 1, uint.MaxValue, cancellationToken);
             if (found.Count > 0)
             {
@@ -512,7 +533,29 @@ public sealed class MailSyncService(
 
         await database.RunAsync(() => messages.DeleteRangeAsync(folder.AccountId, gone, cancellationToken), cancellationToken);
         logger.LogInformation("Removed {Count} messages deleted on the server from {Folder}.", gone.Count, folder.FullName);
+        await RecordFlagPullAsync(database, folder, pull, now, cancellationToken);
         return true;
+    }
+
+    /// <summary>
+    /// Stores the mod-sequence of a finished flag pull, so the next one can read only the changes.
+    /// </summary>
+    /// <param name="database">Serializes the database work and the changes of folder entities.</param>
+    /// <param name="folder">The folder.</param>
+    /// <param name="pull">What the server answered.</param>
+    /// <param name="now">The time of the pull.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the values are saved.</returns>
+    private Task RecordFlagPullAsync(DatabaseGate database, MailFolder folder, RemoteFlagPull pull, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // Saved after the changes are applied: a crash in between only makes the next pull read them again.
+        return database.RunAsync(
+            async () =>
+            {
+                folder.RecordFlagPull(pull.HighestModSeq, now, full: !pull.IsIncremental);
+                await folders.SaveChangesAsync(cancellationToken);
+            },
+            cancellationToken);
     }
 
     /// <summary>

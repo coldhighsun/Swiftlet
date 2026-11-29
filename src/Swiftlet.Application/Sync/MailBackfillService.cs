@@ -188,6 +188,14 @@ public sealed class MailBackfillService(
                 return new BackfillBatchResult(BackfillOutcome.Completed, 0, 0);
             }
 
+            // Stored history carries only the read state, never the starred one, and a changes-only flag pull skips mail
+            // whose flags did not change lately. Marked before anything is stored, so an interrupted batch is covered too:
+            // the next sync reads every flag of the folder once.
+            if (folder.InvalidateFlagReconcile())
+            {
+                await folders.SaveChangesAsync(cancellationToken);
+            }
+
             // A message the account already holds in another folder (Gmail keeps every message in All Mail too) is copied
             // from the local cache; only messages never seen before are downloaded.
             var wanted = page.Headers.Where(h => h.MessageId is not null).Select(h => h.MessageId!).ToList();

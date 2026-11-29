@@ -362,6 +362,16 @@ public static class SqliteSchemaInitializer
             "SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name = 'EmptyThroughUid'",
             "ALTER TABLE Folders ADD COLUMN EmptyThroughUid INTEGER NULL;",
             cancellationToken);
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name = 'HighestModSeq'",
+            "ALTER TABLE Folders ADD COLUMN HighestModSeq INTEGER NULL;",
+            cancellationToken);
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name = 'FlagsReconciledAt'",
+            "ALTER TABLE Folders ADD COLUMN FlagsReconciledAt INTEGER NULL;",
+            cancellationToken);
 
         // Only the few rows waiting for deletion are indexed, so looking for work stays cheap on large mailboxes.
         await context.Database.ExecuteSqlRawAsync(

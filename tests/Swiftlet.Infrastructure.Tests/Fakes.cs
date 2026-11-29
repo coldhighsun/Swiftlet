@@ -377,6 +377,7 @@ internal sealed class FakeImapSession : IImapSession
     {
         var current = GetServerFlags(folder, uid);
         ServerFlags[(folder, uid)] = (isRead, isFlagged, current.IsDeleted);
+        BumpModSeq(folder, uid);
     }
 
     /// <summary>
@@ -388,6 +389,7 @@ internal sealed class FakeImapSession : IImapSession
     {
         var current = GetServerFlags(folder, uid);
         ServerFlags[(folder, uid)] = (current.IsRead, current.IsFlagged, true);
+        BumpModSeq(folder, uid);
     }
 
     /// <summary>
@@ -446,26 +448,84 @@ internal sealed class FakeImapSession : IImapSession
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the simulated server supports CONDSTORE, so flag pulls report mod-sequences and can be incremental.
+    /// </summary>
+    public bool SupportsModSeq { get; set; }
+
+    /// <summary>
+    /// Gets the mod-sequence the simulated server holds per folder, 100 until a flag changes.
+    /// </summary>
+    private Dictionary<string, long> FolderModSeqs { get; } = [];
+
+    /// <summary>
+    /// Gets the mod-sequence of the last flag change per message.
+    /// </summary>
+    private Dictionary<(string Folder, uint Uid), long> MessageModSeqs { get; } = [];
+
+    /// <summary>
+    /// Gets the mod-sequences passed to <see cref="FetchFlagsAsync"/>, in call order.
+    /// </summary>
+    public List<long?> FetchFlagsSinceModSeqs { get; } = [];
+
+    /// <summary>
+    /// Gets the mod-sequence the simulated server holds for a folder.
+    /// </summary>
+    /// <param name="folder">The folder full name.</param>
+    /// <returns>The mod-sequence.</returns>
+    public long GetFolderModSeq(string folder)
+    {
+        return FolderModSeqs.GetValueOrDefault(folder, 100);
+    }
+
+    /// <summary>
+    /// Sets the mod-sequence of a folder directly, like a server that was restored from a backup.
+    /// </summary>
+    /// <param name="folder">The folder full name.</param>
+    /// <param name="value">The new mod-sequence.</param>
+    public void SetFolderModSeq(string folder, long value)
+    {
+        FolderModSeqs[folder] = value;
+    }
+
+    /// <summary>
+    /// Records a flag change of a message: the folder's mod-sequence advances and the message takes it.
+    /// </summary>
+    /// <param name="folder">The folder full name.</param>
+    /// <param name="uid">The message UID.</param>
+    private void BumpModSeq(string folder, uint uid)
+    {
+        var next = GetFolderModSeq(folder) + 1;
+        FolderModSeqs[folder] = next;
+        MessageModSeqs[(folder, uid)] = next;
+    }
+
     /// <inheritdoc />
-    public Task<IReadOnlyList<RemoteFlagState>> FetchFlagsAsync(
+    public Task<RemoteFlagPull> FetchFlagsAsync(
         string folderFullName,
         uint minUid,
+        long? sinceModSeq,
         CancellationToken cancellationToken = default)
     {
         FetchFlagsCalls.Add((folderFullName, minUid));
+        FetchFlagsSinceModSeqs.Add(sinceModSeq);
         OnFetchFlags?.Invoke(folderFullName, minUid);
         if (FetchFlagsFailure is not null)
         {
-            return Task.FromException<IReadOnlyList<RemoteFlagState>>(FetchFlagsFailure);
+            return Task.FromException<RemoteFlagPull>(FetchFlagsFailure);
         }
 
+        var highest = SupportsModSeq ? GetFolderModSeq(folderFullName) : (long?)null;
         if (FetchFlagsReturnsEmpty)
         {
-            return Task.FromResult<IReadOnlyList<RemoteFlagState>>([]);
+            return Task.FromResult(new RemoteFlagPull([], highest, false));
         }
 
+        // Like the real session: a mod-sequence from the future means the server was reset, so everything is read.
+        var incremental = sinceModSeq.HasValue && highest.HasValue && highest.Value >= sinceModSeq.Value;
         var states = (Messages.GetValueOrDefault(folderFullName) ?? [])
             .Where(m => m.Uid >= minUid)
+            .Where(m => !incremental || MessageModSeqs.GetValueOrDefault((folderFullName, m.Uid)) > sinceModSeq!.Value)
             .OrderBy(m => m.Uid)
             .Select(m =>
             {
@@ -473,7 +533,7 @@ internal sealed class FakeImapSession : IImapSession
                 return new RemoteFlagState(m.Uid, flags.IsRead, flags.IsFlagged, flags.IsDeleted);
             })
             .ToList();
-        return Task.FromResult<IReadOnlyList<RemoteFlagState>>(states);
+        return Task.FromResult(new RemoteFlagPull(states, highest, incremental));
     }
 
     /// <summary>
