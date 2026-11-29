@@ -1121,6 +1121,11 @@ public class UiSmokeTests
                 visible.Should().Contain(localizer["EditAccount_ArchiveFolder"]);
                 visible.Should().Contain(localizer["EditAccount_TrashRetention"]);
                 visible.Should().Contain(viewModel.TrashRetentionHint);
+                visible.Should().Contain(localizer["EditAccount_GroupGeneral"])
+                    .And.Contain(localizer["EditAccount_GroupSync"])
+                    .And.Contain(localizer["EditAccount_GroupConnection"]);
+                visible.Contains(localizer["EditAccount_Password"]).Should().Be(!oauth);
+                visible.Contains(localizer["EditAccount_OAuthHint"]).Should().Be(oauth);
                 window.Close();
             },
             TestContext.Current.CancellationToken);

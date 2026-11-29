@@ -9,7 +9,19 @@
         Title="{loc:Loc AddAccount_Title}" Width="480" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
   <controls:DialogFrame>
-    <StackPanel Margin="24" Spacing="12">
+    <DockPanel>
+      <Border DockPanel.Dock="Bottom" Padding="16,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Brush.Border}">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+          <Button Content="{loc:Loc Common_Cancel}" Command="{Binding CancelCommand}" IsCancel="True" MinWidth="88"
+                  HorizontalContentAlignment="Center" />
+          <Button Content="{loc:Loc AddAccount_Add}" Command="{Binding AddCommand}" IsDefault="True" Classes="accent"
+                  MinWidth="88" HorizontalContentAlignment="Center" />
+        </StackPanel>
+      </Border>
+      <ProgressBar DockPanel.Dock="Bottom" Margin="16,0,16,8" IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+      <TextBlock DockPanel.Dock="Bottom" Classes="error" Margin="16,0,16,8" Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+                 IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <StackPanel Margin="24,24,24,16" Spacing="12">
       <PathIcon Data="{StaticResource Icon.Logo}" Width="48" Height="40" HorizontalAlignment="Center"
                 Foreground="{DynamicResource Brush.Accent}" />
       <!-- Above both ways of signing in, because it applies to either. -->
@@ -51,14 +63,7 @@
         <CheckBox Grid.Row="1" Grid.Column="3" Content="SSL" IsChecked="{Binding SmtpUseSsl}" />
       </Grid>
 
-      <TextBlock Classes="error" Text="{Binding ErrorMessage}" TextWrapping="Wrap"
-                 IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
-
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-        <Button Content="{loc:Loc Common_Cancel}" Command="{Binding CancelCommand}" IsCancel="True" />
-        <Button Content="{loc:Loc AddAccount_Add}" Command="{Binding AddCommand}" IsDefault="True" Classes="accent" />
-      </StackPanel>
     </StackPanel>
+    </DockPanel>
   </controls:DialogFrame>
 </Window>

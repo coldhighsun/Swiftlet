@@ -169,6 +169,10 @@
   <data name="AddAccount_HintUnknown" xml:space="preserve"><value>Unrecognized mail provider; please enter the server settings.</value></data>
   <data name="Account_Color" xml:space="preserve"><value>Color</value></data>
   <data name="EditAccount_Title" xml:space="preserve"><value>Account settings</value></data>
+  <data name="EditAccount_GroupGeneral" xml:space="preserve"><value>General</value></data>
+  <data name="EditAccount_GroupSync" xml:space="preserve"><value>Sync and folders</value></data>
+  <data name="EditAccount_GroupConnection" xml:space="preserve"><value>Sign-in and servers</value></data>
+  <data name="EditAccount_Password" xml:space="preserve"><value>Password</value></data>
   <data name="EditAccount_DisplayName" xml:space="preserve"><value>Display name</value></data>
   <data name="EditAccount_SyncInterval" xml:space="preserve"><value>Sync interval</value></data>
   <data name="EditAccount_SyncIntervalHint" xml:space="preserve"><value>New mail in the inbox usually arrives at once if the server supports push; the interval covers everything else.</value></data>

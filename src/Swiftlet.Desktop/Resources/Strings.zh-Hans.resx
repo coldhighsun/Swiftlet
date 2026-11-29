@@ -169,6 +169,10 @@
   <data name="AddAccount_HintUnknown" xml:space="preserve"><value>未识别的邮箱服务商，请填写服务器设置。</value></data>
   <data name="Account_Color" xml:space="preserve"><value>颜色</value></data>
   <data name="EditAccount_Title" xml:space="preserve"><value>账号设置</value></data>
+  <data name="EditAccount_GroupGeneral" xml:space="preserve"><value>基本信息</value></data>
+  <data name="EditAccount_GroupSync" xml:space="preserve"><value>同步与文件夹</value></data>
+  <data name="EditAccount_GroupConnection" xml:space="preserve"><value>登录与服务器</value></data>
+  <data name="EditAccount_Password" xml:space="preserve"><value>密码</value></data>
   <data name="EditAccount_DisplayName" xml:space="preserve"><value>显示名称</value></data>
   <data name="EditAccount_SyncInterval" xml:space="preserve"><value>同步间隔</value></data>
   <data name="EditAccount_SyncIntervalHint" xml:space="preserve"><value>服务器支持推送时，收件箱的新邮件通常即时到达；其他情况按此间隔同步。</value></data>
