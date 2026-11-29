@@ -2091,13 +2091,13 @@ public class UiSmokeTests
                 Render(window, "main-window-account-menu", "en");
 
                 var passwordMenu = OpenAccountMenu(window, scenario.ViewModel.Accounts[0]);
-                passwordMenu.Items.OfType<MenuItem>().Where(i => i.IsVisible).Select(i => i.Header).Should().Equal("Account settings…", "Remove account");
+                passwordMenu.Items.OfType<MenuItem>().Where(i => i.IsVisible).Select(i => i.Header).Should().Equal("Sync this account", "Account settings…", "Remove account");
                 passwordMenu.Close();
                 var oauthMenu = OpenAccountMenu(window, scenario.ViewModel.Accounts[1]);
                 var items = oauthMenu.Items.OfType<MenuItem>().Where(i => i.IsVisible).ToList();
-                items.Select(i => i.Header).Should().Equal("Account settings…", "Remove account", "Re-sign in");
+                items.Select(i => i.Header).Should().Equal("Sync this account", "Account settings…", "Remove account", "Re-sign in");
                 items.Should().OnlyContain(i => i.Command != null && i.CommandParameter != null);
-                items[2].Command!.Execute(items[2].CommandParameter);
+                items[3].Command!.Execute(items[3].CommandParameter);
                 await scenario.ViewModel.WhenIdleAsync();
 
                 scenario.Dispatcher.Sent<Swiftlet.Application.Accounts.ReauthenticateOAuthAccountCommand>()

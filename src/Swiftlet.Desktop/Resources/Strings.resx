@@ -92,6 +92,7 @@
   <data name="Error_DeleteAccount" xml:space="preserve"><value>Failed to remove account</value></data>
   <data name="Error_Reauthenticate" xml:space="preserve"><value>Re-sign-in failed</value></data>
   <data name="Menu_Account_Delete" xml:space="preserve"><value>Remove account</value></data>
+  <data name="Menu_Account_Sync" xml:space="preserve"><value>Sync this account</value></data>
   <data name="Menu_Account_Reauthenticate" xml:space="preserve"><value>Re-sign in</value></data>
   <data name="Menu_Account_Settings" xml:space="preserve"><value>Account settings…</value></data>
   <data name="Confirm_DeleteAccount_Title" xml:space="preserve"><value>Remove account</value></data>

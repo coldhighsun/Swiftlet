@@ -163,7 +163,7 @@ public class AccountPageTests
         var page = await OpenAsync(scenario);
 
         // Act
-        await ((IAsyncRelayCommand)page.SyncCommand).ExecuteAsync(null);
+        await ((IAsyncRelayCommand)page.SyncCommand).ExecuteAsync(page.Node);
         await scenario.ViewModel.WhenIdleAsync();
 
         // Assert

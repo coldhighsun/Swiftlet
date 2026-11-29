@@ -57,7 +57,7 @@
             </StackPanel>
 
             <WrapPanel x:Name="HeaderActions" ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center">
-              <Button Classes="accent" Command="{Binding SyncCommand}" Content="{loc:Loc AccountPage_SyncNow}" />
+              <Button Classes="accent" Command="{Binding SyncCommand}" CommandParameter="{Binding Node}" Content="{loc:Loc AccountPage_SyncNow}" />
               <Button Command="{Binding EditCommand}" CommandParameter="{Binding Node}" Content="{loc:Loc Menu_Account_Settings}" />
               <Button Command="{Binding ReauthenticateCommand}" CommandParameter="{Binding Node}"
                       IsVisible="{Binding Node.CanReauthenticate}" Content="{loc:Loc Menu_Account_Reauthenticate}" />

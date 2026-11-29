@@ -106,7 +106,7 @@
             </Panel>
           </ToggleButton>
           <Button Grid.Column="2" Classes="icon" Command="{Binding SyncCommand}"
-                  ToolTip.Tip="{loc:Loc Toolbar_Sync}" AutomationProperties.Name="{loc:Loc Toolbar_Sync}"
+                  ToolTip.Tip="{loc:Loc Tray_SyncAll}" AutomationProperties.Name="{loc:Loc Toolbar_Sync}"
                   chrome:WindowDecorationProperties.ElementRole="User">
             <PathIcon Data="{StaticResource Icon.Sync}" Classes.spinning="{Binding SyncCommand.IsRunning}" />
           </Button>
@@ -169,6 +169,9 @@
                 <Grid Classes="node" ColumnDefinitions="Auto,*" Background="Transparent" ToolTip.Tip="{Binding Account.EmailAddress}">
                   <Grid.ContextMenu>
                     <ContextMenu>
+                      <MenuItem Header="{loc:Loc Menu_Account_Sync}"
+                                Command="{Binding $parent[TreeView].((main:MainWindowViewModel)DataContext).SyncAccountCommand}"
+                                CommandParameter="{Binding}" />
                       <MenuItem Header="{loc:Loc Menu_Account_Settings}"
                                 Command="{Binding $parent[TreeView].((main:MainWindowViewModel)DataContext).EditAccountCommand}"
                                 CommandParameter="{Binding}" />

@@ -24,7 +24,7 @@ public sealed record AccountFolderRow(string Name, string Total, string Unread);
 /// </summary>
 /// <param name="node">The account node.</param>
 /// <param name="localizer">The localizer.</param>
-/// <param name="syncCommand">Synchronizes the selected account.</param>
+/// <param name="syncCommand">Synchronizes one account; takes the node.</param>
 /// <param name="editCommand">Opens the account settings; takes the node.</param>
 /// <param name="reauthenticateCommand">Signs the account in again; takes the node.</param>
 /// <param name="deleteCommand">Removes the account; takes the node.</param>

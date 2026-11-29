@@ -866,27 +866,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Synchronizes the selected account, or all accounts when nothing is selected.
+    /// Synchronizes every account, whatever is selected; used by the toolbar button and the tray menu.
     /// </summary>
     /// <returns>A task that completes when the sync is done.</returns>
     [RelayCommand]
     private async Task SyncAsync()
     {
-        var scope = ScopeAccountId(SelectedNode);
-        var targets = scope is { } id ? _accounts.Where(a => a.Id == id).ToList() : _accounts.ToList();
+        var targets = _accounts.ToList();
         _logger.LogInformation("Manual sync requested for {Accounts}", string.Join(", ", targets.Select(a => a.EmailAddress)));
         await SyncAccountsAsync(targets);
     }
 
     /// <summary>
-    /// Synchronizes every account, whatever is selected; used by the tray menu.
+    /// Synchronizes a single account; used by the account context menu and the account page.
     /// </summary>
+    /// <param name="node">The account node the command was invoked on.</param>
     /// <returns>A task that completes when the sync is done.</returns>
     [RelayCommand]
-    private async Task SyncAllAsync()
+    private async Task SyncAccountAsync(AccountNodeViewModel? node)
     {
-        _logger.LogInformation("Manual sync of all accounts requested");
-        await SyncAccountsAsync(_accounts.ToList());
+        ArgumentNullException.ThrowIfNull(node);
+        _logger.LogInformation("Manual sync requested for {Account}", node.Account.EmailAddress);
+        await SyncAccountsAsync([node.Account]);
     }
 
     /// <summary>
@@ -2695,7 +2696,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var page = AccountPage;
         if (page?.Node != node)
         {
-            page = new AccountPageViewModel(node, _localizer, SyncCommand, EditAccountCommand, ReauthenticateAccountCommand, DeleteAccountCommand);
+            page = new AccountPageViewModel(node, _localizer, SyncAccountCommand, EditAccountCommand, ReauthenticateAccountCommand, DeleteAccountCommand);
             AccountPage = page;
         }
 
