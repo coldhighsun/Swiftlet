@@ -162,6 +162,22 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
     }
 
     /// <inheritdoc />
+    public async Task<LabelEdit?> ShowEditLabelAsync(string name, string? color)
+    {
+        var owner = ActiveWindow;
+        if (owner is null)
+        {
+            return null;
+        }
+
+        var viewModel = new EditLabelViewModel(services.GetRequiredService<ILocalizer>(), name, color);
+        var window = new EditLabelWindow { DataContext = viewModel };
+        viewModel.CloseRequested += (_, _) => window.Close();
+        await window.ShowDialog(owner);
+        return viewModel.Result;
+    }
+
+    /// <inheritdoc />
     public async Task<bool> ShowClassifyAsync(IReadOnlyList<MailMessage> messages, IReadOnlyList<Swiftlet.Domain.Labels.Label> labels)
     {
         var owner = ActiveWindow;

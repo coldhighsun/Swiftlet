@@ -1,72 +1,22 @@
-using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Swiftlet.Application.Labels;
 using Swiftlet.Desktop.Localization;
 using Swiftlet.Desktop.Services;
-using Swiftlet.Domain.Labels;
+using Swiftlet.Desktop.ViewModels.Main;
 
 namespace Swiftlet.Desktop.ViewModels;
 
 /// <summary>
-/// A label row in the label manager; the name and color can be edited before saving.
-/// </summary>
-public sealed partial class LabelItemViewModel : ObservableObject
-{
-    /// <summary>
-    /// Initializes a new instance of the <see cref="LabelItemViewModel"/> class.
-    /// </summary>
-    /// <param name="label">The label.</param>
-    /// <param name="presetColors">The preset colors offered for the label.</param>
-    public LabelItemViewModel(Label label, IReadOnlyList<string> presetColors)
-    {
-        ArgumentNullException.ThrowIfNull(label);
-        ArgumentNullException.ThrowIfNull(presetColors);
-        Id = label.Id;
-        Name = label.Name;
-        Color = label.Color;
-        ColorOptions = presetColors.Contains(label.Color, StringComparer.OrdinalIgnoreCase) ? presetColors : [.. presetColors, label.Color];
-    }
-
-    /// <summary>
-    /// Gets the label identifier.
-    /// </summary>
-    public Guid Id { get; }
-
-    /// <summary>
-    /// Gets the colors the row offers: the presets plus the current color when it is not a preset.
-    /// </summary>
-    public IReadOnlyList<string> ColorOptions { get; }
-
-    /// <summary>
-    /// Gets or sets the label name.
-    /// </summary>
-    [ObservableProperty]
-    public partial string Name { get; set; }
-
-    /// <summary>
-    /// Gets or sets the label color as <c>#RRGGBB</c>.
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Brush))]
-    public partial string Color { get; set; }
-
-    /// <summary>
-    /// Gets the brush painting the color swatch; created on demand so view models stay creatable off the UI thread.
-    /// </summary>
-    public IBrush Brush => new SolidColorBrush(Avalonia.Media.Color.Parse(Color));
-}
-
-/// <summary>
-/// The view model of the label manager dialog: add, rename, recolor and delete labels.
+/// The view model of the label manager dialog: lists the labels as a tree, adds labels, and edits or deletes them with the same dialogs as the sidebar tree.
 /// </summary>
 public sealed partial class LabelManagerViewModel : ObservableObject
 {
     /// <summary>
     /// The preset colors offered for labels.
     /// </summary>
-    private static readonly string[] PresetColors =
+    internal static readonly string[] PresetColors =
     [
         "#E53935", "#FB8C00", "#FDD835", "#43A047", "#00ACC1", "#1E88E5", "#8E24AA", "#D81B60", "#6D4C41", "#757575",
     ];
@@ -82,14 +32,27 @@ public sealed partial class LabelManagerViewModel : ObservableObject
     private readonly ILocalizer _localizer;
 
     /// <summary>
+    /// Edits and deletes labels and groups.
+    /// </summary>
+    private readonly LabelEditor _editor;
+
+    /// <summary>
+    /// The paths of the groups the user folded in this window; kept across reloads, not saved.
+    /// </summary>
+    private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="LabelManagerViewModel"/> class.
     /// </summary>
     /// <param name="dispatcher">The request dispatcher.</param>
+    /// <param name="dialogs">The dialog service, for the edit dialog and the confirmations.</param>
     /// <param name="localizer">The localizer.</param>
-    public LabelManagerViewModel(IRequestDispatcher dispatcher, ILocalizer localizer)
+    public LabelManagerViewModel(IRequestDispatcher dispatcher, IDialogService dialogs, ILocalizer localizer)
     {
         _dispatcher = dispatcher;
         _localizer = localizer;
+        _editor = new LabelEditor(dispatcher, dialogs, localizer);
+        Nodes = [];
         NewName = string.Empty;
         NewColor = PresetColors[0];
     }
@@ -105,9 +68,16 @@ public sealed partial class LabelManagerViewModel : ObservableObject
     public IReadOnlyList<string> ColorOptions { get; } = PresetColors;
 
     /// <summary>
-    /// Gets the labels, ordered by name.
+    /// Gets or sets the top level of the label tree: labels and groups, ordered by name.
     /// </summary>
-    public ObservableCollection<LabelItemViewModel> Labels { get; } = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLabels))]
+    public partial IReadOnlyList<LabelTreeNode> Nodes { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether there is any label to show.
+    /// </summary>
+    public bool HasLabels => Nodes.Count > 0;
 
     /// <summary>
     /// Gets or sets the name of the label to add.
@@ -159,31 +129,51 @@ public sealed partial class LabelManagerViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Saves the edited name and color of a label.
+    /// Edits the name and color of a label in the edit dialog.
     /// </summary>
-    /// <param name="item">The edited row.</param>
-    /// <returns>A task that completes when the label has been saved.</returns>
+    /// <param name="node">The label node.</param>
+    /// <returns>A task that completes when the label has been saved or the dialog was cancelled.</returns>
     [RelayCommand]
-    private async Task SaveAsync(LabelItemViewModel? item)
+    private async Task EditAsync(LabelNodeViewModel? node)
     {
-        ArgumentNullException.ThrowIfNull(item);
-        await RunAsync(async () => await _dispatcher.SendAsync(new UpdateLabelCommand(item.Id, item.Name, item.Color)));
+        ArgumentNullException.ThrowIfNull(node);
+        await ApplyAsync(await _editor.EditAsync(node));
     }
 
     /// <summary>
-    /// Deletes a label; messages that carried it are kept.
+    /// Deletes a label after a confirmation; messages that carried it are kept.
     /// </summary>
-    /// <param name="item">The row to delete.</param>
-    /// <returns>A task that completes when the label has been deleted.</returns>
+    /// <param name="node">The label node.</param>
+    /// <returns>A task that completes when the label has been deleted or the action was cancelled.</returns>
     [RelayCommand]
-    private async Task DeleteAsync(LabelItemViewModel? item)
+    private async Task DeleteAsync(LabelNodeViewModel? node)
     {
-        ArgumentNullException.ThrowIfNull(item);
-        await RunAsync(async () =>
-        {
-            await _dispatcher.SendAsync(new DeleteLabelCommand(item.Id));
-            Labels.Remove(item);
-        });
+        ArgumentNullException.ThrowIfNull(node);
+        await ApplyAsync(await _editor.DeleteAsync(node));
+    }
+
+    /// <summary>
+    /// Renames a group, which gives every label below it the new prefix.
+    /// </summary>
+    /// <param name="node">The group node.</param>
+    /// <returns>A task that completes when the group has been renamed or the dialog was cancelled.</returns>
+    [RelayCommand]
+    private async Task RenameGroupAsync(LabelGroupNodeViewModel? node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        await ApplyAsync(await _editor.RenameGroupAsync(node));
+    }
+
+    /// <summary>
+    /// Deletes a group with every label below it, after a confirmation; messages are kept.
+    /// </summary>
+    /// <param name="node">The group node.</param>
+    /// <returns>A task that completes when the labels have been deleted or the action was cancelled.</returns>
+    [RelayCommand]
+    private async Task DeleteGroupAsync(LabelGroupNodeViewModel? node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        await ApplyAsync(await _editor.DeleteGroupAsync(node));
     }
 
     /// <summary>
@@ -201,16 +191,68 @@ public sealed partial class LabelManagerViewModel : ObservableObject
     private bool CanAdd => !string.IsNullOrWhiteSpace(NewName);
 
     /// <summary>
-    /// Replaces the rows with the stored labels.
+    /// Shows the outcome of a label operation and reloads the tree, unless nothing was sent.
     /// </summary>
-    /// <returns>A task that completes when the rows are replaced.</returns>
+    /// <param name="change">What the operation did.</param>
+    /// <returns>A task that completes when the tree is up to date.</returns>
+    private async Task ApplyAsync(LabelChange change)
+    {
+        if (!change.Attempted)
+        {
+            return;
+        }
+
+        await RunAsync(ReloadAsync);
+        if (change.Error is not null)
+        {
+            ErrorText = change.Error;
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the tree from the stored labels.
+    /// </summary>
+    /// <returns>A task that completes when the tree is replaced.</returns>
     private async Task ReloadAsync()
     {
         var labels = await _dispatcher.SendAsync(new GetLabelsQuery());
-        Labels.Clear();
-        foreach (var label in labels)
+        var root = LabelTreeBuilder.Build(labels, string.Empty, _collapsed);
+        Subscribe(root);
+        Nodes = [.. root.Children];
+    }
+
+    /// <summary>
+    /// Remembers the folding of a node and of everything below it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    private void Subscribe(LabelTreeNode node)
+    {
+        node.ExpandedChanged += OnExpandedChanged;
+        foreach (var child in node.Children)
         {
-            Labels.Add(new LabelItemViewModel(label, PresetColors));
+            Subscribe(child);
+        }
+    }
+
+    /// <summary>
+    /// Remembers that the user folded or unfolded a node.
+    /// </summary>
+    /// <param name="sender">The node.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnExpandedChanged(object? sender, EventArgs e)
+    {
+        if (sender is not LabelTreeNode node)
+        {
+            return;
+        }
+
+        if (node.IsExpanded)
+        {
+            _collapsed.Remove(node.Path);
+        }
+        else
+        {
+            _collapsed.Add(node.Path);
         }
     }
 

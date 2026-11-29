@@ -299,6 +299,23 @@ internal sealed class FakeDialogService : IDialogService
     }
 
     /// <summary>
+    /// Gets or sets what the label edit dialog returns; <see langword="null"/> cancels it.
+    /// </summary>
+    public LabelEdit? EditLabelResult { get; set; }
+
+    /// <summary>
+    /// Gets the name and color the label edit dialog was shown with.
+    /// </summary>
+    public List<(string Name, string? Color)> EditLabelCalls { get; } = [];
+
+    /// <inheritdoc />
+    public Task<LabelEdit?> ShowEditLabelAsync(string name, string? color)
+    {
+        EditLabelCalls.Add((name, color));
+        return Task.FromResult(EditLabelResult);
+    }
+
+    /// <summary>
     /// Gets or sets what the contacts dialog returns.
     /// </summary>
     public ContactsResult? ContactsResult { get; set; }
@@ -1223,5 +1240,32 @@ internal sealed class FakeDatabaseProtection : IDatabaseProtection
     {
         ResetAccounts.Add(accountId);
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// In-memory fold state of the label tree.
+/// </summary>
+internal sealed class FakeLabelTreeState : Swiftlet.Desktop.Settings.ILabelTreeState
+{
+    /// <summary>
+    /// The folded paths.
+    /// </summary>
+    private readonly HashSet<string> _collapsed = [];
+
+    /// <inheritdoc />
+    public IReadOnlySet<string> CollapsedLabelGroups => _collapsed;
+
+    /// <inheritdoc />
+    public void SetLabelGroupCollapsed(string path, bool collapsed)
+    {
+        if (collapsed)
+        {
+            _collapsed.Add(path);
+        }
+        else
+        {
+            _collapsed.Remove(path);
+        }
     }
 }

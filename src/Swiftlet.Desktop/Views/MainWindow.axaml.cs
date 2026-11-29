@@ -178,6 +178,7 @@ public partial class MainWindow : Window
     {
         var viewModel = DataContext as MainWindowViewModel;
         viewModel?.RefreshMoveTargets();
+        viewModel?.RefreshLabelTargets();
         viewModel?.RefreshContactTargets();
         viewModel?.RefreshPriorityMenu();
         viewModel?.RefreshReadMenu();

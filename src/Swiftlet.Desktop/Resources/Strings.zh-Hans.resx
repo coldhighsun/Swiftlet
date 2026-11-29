@@ -116,6 +116,7 @@
   <data name="Status_DeleteRetrying" xml:space="preserve"><value>服务器操作失败，稍后自动重试</value></data>
   <data name="Error_DeleteRejected" xml:space="preserve"><value>服务器拒绝了操作，邮件已重新显示</value></data>
   <data name="Menu_Message_MoveTo" xml:space="preserve"><value>移动到</value></data>
+  <data name="Menu_Message_Labels" xml:space="preserve"><value>标签</value></data>
   <data name="Status_MoveQueued" xml:space="preserve"><value>正在后台将 {0} 封邮件移动到“{1}”</value></data>
   <data name="Toolbar_Archive" xml:space="preserve"><value>归档</value></data>
   <data name="Toolbar_More" xml:space="preserve"><value>更多操作</value></data>
@@ -209,10 +210,26 @@
   <data name="Common_Close" xml:space="preserve"><value>关闭</value></data>
   <data name="Toolbar_Labels" xml:space="preserve"><value>标签</value></data>
   <data name="Labels_Manage" xml:space="preserve"><value>管理标签…</value></data>
+  <data name="Labels_TreeHeader" xml:space="preserve"><value>标签</value></data>
+  <data name="Labels_NameHint" xml:space="preserve"><value>名称中用 / 可建立子标签，例如 工作/项目。</value></data>
+  <data name="Menu_Label_Edit" xml:space="preserve"><value>编辑标签…</value></data>
+  <data name="Menu_Labels_Manage" xml:space="preserve"><value>管理标签…</value></data>
+  <data name="Menu_Label_Delete" xml:space="preserve"><value>删除标签</value></data>
+  <data name="Menu_LabelGroup_Rename" xml:space="preserve"><value>重命名分组…</value></data>
+  <data name="Menu_LabelGroup_Delete" xml:space="preserve"><value>删除整组…</value></data>
+  <data name="LabelEdit_Title" xml:space="preserve"><value>编辑标签</value></data>
+  <data name="LabelEdit_GroupTitle" xml:space="preserve"><value>重命名分组</value></data>
+  <data name="LabelEdit_Name" xml:space="preserve"><value>名称</value></data>
+  <data name="LabelEdit_Color" xml:space="preserve"><value>颜色</value></data>
+  <data name="LabelEdit_Save" xml:space="preserve"><value>保存</value></data>
+  <data name="LabelDelete_ConfirmTitle" xml:space="preserve"><value>删除标签</value></data>
+  <data name="LabelDelete_Confirm" xml:space="preserve"><value>确定删除标签“{0}”吗？带有该标签的邮件会保留，只移除标签。</value></data>
+  <data name="LabelGroupDelete_Confirm" xml:space="preserve"><value>确定删除分组“{0}”及其下的 {1} 个标签吗？带有这些标签的邮件会保留，只移除标签。</value></data>
+  <data name="Error_EditLabel" xml:space="preserve"><value>修改标签失败</value></data>
+  <data name="Error_DeleteLabel" xml:space="preserve"><value>删除标签失败</value></data>
   <data name="Labels_Title" xml:space="preserve"><value>管理标签</value></data>
   <data name="Labels_Add" xml:space="preserve"><value>添加</value></data>
-  <data name="Labels_Delete" xml:space="preserve"><value>删除</value></data>
-  <data name="Labels_Save" xml:space="preserve"><value>保存</value></data>
+  <data name="Labels_Empty" xml:space="preserve"><value>还没有标签，在上方添加一个。</value></data>
   <data name="Labels_NamePlaceholder" xml:space="preserve"><value>新标签名称</value></data>
   <data name="Labels_ErrorDuplicate" xml:space="preserve"><value>已存在同名标签。</value></data>
   <data name="Labels_ErrorInvalid" xml:space="preserve"><value>标签名称不能为空，且不能超过 50 个字符。</value></data>

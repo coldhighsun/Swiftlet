@@ -164,6 +164,11 @@
           <Grid>
           <TreeView x:Name="FolderTree" ItemsSource="{Binding TreeRoots}" SelectedItem="{Binding SelectedNode}" Margin="4,0" Padding="0,0,12,0"
                     Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <TreeView.Styles>
+              <Style Selector="TreeViewItem">
+                <Setter Property="ctl:LabelTreeBehavior.BindExpanded" Value="True" />
+              </Style>
+            </TreeView.Styles>
             <TreeView.DataTemplates>
               <TreeDataTemplate DataType="main:AccountNodeViewModel" ItemsSource="{Binding Folders}">
                 <Grid Classes="node" ColumnDefinitions="Auto,*" Background="Transparent" ToolTip.Tip="{Binding Account.EmailAddress}">
@@ -206,12 +211,51 @@
                   </DockPanel>
                 </Grid>
               </DataTemplate>
-              <DataTemplate DataType="main:LabelNodeViewModel">
-                <Grid Classes="node" Classes.section="{Binding StartsSection}" ColumnDefinitions="Auto,*">
-                  <Border Width="10" Height="10" Margin="3,0" CornerRadius="5" Background="{Binding Brush}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              <TreeDataTemplate DataType="main:LabelSectionNodeViewModel" ItemsSource="{Binding Children}">
+                <!-- The icon column is as wide as the account avatar, so the text lines up with the account names. -->
+                <Grid Classes="node" ColumnDefinitions="22,*" Background="Transparent">
+                  <Grid.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="{loc:Loc Menu_Labels_Manage}"
+                                Command="{Binding $parent[TreeView].((main:MainWindowViewModel)DataContext).ManageLabelsCommand}" />
+                    </ContextMenu>
+                  </Grid.ContextMenu>
+                  <PathIcon Data="{StaticResource Icon.Tag}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </Grid>
-              </DataTemplate>
+              </TreeDataTemplate>
+              <TreeDataTemplate DataType="main:LabelGroupNodeViewModel" ItemsSource="{Binding Children}">
+                <Grid Classes="node" ColumnDefinitions="22,*" Background="Transparent" ToolTip.Tip="{Binding Path}">
+                  <Grid.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="{loc:Loc Menu_LabelGroup_Rename}"
+                                Command="{Binding $parent[TreeView].((main:MainWindowViewModel)DataContext).RenameLabelGroupCommand}"
+                                CommandParameter="{Binding}" />
+                      <MenuItem Header="{loc:Loc Menu_LabelGroup_Delete}"
+                                Command="{Binding $parent[TreeView].((main:MainWindowViewModel)DataContext).DeleteLabelGroupCommand}"
+                                CommandParameter="{Binding}" />
+                    </ContextMenu>
+                  </Grid.ContextMenu>
+                  <PathIcon Data="{StaticResource Icon.Tag}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </Grid>
+              </TreeDataTemplate>
+              <TreeDataTemplate DataType="main:LabelNodeViewModel" ItemsSource="{Binding Children}">
+                <Grid Classes="node" ColumnDefinitions="Auto,*" Background="Transparent" ToolTip.Tip="{Binding Path}">
+                  <Grid.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="{loc:Loc Menu_Label_Edit}"
+                                Command="{Binding $parent[TreeView].((main:MainWindowViewModel)DataContext).EditLabelNodeCommand}"
+                                CommandParameter="{Binding}" />
+                      <MenuItem Header="{loc:Loc Menu_Label_Delete}"
+                                Command="{Binding $parent[TreeView].((main:MainWindowViewModel)DataContext).DeleteLabelNodeCommand}"
+                                CommandParameter="{Binding}" />
+                    </ContextMenu>
+                  </Grid.ContextMenu>
+                  <Border Width="10" Height="10" Margin="3,0" CornerRadius="5" Background="{Binding Brush}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </Grid>
+              </TreeDataTemplate>
               <DataTemplate DataType="main:FolderNodeViewModel">
                 <Grid Classes="node" ColumnDefinitions="Auto,*" Background="Transparent">
                   <Grid.ContextMenu>
@@ -371,6 +415,26 @@
                       <!-- A text block keeps underscores of addresses, which a plain header reads as access keys. -->
                       <DataTemplate DataType="main:ContactTargetViewModel">
                         <TextBlock Text="{Binding Header}" />
+                      </DataTemplate>
+                    </MenuItem.ItemTemplate>
+                  </MenuItem>
+                  <MenuItem Header="{loc:Loc Menu_Message_Labels}" ItemsSource="{Binding LabelTargets}" IsEnabled="{Binding CanLabel}">
+                    <MenuItem.ItemContainerTheme>
+                      <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}"
+                                    x:DataType="main:LabelTargetViewModel">
+                        <Setter Property="Command" Value="{Binding Command}" />
+                        <Setter Property="CommandParameter" Value="{Binding}" />
+                        <Setter Property="ToggleType" Value="{Binding ToggleType}" />
+                        <Setter Property="IsChecked" Value="{Binding IsAssigned, Mode=OneTime}" />
+                      </ControlTheme>
+                    </MenuItem.ItemContainerTheme>
+                    <MenuItem.ItemTemplate>
+                      <!-- A text block keeps underscores of label names, which a plain header reads as access keys. -->
+                      <DataTemplate DataType="main:LabelTargetViewModel">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <Border Width="10" Height="10" CornerRadius="5" Background="{Binding Brush}" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Name}" />
+                        </StackPanel>
                       </DataTemplate>
                     </MenuItem.ItemTemplate>
                   </MenuItem>

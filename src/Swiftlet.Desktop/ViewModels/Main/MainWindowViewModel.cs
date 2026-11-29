@@ -13,6 +13,7 @@ using Swiftlet.Application.Sync;
 using Swiftlet.Desktop.Formatting;
 using Swiftlet.Desktop.Localization;
 using Swiftlet.Desktop.Services;
+using Swiftlet.Desktop.Settings;
 using Swiftlet.Desktop.ViewModels.Ai;
 using Swiftlet.Desktop.ViewModels.Compose;
 using Swiftlet.Domain.Accounts;
@@ -102,6 +103,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// The labels last loaded, offered in the per-message label menu.
     /// </summary>
     private IReadOnlyList<Label> _labels = [];
+
+    /// <summary>
+    /// The "Labels" section of the tree, which holds every label; <see langword="null"/> while there are no labels.
+    /// </summary>
+    private LabelSectionNodeViewModel? _labelSection;
+
+    /// <summary>
+    /// Remembers the folded groups of the label tree; <see langword="null"/> when nothing is remembered.
+    /// </summary>
+    private readonly ILabelTreeState? _labelTreeState;
 
     /// <summary>
     /// Incremented for every message list load so slower, outdated loads can be discarded.
@@ -199,6 +210,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly ILogger _logger;
 
     /// <summary>
+    /// Edits and deletes the labels and groups of the tree.
+    /// </summary>
+    private readonly LabelEditor _labelEditor;
+
+    /// <summary>
     /// The theme HTML bodies follow; <see langword="null"/> when there is none.
     /// </summary>
     private readonly IColorModeSource? _colorMode;
@@ -217,6 +233,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="contacts">The address book names are taken from; optional.</param>
     /// <param name="aiAssist">The AI panel of the reading pane; optional.</param>
     /// <param name="colorMode">The theme HTML bodies follow; optional, light without one.</param>
+    /// <param name="labelTreeState">Where the folded groups of the label tree are remembered; optional, nothing is remembered without one.</param>
     public MainWindowViewModel(
         IRequestDispatcher dispatcher,
         IDialogService dialogs,
@@ -228,8 +245,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         TimeProvider? timeProvider = null,
         IContactDirectory? contacts = null,
         AiAssistViewModel? aiAssist = null,
-        IColorModeSource? colorMode = null)
+        IColorModeSource? colorMode = null,
+        ILabelTreeState? labelTreeState = null)
     {
+        _labelTreeState = labelTreeState;
         AiAssist = aiAssist;
         _colorMode = colorMode;
         _colorMode?.Changed += OnColorModeChanged;
@@ -248,6 +267,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher;
         _dialogs = dialogs;
         _localizer = localizer;
+        _labelEditor = new LabelEditor(dispatcher, dialogs, localizer, _logger);
         SearchText = string.Empty;
         StatusText = string.Empty;
         UnifiedInbox = new UnifiedInboxNodeViewModel(localizer);
@@ -581,6 +601,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public ObservableCollection<object> TreeRoots { get; } = [];
 
     /// <summary>
+    /// Gets the "Labels" section of the tree, which holds every label; <see langword="null"/> while there are no labels.
+    /// </summary>
+    public LabelSectionNodeViewModel? LabelSection => _labelSection;
+
+    /// <summary>
+    /// Gets the label nodes of the tree at every depth, in tree order.
+    /// </summary>
+    public IEnumerable<LabelNodeViewModel> LabelNodes => _labelSection is null ? [] : LabelTreeBuilder.Labels(_labelSection);
+
+    /// <summary>
     /// Gets the account nodes of the folder tree.
     /// </summary>
     public ObservableCollection<AccountNodeViewModel> Accounts { get; } = [];
@@ -610,6 +640,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// Gets a value indicating whether the selected messages can be moved to another folder.
     /// </summary>
     public bool CanMove => MoveTargets.Count > 0;
+
+    /// <summary>
+    /// Gets the entries of the "Labels" submenu of the message context menu, as of the last <see cref="RefreshLabelTargets"/>:
+    /// one per label, then the entry opening the label manager.
+    /// </summary>
+    public ObservableCollection<LabelTargetViewModel> LabelTargets { get; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the "Labels" submenu can be used, which needs a selected message.
+    /// </summary>
+    public bool CanLabel => LabelTargets.Count > 0;
 
     /// <summary>
     /// Gets the addresses of the selected message that can be added to the contacts, as of the last
@@ -1314,8 +1355,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var labels = TreeRoots.OfType<LabelNodeViewModel>().Select(n => n.Label).ToList();
-        if (await _dialogs.ShowClassifyAsync([.. targets.Select(t => t.Message)], labels))
+        if (await _dialogs.ShowClassifyAsync([.. targets.Select(t => t.Message)], [.. _labels]))
         {
             await ReloadViewAsync();
         }
@@ -1366,6 +1406,93 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(CanMove));
+    }
+
+    /// <summary>
+    /// Rebuilds the entries of the "Labels" submenu for the current selection. Called when the menu opens, and only then,
+    /// for the same reason as <see cref="RefreshMoveTargets"/>. A label is ticked when every selected message carries it.
+    /// </summary>
+    public void RefreshLabelTargets()
+    {
+        var targets = ActionTargets();
+        LabelTargets.Clear();
+        if (targets.Count > 0)
+        {
+            foreach (var label in _labels.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var all = targets.All(t => t.Message.Labels.Any(l => l.Id == label.Id));
+                LabelTargets.Add(new LabelTargetViewModel(label, all, ApplyLabelToSelectionCommand));
+            }
+
+            LabelTargets.Add(new LabelTargetViewModel(_localizer["Labels_Manage"], ManageLabelsCommand));
+        }
+
+        OnPropertyChanged(nameof(CanLabel));
+    }
+
+    /// <summary>
+    /// Adds a label to every selected message, or removes it from all of them when all carried it when the menu opened.
+    /// </summary>
+    /// <param name="target">The chosen entry of the "Labels" submenu.</param>
+    /// <returns>A task that completes when the messages have been updated.</returns>
+    [RelayCommand]
+    private async Task ApplyLabelToSelectionAsync(LabelTargetViewModel? target)
+    {
+        if (target?.Label is not { } label)
+        {
+            return;
+        }
+
+        var assigned = !target.IsAssigned;
+        var failed = false;
+        foreach (var item in ActionTargets())
+        {
+            if (item.Message.Labels.Any(l => l.Id == label.Id) == assigned)
+            {
+                continue;
+            }
+
+            try
+            {
+                await _dispatcher.SendAsync(new SetMessageLabelCommand(item.Message.AccountId, item.Id, label.Id, assigned));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Keep going, so one failing message does not leave the others unlabelled; the user is told once below.
+                _logger.LogWarning(ex, "Could not change a label of a message.");
+                failed = true;
+                continue;
+            }
+
+            if (assigned)
+            {
+                item.Message.AddLabel(label);
+            }
+            else
+            {
+                item.Message.RemoveLabel(label.Id);
+            }
+
+            item.RefreshLabels();
+            if (!assigned && SelectedNode is LabelNodeViewModel node && node.Label.Id == label.Id)
+            {
+                // The label view lists messages carrying the label, so the message no longer belongs there.
+                SelectedMessages.Remove(item);
+                if (ReferenceEquals(SelectedMessage, item))
+                {
+                    SelectedMessage = null;
+                }
+
+                Messages.Remove(item);
+                ShowEmptyState();
+            }
+        }
+
+        RebuildLabelChoices();
+        if (failed)
+        {
+            StatusText = _localizer["Error_SetLabel"];
+        }
     }
 
     /// <summary>
@@ -1603,6 +1730,74 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private async Task ManageLabelsAsync()
     {
         await _dialogs.ShowLabelManagerAsync();
+        await RefreshAsync();
+    }
+
+    /// <summary>
+    /// Edits the name and color of a label chosen in the tree.
+    /// </summary>
+    /// <param name="node">The label node.</param>
+    /// <returns>A task that completes when the label has been saved or the dialog was cancelled.</returns>
+    [RelayCommand]
+    private async Task EditLabelNodeAsync(LabelNodeViewModel? node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        await ApplyLabelChangeAsync(await _labelEditor.EditAsync(node));
+    }
+
+    /// <summary>
+    /// Deletes a label chosen in the tree after a confirmation; the messages that carried it are kept.
+    /// </summary>
+    /// <param name="node">The label node.</param>
+    /// <returns>A task that completes when the label has been deleted or the action was cancelled.</returns>
+    [RelayCommand]
+    private async Task DeleteLabelNodeAsync(LabelNodeViewModel? node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        await ApplyLabelChangeAsync(await _labelEditor.DeleteAsync(node));
+    }
+
+    /// <summary>
+    /// Renames a group of the label tree, which gives every label below it the new prefix.
+    /// </summary>
+    /// <param name="node">The group node.</param>
+    /// <returns>A task that completes when the group has been renamed or the dialog was cancelled.</returns>
+    [RelayCommand]
+    private async Task RenameLabelGroupAsync(LabelGroupNodeViewModel? node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        await ApplyLabelChangeAsync(await _labelEditor.RenameGroupAsync(node));
+    }
+
+    /// <summary>
+    /// Deletes a group of the label tree with every label below it, after a confirmation; the messages are kept.
+    /// </summary>
+    /// <param name="node">The group node.</param>
+    /// <returns>A task that completes when the labels have been deleted or the action was cancelled.</returns>
+    [RelayCommand]
+    private async Task DeleteLabelGroupAsync(LabelGroupNodeViewModel? node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        await ApplyLabelChangeAsync(await _labelEditor.DeleteGroupAsync(node));
+    }
+
+    /// <summary>
+    /// Shows the error of a label change in the status line and reloads the labels, unless nothing was sent.
+    /// </summary>
+    /// <param name="change">What the label operation did.</param>
+    /// <returns>A task that completes when the labels have been reloaded.</returns>
+    private async Task ApplyLabelChangeAsync(LabelChange change)
+    {
+        if (!change.Attempted)
+        {
+            return;
+        }
+
+        if (change.Error is not null)
+        {
+            StatusText = change.Error;
+        }
+
         await RefreshAsync();
     }
 
@@ -1934,6 +2129,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void RefreshLanguage()
     {
         UnifiedInbox.RefreshLanguage();
+        _labelSection?.SetTitle(_localizer["Labels_TreeHeader"]);
         foreach (var folder in Accounts.SelectMany(a => a.Folders))
         {
             folder.RefreshLanguage();
@@ -2614,27 +2810,70 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var labels = await _dispatcher.SendAsync(new GetLabelsQuery());
         _labels = labels;
         RebuildLabelChoices();
-        var current = TreeRoots.OfType<LabelNodeViewModel>().ToList();
-        if (current.Select(n => (n.Label.Id, n.Name, n.Color)).SequenceEqual(labels.Select(l => (l.Id, l.Name, l.Color))))
+        var current = _labelSection is null ? [] : LabelTreeBuilder.Labels(_labelSection).ToList();
+        if (_labelSection is not null && current.Select(n => (n.Label.Id, n.Name, n.Color)).OrderBy(t => t.Id)
+            .SequenceEqual(labels.Select(l => (l.Id, l.Name, l.Color)).OrderBy(t => t.Id)))
         {
             return;
         }
 
         var selectedLabelId = (SelectedNode as LabelNodeViewModel)?.Label.Id;
-        foreach (var node in current)
+        if (_labelSection is not null)
         {
-            TreeRoots.Remove(node);
+            TreeRoots.Remove(_labelSection);
+            _labelSection = null;
         }
 
-        var added = labels.Select((label, index) => new LabelNodeViewModel(label, index == 0)).ToList();
-        foreach (var node in added)
-        {
-            TreeRoots.Add(node);
-        }
+        // The section stays without labels: its menu opens the label manager, and with no child the tree draws no arrow.
+        var section = LabelTreeBuilder.Build(labels, _localizer["Labels_TreeHeader"], _labelTreeState?.CollapsedLabelGroups ?? new HashSet<string>());
+        SubscribeLabelExpansion(section);
+        _labelSection = section;
+        TreeRoots.Add(section);
 
         if (selectedLabelId is { } id)
         {
-            SelectedNode = added.FirstOrDefault(n => n.Label.Id == id);
+            // A label that no longer exists leaves no selection, which the caller replaces with the unified inbox.
+            SelectedNode = LabelNodes.FirstOrDefault(n => n.Label.Id == id);
+        }
+        else if (SelectedNode is LabelGroupNodeViewModel or LabelSectionNodeViewModel)
+        {
+            SelectedNode = null;
+        }
+    }
+
+    /// <summary>
+    /// Makes every node of a label tree save its folded state when the user changes it.
+    /// </summary>
+    /// <param name="node">The node to start at.</param>
+    private void SubscribeLabelExpansion(LabelTreeNode node)
+    {
+        node.ExpandedChanged += OnLabelNodeExpandedChanged;
+        foreach (var child in node.Children)
+        {
+            SubscribeLabelExpansion(child);
+        }
+    }
+
+    /// <summary>
+    /// Remembers that the user folded or unfolded a node of the label tree.
+    /// </summary>
+    /// <param name="sender">The node.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnLabelNodeExpandedChanged(object? sender, EventArgs e)
+    {
+        if (sender is not LabelTreeNode node || _labelTreeState is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _labelTreeState.SetLabelGroupCollapsed(node.Path, !node.IsExpanded);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A fold state that cannot be saved is a nuisance, not an error to show.
+            _logger.LogWarning(ex, "Could not save the folded state of a label group.");
         }
     }
 

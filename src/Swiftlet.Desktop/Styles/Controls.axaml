@@ -35,6 +35,23 @@
               </Button>
             </Grid>
           </Border>
+          <!-- The buttons of the dialog: one bar for all dialogs, the buttons equally wide and at the right. -->
+          <Border Name="PART_Footer" DockPanel.Dock="Bottom" IsVisible="False" Padding="16,12" BorderThickness="0,1,0,0"
+                  BorderBrush="{DynamicResource Brush.Border}">
+            <Border.Styles>
+              <Style Selector="Button">
+                <Setter Property="MinWidth" Value="88" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+              </Style>
+            </Border.Styles>
+            <ItemsControl Name="PART_FooterItems" HorizontalAlignment="Right">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </Border>
           <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
                             ContentTemplate="{TemplateBinding ContentTemplate}" />
         </DockPanel>
@@ -180,6 +197,14 @@
   <Style Selector="Button.icon">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="8" />
+  </Style>
+
+  <!-- A button beside a text box that acts on what was typed (add, remove): as tall as the box and at least 72 wide. -->
+  <Style Selector="Button.inline">
+    <Setter Property="MinWidth" Value="72" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
   <!-- An address in the header of a message: reads as text, and shows that it can be clicked under the pointer. -->

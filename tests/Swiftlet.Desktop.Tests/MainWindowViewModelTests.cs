@@ -86,8 +86,14 @@ public class MainWindowViewModelTests
                 Clock,
                 new Swiftlet.Desktop.Services.ContactDirectory(Dispatcher, settings: Settings),
                 aiAssist,
-                ColorMode);
+                ColorMode,
+                LabelTreeState);
         }
+
+        /// <summary>
+        /// Gets the remembered fold state of the label tree.
+        /// </summary>
+        public FakeLabelTreeState LabelTreeState { get; } = new();
 
         /// <summary>
         /// Gets the theme the message bodies follow; light until a test changes it.
@@ -207,22 +213,393 @@ public class MainWindowViewModelTests
     }
 
     /// <summary>
-    /// Only the first label node starts the label section of the tree.
+    /// Labels are listed below one "Labels" section, sorted by name.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>
     [Fact]
-    public async Task Reload_SeveralLabels_OnlyTheFirstStartsTheSection()
+    public async Task Reload_SeveralLabels_AreSortedBelowOneSection()
     {
         var scenario = new Scenario();
         scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label>
         {
+            Label.Create("Work", "#E53935"),
             Label.Create("Travel", "#1E88E5"),
-            scenario.Work,
         });
 
         await scenario.StartAsync();
 
-        scenario.ViewModel.TreeRoots.OfType<LabelNodeViewModel>().Select(n => n.StartsSection).Should().Equal(true, false);
+        var section = scenario.ViewModel.LabelSection.Should().NotBeNull().And.Subject.As<LabelSectionNodeViewModel>();
+        scenario.ViewModel.TreeRoots.Should().Contain(section);
+        section.Children.Select(c => c.DisplayName).Should().Equal("Travel", "Work");
+    }
+
+    /// <summary>
+    /// Verifies the "Labels" section stays last in the tree when there are no labels, and fills when one is created.
+    /// </summary>
+    [Fact]
+    public async Task StartAsync_NoLabels_KeepsEmptyLabelSection()
+    {
+        var scenario = new Scenario();
+        var stored = new List<Label>();
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)stored.ToList());
+
+        await scenario.StartAsync();
+
+        var section = scenario.ViewModel.LabelSection.Should().NotBeNull().And.Subject.As<LabelSectionNodeViewModel>();
+        section.Children.Should().BeEmpty();
+        scenario.ViewModel.TreeRoots.Last().Should().BeSameAs(section);
+
+        stored.Add(Label.Create("Work", "#E53935"));
+        await scenario.ViewModel.RefreshAsync();
+
+        scenario.ViewModel.LabelSection!.Children.Select(c => c.DisplayName).Should().Equal("Work");
+        scenario.ViewModel.TreeRoots.Count(r => r is LabelSectionNodeViewModel).Should().Be(1);
+    }
+
+    /// <summary>
+    /// A slash in a label name puts the label below a group made of the part before it.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task Reload_SlashInName_NestsTheLabel()
+    {
+        var scenario = new Scenario();
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label>
+        {
+            Label.Create("Work/Projects", "#E53935"),
+            Label.Create("Work/Invoices", "#1E88E5"),
+        });
+
+        await scenario.StartAsync();
+
+        var group = scenario.ViewModel.LabelSection!.Children.Should().ContainSingle().Which.Should().BeOfType<LabelGroupNodeViewModel>().Which;
+        group.DisplayName.Should().Be("Work");
+        group.Children.Select(c => c.DisplayName).Should().Equal("Invoices", "Projects");
+        scenario.ViewModel.LabelNodes.Select(n => n.Name).Should().BeEquivalentTo("Work/Projects", "Work/Invoices");
+    }
+
+    /// <summary>
+    /// Folding a group is remembered, and a rebuilt tree restores it.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task LabelGroup_FoldedByUser_IsRememberedAndRestored()
+    {
+        var scenario = new Scenario();
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label> { Label.Create("Work/Projects", "#E53935") });
+        await scenario.StartAsync();
+
+        scenario.ViewModel.LabelSection!.Children.Single().IsExpanded = false;
+
+        scenario.LabelTreeState.CollapsedLabelGroups.Should().BeEquivalentTo("Work");
+        var restored = LabelTreeBuilder.Build(
+            [Label.Create("Work/Projects", "#E53935")], "Labels", scenario.LabelTreeState.CollapsedLabelGroups);
+        restored.Children.Single().IsExpanded.Should().BeFalse();
+        restored.IsExpanded.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Selecting a group lists no messages.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SelectedNode_LabelGroup_ListsNothing()
+    {
+        var scenario = new Scenario();
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label> { Label.Create("Work/Projects", "#E53935") });
+        await scenario.StartAsync();
+
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelSection!.Children.Single();
+        await scenario.ViewModel.WhenIdleAsync();
+
+        scenario.ViewModel.Messages.Should().BeEmpty();
+        scenario.Dispatcher.Sent<GetMessagesByLabelQuery>().Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The context menu lists every label and ticks the ones all selected messages carry.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task RefreshLabelTargets_SeveralMessages_TicksOnlyLabelsAllCarry()
+    {
+        var scenario = new Scenario();
+        var other = Label.Create("Other", "#1E88E5");
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label> { scenario.Work, other });
+        scenario.Messages[0].AddLabel(scenario.Work);
+        scenario.Messages[1].AddLabel(scenario.Work);
+        scenario.Messages[0].AddLabel(other);
+        await scenario.StartAsync();
+        foreach (var message in scenario.ViewModel.Messages)
+        {
+            scenario.ViewModel.SelectedMessages.Add(message);
+        }
+
+        scenario.ViewModel.RefreshLabelTargets();
+
+        scenario.ViewModel.LabelTargets.Select(t => (t.Name, t.IsAssigned)).Should().Equal(
+            ("Other", false), ("Work", true), (scenario.Localizer["Labels_Manage"], false));
+        scenario.ViewModel.LabelTargets[^1].IsManage.Should().BeTrue();
+        scenario.ViewModel.CanLabel.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Without a selected message the "Labels" submenu stays empty and disabled.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task RefreshLabelTargets_NothingSelected_IsEmpty()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedMessage = null;
+
+        scenario.ViewModel.RefreshLabelTargets();
+
+        scenario.ViewModel.LabelTargets.Should().BeEmpty();
+        scenario.ViewModel.CanLabel.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Choosing a label that not every selected message carries adds it to the others.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task ApplyLabelToSelection_NotAllCarryIt_AddsItToTheOthers()
+    {
+        var scenario = new Scenario();
+        scenario.Messages[0].AddLabel(scenario.Work);
+        await scenario.StartAsync();
+        foreach (var message in scenario.ViewModel.Messages)
+        {
+            scenario.ViewModel.SelectedMessages.Add(message);
+        }
+
+        scenario.ViewModel.RefreshLabelTargets();
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(scenario.ViewModel.LabelTargets[0]);
+
+        var sent = scenario.Dispatcher.Sent<SetMessageLabelCommand>().Should().ContainSingle().Which;
+        sent.MessageId.Should().Be(scenario.Messages[1].Id);
+        sent.Assigned.Should().BeTrue();
+        scenario.ViewModel.Messages.Should().OnlyContain(m => m.HasLabels);
+    }
+
+    /// <summary>
+    /// Choosing a label that every selected message carries removes it from all of them.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task ApplyLabelToSelection_AllCarryIt_RemovesItFromAll()
+    {
+        var scenario = new Scenario();
+        scenario.Messages[0].AddLabel(scenario.Work);
+        scenario.Messages[1].AddLabel(scenario.Work);
+        await scenario.StartAsync();
+        foreach (var message in scenario.ViewModel.Messages)
+        {
+            scenario.ViewModel.SelectedMessages.Add(message);
+        }
+
+        scenario.ViewModel.RefreshLabelTargets();
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(scenario.ViewModel.LabelTargets[0]);
+
+        scenario.Dispatcher.Sent<SetMessageLabelCommand>().Should().HaveCount(2).And.OnlyContain(c => !c.Assigned);
+        scenario.ViewModel.Messages.Should().OnlyContain(m => !m.HasLabels);
+    }
+
+    /// <summary>
+    /// A failing message does not stop the others, and the status line reports the failure.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task ApplyLabelToSelection_OneFails_ContinuesAndReports()
+    {
+        var scenario = new Scenario();
+        var failing = scenario.Messages[0].Id;
+        scenario.Dispatcher.On<SetMessageLabelCommand>(c => c.MessageId == failing ? throw new InvalidOperationException("boom") : Unit.Value);
+        await scenario.StartAsync();
+        foreach (var message in scenario.ViewModel.Messages)
+        {
+            scenario.ViewModel.SelectedMessages.Add(message);
+        }
+
+        scenario.ViewModel.RefreshLabelTargets();
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(scenario.ViewModel.LabelTargets[0]);
+
+        scenario.Dispatcher.Sent<SetMessageLabelCommand>().Should().HaveCount(2);
+        scenario.ViewModel.Messages.Count(m => m.HasLabels).Should().Be(1);
+        scenario.ViewModel.StatusText.Should().Be(scenario.Localizer["Error_SetLabel"]);
+    }
+
+    /// <summary>
+    /// Editing a label sends the changed name and color.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task EditLabelNode_Saved_SendsUpdateLabelCommand()
+    {
+        var scenario = new Scenario();
+        scenario.Dispatcher.On<UpdateLabelCommand>(_ => Unit.Value);
+        await scenario.StartAsync();
+        scenario.Dialogs.EditLabelResult = new Swiftlet.Desktop.ViewModels.LabelEdit("Job", "#1E88E5");
+
+        await scenario.ViewModel.EditLabelNodeCommand.ExecuteAsync(scenario.ViewModel.LabelNodes.Single());
+
+        scenario.Dialogs.EditLabelCalls.Should().Equal(("Work", "#E53935"));
+        var sent = scenario.Dispatcher.Sent<UpdateLabelCommand>().Should().ContainSingle().Which;
+        sent.LabelId.Should().Be(scenario.Work.Id);
+        sent.Name.Should().Be("Job");
+        sent.Color.Should().Be("#1E88E5");
+    }
+
+    /// <summary>
+    /// A cancelled or unchanged edit sends nothing.
+    /// </summary>
+    /// <param name="unchanged"><see langword="true"/> to save the dialog without a change, <see langword="false"/> to cancel it.</param>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EditLabelNode_CancelledOrUnchanged_SendsNothing(bool unchanged)
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        scenario.Dialogs.EditLabelResult = unchanged ? new Swiftlet.Desktop.ViewModels.LabelEdit("Work", "#e53935") : null;
+
+        await scenario.ViewModel.EditLabelNodeCommand.ExecuteAsync(scenario.ViewModel.LabelNodes.Single());
+
+        scenario.Dispatcher.Sent<UpdateLabelCommand>().Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A refused edit, such as a duplicate name, is reported in the status line.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task EditLabelNode_Refused_ReportsDuplicate()
+    {
+        var scenario = new Scenario();
+        scenario.Dispatcher.On<UpdateLabelCommand>(_ => throw new InvalidOperationException("exists"));
+        await scenario.StartAsync();
+        scenario.Dialogs.EditLabelResult = new Swiftlet.Desktop.ViewModels.LabelEdit("Job", "#1E88E5");
+
+        await scenario.ViewModel.EditLabelNodeCommand.ExecuteAsync(scenario.ViewModel.LabelNodes.Single());
+
+        scenario.ViewModel.StatusText.Should().Be(scenario.Localizer["Labels_ErrorDuplicate"]);
+    }
+
+    /// <summary>
+    /// Deleting a label needs a confirmation, and a refusal sends nothing.
+    /// </summary>
+    /// <param name="confirmed">Whether the user confirms.</param>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeleteLabelNode_Confirmation_DecidesWhetherItIsSent(bool confirmed)
+    {
+        var scenario = new Scenario();
+        scenario.Dispatcher.On<DeleteLabelCommand>(_ => Unit.Value);
+        await scenario.StartAsync();
+        scenario.Dialogs.ConfirmResult = confirmed;
+
+        await scenario.ViewModel.DeleteLabelNodeCommand.ExecuteAsync(scenario.ViewModel.LabelNodes.Single());
+
+        scenario.Dialogs.Confirmations.Should().ContainSingle().Which.Message.Should().Contain("Work");
+        scenario.Dispatcher.Sent<DeleteLabelCommand>().Count.Should().Be(confirmed ? 1 : 0);
+    }
+
+    /// <summary>
+    /// Deleting the label that is shown leaves its view for the unified inbox.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task DeleteLabelNode_ShownLabel_FallsBackToUnifiedInbox()
+    {
+        var scenario = new Scenario();
+        scenario.Dispatcher.On<DeleteLabelCommand>(_ =>
+        {
+            // The labels are gone from the store once the delete has been sent.
+            scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label>());
+            return Unit.Value;
+        });
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelNodes.Single();
+        await scenario.ViewModel.WhenIdleAsync();
+        scenario.Dialogs.ConfirmResult = true;
+
+        await scenario.ViewModel.DeleteLabelNodeCommand.ExecuteAsync(scenario.ViewModel.LabelNodes.Single());
+        await scenario.ViewModel.WhenIdleAsync();
+
+        scenario.ViewModel.LabelNodes.Should().BeEmpty();
+        scenario.ViewModel.SelectedNode.Should().BeSameAs(scenario.ViewModel.UnifiedInbox);
+    }
+
+    /// <summary>
+    /// Renaming a group asks with the group path and no color, then sends the new path.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task RenameLabelGroup_Saved_SendsRenameLabelGroupCommand()
+    {
+        var scenario = new Scenario();
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label> { Label.Create("Work/Projects", "#E53935") });
+        scenario.Dispatcher.On<RenameLabelGroupCommand>(_ => 1);
+        await scenario.StartAsync();
+        scenario.Dialogs.EditLabelResult = new Swiftlet.Desktop.ViewModels.LabelEdit("Job", null);
+        var group = scenario.ViewModel.LabelSection!.Children.OfType<LabelGroupNodeViewModel>().Single();
+
+        await scenario.ViewModel.RenameLabelGroupCommand.ExecuteAsync(group);
+
+        scenario.Dialogs.EditLabelCalls.Should().Equal(("Work", (string?)null));
+        var sent = scenario.Dispatcher.Sent<RenameLabelGroupCommand>().Should().ContainSingle().Which;
+        sent.OldPath.Should().Be("Work");
+        sent.NewPath.Should().Be("Job");
+    }
+
+    /// <summary>
+    /// Keeping the same group path sends nothing.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task RenameLabelGroup_SameName_SendsNothing()
+    {
+        var scenario = new Scenario();
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label> { Label.Create("Work/Projects", "#E53935") });
+        await scenario.StartAsync();
+        scenario.Dialogs.EditLabelResult = new Swiftlet.Desktop.ViewModels.LabelEdit(" Work ", null);
+
+        await scenario.ViewModel.RenameLabelGroupCommand.ExecuteAsync(scenario.ViewModel.LabelSection!.Children.Single());
+
+        scenario.Dispatcher.Sent<RenameLabelGroupCommand>().Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Deleting a group names its label count in the confirmation and sends the command only when confirmed.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task DeleteLabelGroup_Confirmed_NamesTheCountAndSendsTheCommand()
+    {
+        var scenario = new Scenario();
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label>
+        {
+            Label.Create("Work/A", "#E53935"),
+            Label.Create("Work/B", "#1E88E5"),
+        });
+        scenario.Dispatcher.On<DeleteLabelGroupCommand>(_ => 2);
+        await scenario.StartAsync();
+        var group = scenario.ViewModel.LabelSection!.Children.Single();
+        scenario.Dialogs.ConfirmResult = false;
+
+        await scenario.ViewModel.DeleteLabelGroupCommand.ExecuteAsync(group);
+        scenario.Dispatcher.Sent<DeleteLabelGroupCommand>().Should().BeEmpty();
+
+        scenario.Dialogs.ConfirmResult = true;
+        await scenario.ViewModel.DeleteLabelGroupCommand.ExecuteAsync(group);
+
+        scenario.Dialogs.Confirmations.Last().Message.Should().Contain("Work").And.Contain("2");
+        scenario.Dispatcher.Sent<DeleteLabelGroupCommand>().Should().ContainSingle().Which.Path.Should().Be("Work");
     }
 
     /// <summary>
@@ -1878,7 +2255,7 @@ public class MainWindowViewModelTests
         await scenario.StartAsync();
         scenario.ViewModel.OpenMessageWindow(scenario.ViewModel.Messages[0]);
         var windowed = scenario.Dialogs.MessageWindows.Single().Item;
-        scenario.ViewModel.SelectedNode = scenario.ViewModel.TreeRoots.OfType<LabelNodeViewModel>().Single();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelNodes.Single();
         await scenario.ViewModel.WhenIdleAsync();
         var listed = scenario.ViewModel.Messages.Single();
         listed.Should().NotBeSameAs(windowed);
@@ -2308,7 +2685,8 @@ public class MainWindowViewModelTests
         roots.Should().HaveCount(3);
         roots[0].Should().BeOfType<UnifiedInboxNodeViewModel>().Which.Name.Should().Be("统一收件箱");
         roots[1].Should().BeOfType<AccountNodeViewModel>().Which.Account.Id.Should().Be(scenario.Account.Id);
-        roots[2].Should().BeOfType<LabelNodeViewModel>().Which.Name.Should().Be("Work");
+        roots[2].Should().BeOfType<LabelSectionNodeViewModel>().Which.Children.Should().ContainSingle()
+            .Which.Should().BeOfType<LabelNodeViewModel>().Which.Name.Should().Be("Work");
         scenario.ViewModel.Accounts.Should().ContainSingle();
     }
 
@@ -2338,7 +2716,7 @@ public class MainWindowViewModelTests
         scenario.Messages[0].AddLabel(scenario.Work);
         await scenario.StartAsync();
 
-        scenario.ViewModel.SelectedNode = scenario.ViewModel.TreeRoots.OfType<LabelNodeViewModel>().Single();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelNodes.Single();
         await scenario.ViewModel.WhenIdleAsync();
 
         scenario.Dispatcher.Sent<GetMessagesByLabelQuery>().Should().ContainSingle().Which.LabelId.Should().Be(scenario.Work.Id);
@@ -3034,7 +3412,7 @@ public class MainWindowViewModelTests
         await scenario.ViewModel.ManageLabelsCommand.ExecuteAsync(null);
 
         scenario.Dialogs.LabelManagerCalls.Should().Be(1);
-        scenario.ViewModel.TreeRoots.OfType<LabelNodeViewModel>().Select(n => n.Name).Should().Equal("Work", "Travel");
+        scenario.ViewModel.LabelNodes.Select(n => n.Name).Should().Equal("Travel", "Work");
     }
 
     /// <summary>
@@ -3046,7 +3424,7 @@ public class MainWindowViewModelTests
         var scenario = new Scenario();
         scenario.Messages[0].AddLabel(scenario.Work);
         await scenario.StartAsync();
-        scenario.ViewModel.SelectedNode = scenario.ViewModel.TreeRoots.OfType<LabelNodeViewModel>().Single();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelNodes.Single();
         await scenario.ViewModel.WhenIdleAsync();
         scenario.ViewModel.Messages.Should().ContainSingle();
         scenario.Dialogs.OnLabelManager = () => scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label>());
@@ -3054,7 +3432,7 @@ public class MainWindowViewModelTests
         await scenario.ViewModel.ManageLabelsCommand.ExecuteAsync(null);
         await scenario.ViewModel.WhenIdleAsync();
 
-        scenario.ViewModel.TreeRoots.OfType<LabelNodeViewModel>().Should().BeEmpty();
+        scenario.ViewModel.LabelNodes.Should().BeEmpty();
         scenario.ViewModel.SelectedNode.Should().BeSameAs(scenario.ViewModel.UnifiedInbox);
         scenario.ViewModel.Messages.Should().HaveCount(2);
     }
@@ -3153,7 +3531,7 @@ public class MainWindowViewModelTests
         var scenario = new Scenario();
         scenario.Messages[0].AddLabel(scenario.Work);
         await scenario.StartAsync();
-        scenario.ViewModel.SelectedNode = scenario.ViewModel.TreeRoots.OfType<LabelNodeViewModel>().Single();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelNodes.Single();
         await scenario.ViewModel.WhenIdleAsync();
         scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages.Single();
         var choice = scenario.ViewModel.MessageLabelChoices.Single();
@@ -3745,7 +4123,7 @@ public class MainWindowViewModelTests
 
         scenario.ViewModel.SelectedNode = scenario.ViewModel.TreeRoots[0];
         await scenario.ViewModel.WhenIdleAsync();
-        scenario.ViewModel.SelectedNode = scenario.ViewModel.TreeRoots.OfType<LabelNodeViewModel>().Single();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelNodes.Single();
         await scenario.ViewModel.WhenIdleAsync();
 
         scenario.Dispatcher.Sent<SyncFolderCommand>().Should().HaveCount(before);
