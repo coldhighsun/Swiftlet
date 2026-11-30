@@ -523,6 +523,73 @@ public class PendingDeletionTests
     }
 
     /// <summary>
+    /// Verifies a move into a folder that was never synchronized asks for that folder to be synchronized.
+    /// </summary>
+    [Fact]
+    public async Task ProcessBatch_MoveToUnsyncedFolder_ReportsFolderToCheck()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        await s.AddFolderAsync("Trash", FolderRole.Trash, ct);
+        var archive = await s.AddFolderAsync("Archive", FolderRole.Archive, ct);
+        var message = await s.AddAsync(s.Inbox, 5, ct);
+        await s.MarkMoveAsync(archive.Id, ct, message);
+
+        // Act
+        var result = await s.ProcessAsync(ct);
+
+        // Assert
+        result!.FolderToCheckId.Should().Be(archive.Id);
+        (await s.FindAsync(message.Id, ct)).Should().BeNull();
+    }
+
+    /// <summary>
+    /// Verifies a plain delete into an unsynchronized Trash leaves that to the regular sync.
+    /// </summary>
+    [Fact]
+    public async Task ProcessBatch_DeleteToUnsyncedTrash_ReportsNoFolderToCheck()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        await s.AddFolderAsync("Trash", FolderRole.Trash, ct);
+        var message = await s.AddAsync(s.Inbox, 5, ct);
+        await s.MarkAsync(ct, message);
+
+        // Act
+        var result = await s.ProcessAsync(ct);
+
+        // Assert
+        result!.FolderToCheckId.Should().BeNull();
+    }
+
+    /// <summary>
+    /// Verifies a move that joins the cached destination needs no extra synchronization.
+    /// </summary>
+    [Fact]
+    public async Task ProcessBatch_MoveRehomed_ReportsNoFolderToCheck()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        await s.AddFolderAsync("Trash", FolderRole.Trash, ct);
+        var archive = await s.AddFolderAsync("Archive", FolderRole.Archive, ct);
+        archive.UpdateUidValidity(1);
+        await s.Folders.SaveChangesAsync(ct);
+        await s.AddAsync(archive, 10, ct);
+        s.Server.Messages["Archive"] = [TestData.Remote(10)];
+        var message = await s.AddAsync(s.Inbox, 5, ct);
+        await s.MarkMoveAsync(archive.Id, ct, message);
+
+        // Act
+        var result = await s.ProcessAsync(ct);
+
+        // Assert
+        result!.FolderToCheckId.Should().BeNull();
+    }
+
+    /// <summary>
     /// Verifies moving out of Trash moves the message instead of deleting it for good; a target never synchronized
     /// gets the message with its next sync.
     /// </summary>

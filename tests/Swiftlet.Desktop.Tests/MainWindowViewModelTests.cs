@@ -3347,7 +3347,7 @@ public class MainWindowViewModelTests
     /// <param name="expected">The expected start of the status text.</param>
     /// <param name="reloads">Whether the list is reloaded.</param>
     [Theory]
-    [InlineData(false, null, false, "正在更新服务器：已完成 3 封，剩余 4 封", false)]
+    [InlineData(false, null, false, "正在更新服务器：已完成 3 封，剩余 4 封", true)]
     [InlineData(true, null, false, "已在服务器上处理 3 封邮件", true)]
     [InlineData(false, "offline", true, "服务器操作失败，稍后自动重试", false)]
     [InlineData(true, "read only", false, "服务器拒绝了操作", true)]
@@ -3368,6 +3368,54 @@ public class MainWindowViewModelTests
 
         scenario.ViewModel.StatusText.Should().StartWith(expected);
         (scenario.Dispatcher.Sent<GetUnifiedInboxQuery>().Count > loads).Should().Be(reloads);
+    }
+
+    /// <summary>
+    /// Verifies a batch that could not re-home moved messages synchronizes the destination folder at once, ignoring the throttle.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task DeletionProgressed_FolderToCheck_SynchronizesThatFolderDespiteThrottle()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        await SelectAsync(scenario, scenario.Sent);
+        var before = scenario.Dispatcher.Sent<SyncFolderCommand>().Count(c => c.FolderId == scenario.Sent.Id);
+
+        scenario.SyncEvents.RaiseDeletion(new DeletionProgressEventArgs(scenario.Account.Id, 1, 0, false, null, false, scenario.Sent.Id));
+        await Task.WhenAll(scenario.UiThread.Invocations);
+        await scenario.ViewModel.WhenIdleAsync();
+
+        scenario.Dispatcher.Sent<SyncFolderCommand>().Count(c => c.FolderId == scenario.Sent.Id).Should().Be(before + 1);
+    }
+
+    /// <summary>
+    /// Verifies a second batch reporting the same folder while its check is still running does not start another check.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task DeletionProgressed_FolderCheckStillRunning_DoesNotStartAnother()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        var before = scenario.Dispatcher.Sent<SyncFolderCommand>().Count(c => c.FolderId == scenario.Sent.Id);
+        var gate = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        scenario.Dispatcher.OnAsync<SyncFolderCommand>((_, _) => gate.Task);
+        var batch = new DeletionProgressEventArgs(scenario.Account.Id, 1, 5, false, null, false, scenario.Sent.Id);
+
+        scenario.SyncEvents.RaiseDeletion(batch);
+        await Task.WhenAll(scenario.UiThread.Invocations);
+        scenario.SyncEvents.RaiseDeletion(batch);
+        await Task.WhenAll(scenario.UiThread.Invocations);
+        var whileRunning = scenario.Dispatcher.Sent<SyncFolderCommand>().Count(c => c.FolderId == scenario.Sent.Id);
+        gate.SetResult(null);
+        await scenario.ViewModel.WhenIdleAsync();
+        scenario.SyncEvents.RaiseDeletion(batch);
+        await Task.WhenAll(scenario.UiThread.Invocations);
+        await scenario.ViewModel.WhenIdleAsync();
+
+        whileRunning.Should().Be(before + 1);
+        scenario.Dispatcher.Sent<SyncFolderCommand>().Count(c => c.FolderId == scenario.Sent.Id).Should().Be(before + 2);
     }
 
     /// <summary>

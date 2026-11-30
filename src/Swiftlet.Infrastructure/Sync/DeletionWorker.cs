@@ -253,7 +253,7 @@ public sealed class DeletionWorker(
                         deleted += result.Deleted;
                         refusal = result.Error ?? refusal;
                         events.RaiseDeletionProgressed(
-                            new DeletionProgressEventArgs(accountId, deleted, result.Remaining, false, result.Error));
+                            new DeletionProgressEventArgs(accountId, deleted, result.Remaining, false, result.Error, false, result.FolderToCheckId));
                     },
                     resilience.CancellationToken),
                 context);

@@ -59,6 +59,24 @@ public class DeletionWorkerTests
     }
 
     /// <summary>
+    /// Verifies a batch that moved messages into a folder that could not take them over names that folder in the report.
+    /// </summary>
+    [Fact]
+    public async Task Run_MoveIntoUnsyncedFolder_ReportsFolderToCheck()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = await Harness.CreateAsync(0, ct);
+        var archiveId = await h.AddPendingMoveAsync(ct);
+
+        // Act
+        await h.RunAsync(ct);
+
+        // Assert
+        h.Progress.Where(p => !p.Finished).Should().ContainSingle().Which.FolderToCheckId.Should().Be(archiveId);
+    }
+
+    /// <summary>
     /// Verifies a lost connection is retried after 5 and then 10 seconds until the deletion works.
     /// </summary>
     [Fact]
@@ -407,6 +425,24 @@ public class DeletionWorkerTests
             Factory.Session.Messages["INBOX"].AddRange(messages.Select(m => TestData.Remote(m.Uid)));
             await repository.AddRangeAsync(messages, cancellationToken);
             await repository.MarkDeletePendingAsync(_account.Id, [.. messages.Select(m => m.Id)], cancellationToken);
+        }
+
+        /// <summary>
+        /// Adds an Archive folder that was never synchronized and one message marked for moving to it.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The identifier of the Archive folder.</returns>
+        public async Task<Guid> AddPendingMoveAsync(CancellationToken cancellationToken)
+        {
+            await using var scope = _provider.CreateAsyncScope();
+            var archive = MailFolder.Create(_account.Id, "Archive", "Archive", FolderRole.Archive);
+            await scope.ServiceProvider.GetRequiredService<IFolderRepository>().AddAsync(archive, cancellationToken);
+            var repository = scope.ServiceProvider.GetRequiredService<IMessageRepository>();
+            var message = MailMessage.Create(_account.Id, _inbox.Id, 1, "s", "A", "a@example.com", "r", DateTimeOffset.UnixEpoch, "b");
+            Factory.Session.Messages["INBOX"].Add(TestData.Remote(message.Uid));
+            await repository.AddRangeAsync([message], cancellationToken);
+            await repository.MarkMovePendingAsync(_account.Id, [message.Id], archive.Id, cancellationToken);
+            return archive.Id;
         }
 
         /// <summary>

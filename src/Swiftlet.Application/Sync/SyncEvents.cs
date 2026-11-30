@@ -118,8 +118,14 @@ public sealed class BackfillProgressEventArgs(Guid accountId, int downloaded, bo
 /// <param name="finished">Whether the current run is over.</param>
 /// <param name="error">Why deleting failed, or <see langword="null"/> while all is well.</param>
 /// <param name="willRetry">Whether the failed deletion stays pending and is attempted again.</param>
-public sealed class DeletionProgressEventArgs(Guid accountId, int deleted, int remaining, bool finished, string? error = null, bool willRetry = false) : EventArgs
+/// <param name="folderToCheckId">A moved-to folder that must be synchronized now, or <see langword="null"/>.</param>
+public sealed class DeletionProgressEventArgs(Guid accountId, int deleted, int remaining, bool finished, string? error = null, bool willRetry = false, Guid? folderToCheckId = null) : EventArgs
 {
+    /// <summary>
+    /// Gets the folder messages were moved to that could not be updated locally and should be synchronized now, or <see langword="null"/>.
+    /// </summary>
+    public Guid? FolderToCheckId { get; } = folderToCheckId;
+
     /// <summary>
     /// Gets the account identifier.
     /// </summary>
