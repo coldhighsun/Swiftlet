@@ -14,7 +14,8 @@ namespace Swiftlet.Application.Messages;
 /// <param name="Deleted">The number of messages deleted or moved on the server.</param>
 /// <param name="Remaining">How many messages are still known to be waiting.</param>
 /// <param name="Error">Why the server refused, in which case the refused messages are visible again; otherwise <see langword="null"/>.</param>
-public sealed record DeletionBatchResult(string FolderName, int Deleted, int Remaining, string? Error = null);
+/// <param name="FolderToCheckId">The destination folder that must be synchronized because moved messages could not join its cache; otherwise <see langword="null"/>.</param>
+public sealed record DeletionBatchResult(string FolderName, int Deleted, int Remaining, string? Error = null, Guid? FolderToCheckId = null);
 
 /// <summary>
 /// Carries out pending deletions and moves on the server in batches.
@@ -114,7 +115,7 @@ public sealed class PendingDeletionService(
 
             return folder.EmptyThroughUid is { } through
                 ? await EmptyBatchAsync(session, folder, destination, through, cancellationToken)
-                : await DeleteBatchAsync(session, folder, destination, pending, cancellationToken);
+                : await DeleteBatchAsync(session, folder, destination, pending, targetId is not null, cancellationToken);
         }
         catch (Exception ex) when (ex is MailOperationRejectedException or NotSupportedException)
         {
@@ -138,6 +139,7 @@ public sealed class PendingDeletionService(
     /// <param name="folder">The folder.</param>
     /// <param name="destination">The folder to move the messages to, or <see langword="null"/> to delete permanently.</param>
     /// <param name="batch">The messages.</param>
+    /// <param name="isMove">Whether the user chose the destination; only then a destination that could not take over the rows is reported for a sync.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The batch result.</returns>
     private async Task<DeletionBatchResult> DeleteBatchAsync(
@@ -145,8 +147,10 @@ public sealed class PendingDeletionService(
         MailFolder folder,
         MailFolder? destination,
         IReadOnlyList<PendingDeletion> batch,
+        bool isMove,
         CancellationToken cancellationToken)
     {
+        var allRehomed = true;
         if (destination is null)
         {
             await RemoveAsync(session, folder, destination, batch, cancellationToken);
@@ -160,14 +164,14 @@ public sealed class PendingDeletionService(
                 async () =>
                 {
                     await PushFlagsAsync(session, folder, batch, cancellationToken);
-                    await RemoveAsync(session, folder, destination, batch, cancellationToken);
+                    allRehomed = await RemoveAsync(session, folder, destination, batch, cancellationToken);
                     return batch.Count;
                 },
                 cancellationToken);
         }
 
         var remaining = await messages.CountPendingDeletionsAsync(folder.AccountId, cancellationToken);
-        return new DeletionBatchResult(folder.FullName, batch.Count, remaining);
+        return new DeletionBatchResult(folder.FullName, batch.Count, remaining, null, allRehomed || !isMove ? null : destination?.Id);
     }
 
     /// <summary>
@@ -178,8 +182,8 @@ public sealed class PendingDeletionService(
     /// <param name="destination">The folder to move the messages to, or <see langword="null"/> to delete permanently.</param>
     /// <param name="batch">The messages.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when the cache is up to date.</returns>
-    private async Task RemoveAsync(
+    /// <returns><see langword="true"/> if every row joined the cached destination or nothing was moved; <see langword="false"/> if the destination needs a sync.</returns>
+    private async Task<bool> RemoveAsync(
         IImapSession session,
         MailFolder folder,
         MailFolder? destination,
@@ -189,7 +193,7 @@ public sealed class PendingDeletionService(
         var moved = await session.DeleteMessagesAsync(folder.FullName, [.. batch.Select(p => p.Uid)], destination?.FullName, cancellationToken);
 
         // Only after the server confirmed: a failure above leaves the local rows pending.
-        await RemoveCachedAsync(session, folder.AccountId, destination, batch, moved, cancellationToken);
+        return await RemoveCachedAsync(session, folder.AccountId, destination, batch, moved, cancellationToken);
     }
 
     /// <summary>
@@ -279,8 +283,8 @@ public sealed class PendingDeletionService(
     /// <param name="cached">The cached rows of the removed messages.</param>
     /// <param name="moved">The new UID of each moved message, keyed by its old UID.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when the cache is up to date.</returns>
-    private async Task RemoveCachedAsync(
+    /// <returns><see langword="true"/> if nothing needs a destination sync; <see langword="false"/> if some rows were removed instead of re-homed.</returns>
+    private async Task<bool> RemoveCachedAsync(
         IImapSession session,
         Guid accountId,
         MailFolder? destination,
@@ -306,6 +310,7 @@ public sealed class PendingDeletionService(
 
         var kept = rehomed.Select(r => r.MessageId).ToHashSet();
         await messages.DeleteRangeAsync(accountId, [.. cached.Select(c => c.Id).Where(id => !kept.Contains(id))], cancellationToken);
+        return destination is null || kept.Count >= cached.Count;
     }
 
     /// <summary>

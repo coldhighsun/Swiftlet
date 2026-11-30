@@ -70,6 +70,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private Task _folderCheckTask = Task.CompletedTask;
 
     /// <summary>
+    /// The folders whose check is running now; only touched on the UI thread.
+    /// </summary>
+    private readonly HashSet<Guid> _foldersBeingChecked = [];
+
+    /// <summary>
     /// The request dispatcher.
     /// </summary>
     private readonly IRequestDispatcher _dispatcher;
@@ -437,10 +442,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 StatusText = _localizer.Format("Status_Deleting", e.Deleted, e.Remaining);
             }
 
-            // Moved messages appear in their new folder and refused ones come back, so the view is reloaded.
-            if (e.Finished || (e.Error is not null && !e.WillRetry))
+            // Moved messages appear in their new folder and refused ones come back, so the view is reloaded; a finished batch
+            // already changed the cache, so it does not wait for the whole run.
+            if (e.Finished || (e.Error is not null && !e.WillRetry) || (e.Error is null && e.Deleted > 0))
             {
                 ScheduleRefresh();
+            }
+
+            if (e.FolderToCheckId is { } folderId)
+            {
+                // The moved messages could not join the cached folder, so it is synchronized now instead of at the next timer.
+                var node = Accounts
+                    .Where(a => a.Account.Id == e.AccountId)
+                    .SelectMany(a => a.Folders)
+                    .FirstOrDefault(f => f.Folder.Id == folderId);
+                if (node is not null && !_foldersBeingChecked.Contains(folderId))
+                {
+                    // A check already running will see the moved messages too, so later batches do not open more connections.
+                    StartFolderCheck(node.Folder);
+                }
             }
 
             return Task.CompletedTask;
@@ -2111,6 +2131,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void StartFolderCheck(MailFolder folder)
     {
         _folderChecks[folder.Id] = _timeProvider.GetUtcNow();
+        _foldersBeingChecked.Add(folder.Id);
         _folderCheckTask = Task.WhenAll(_folderCheckTask, CheckFolderAsync(folder.AccountId, folder.Id));
     }
 
@@ -2131,6 +2152,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             // The cached messages stay listed, and the regular sync retries and reports a lasting problem.
             using var logScope = _logger.BeginMailScope(AccountName(accountId), FolderName(folderId));
             _logger.LogWarning(ex, "Checking folder {FolderId} of account {AccountId} failed", folderId, accountId);
+        }
+        finally
+        {
+            // Resumes on the UI thread, where the set is used.
+            _foldersBeingChecked.Remove(folderId);
         }
     }
 
