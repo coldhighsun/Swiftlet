@@ -303,6 +303,39 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A label that does not exist is only suggested by name: it makes the message a suggestion and nothing is created.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Classify_NewLabelProposed_SuggestsNameWithoutCreatingIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _model.Reply = _ => """{"labels":[],"newLabels":["Invoices"],"priority":"normal"}""";
+
+        var results = await ClassifyAsync(Reference(_message));
+
+        results.Should().ContainSingle().Which.Should().Match<MessageClassification>(r =>
+            r.Status == ClassificationStatus.Suggested && r.LabelIds.Count == 0 && r.Priority == null);
+        results[0].NewLabelNames.Should().Equal("Invoices");
+        (await _database.CreateLabelRepository().GetAllAsync(ct)).Should().BeEmpty("nothing is created by classifying");
+        _model.Prompts.Single()[0].Text.Should().Contain("newLabels");
+    }
+
+    /// <summary>
+    /// The instructions ask for new label names in the language of the interface.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Classify_TraditionalChinese_AsksForNamesInThatLanguage()
+    {
+        _model.Reply = _ => """{"labels":[],"priority":"normal"}""";
+
+        await ClassifyAsync(AiLanguage.TraditionalChinese, Reference(_message));
+
+        _model.Prompts.Single()[0].Text.Should().Contain("Write every new label name in Traditional Chinese");
+    }
+
+    /// <summary>
     /// At most two requests run at once and at most twenty messages are classified.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
@@ -403,12 +436,23 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     /// </summary>
     /// <param name="references">The messages.</param>
     /// <returns>The results.</returns>
-    private async Task<List<MessageClassification>> ClassifyAsync(params MessageReference[] references)
+    private Task<List<MessageClassification>> ClassifyAsync(params MessageReference[] references)
+    {
+        return ClassifyAsync(AiLanguage.English, references);
+    }
+
+    /// <summary>
+    /// Runs a classification for an interface language.
+    /// </summary>
+    /// <param name="language">The language new label names are written in.</param>
+    /// <param name="references">The messages.</param>
+    /// <returns>The results.</returns>
+    private async Task<List<MessageClassification>> ClassifyAsync(AiLanguage language, params MessageReference[] references)
     {
         await using var scope = _services.CreateAsyncScope();
         var results = new List<MessageClassification>();
         await foreach (var result in scope.ServiceProvider.GetRequiredService<ISender>()
-            .CreateStream(new ClassifyMessagesQuery(references), TestContext.Current.CancellationToken))
+            .CreateStream(new ClassifyMessagesQuery(references, language), TestContext.Current.CancellationToken))
         {
             results.Add(result);
         }

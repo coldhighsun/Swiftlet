@@ -24,13 +24,20 @@ public sealed partial class SuggestionViewModel : ObservableObject
     /// <param name="text">The text shown.</param>
     /// <param name="labelId">The label to attach, if this suggests one.</param>
     /// <param name="priority">The priority to set, if this suggests one.</param>
-    public SuggestionViewModel(string text, Guid? labelId, MessagePriority? priority)
+    /// <param name="newLabelName">The name of a label to create and attach, if this suggests one.</param>
+    public SuggestionViewModel(string text, Guid? labelId, MessagePriority? priority, string? newLabelName = null)
     {
         Text = text;
         LabelId = labelId;
         Priority = priority;
+        NewLabelName = newLabelName;
         IsChecked = true;
     }
+
+    /// <summary>
+    /// Gets the name of a label that does not exist yet and is created when this is applied, if this suggests one.
+    /// </summary>
+    public string? NewLabelName { get; }
 
     /// <summary>
     /// Gets the text shown.
@@ -107,6 +114,12 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
     /// The existing labels.
     /// </summary>
     private readonly IReadOnlyList<Label> _labels;
+
+    /// <summary>
+    /// The labels created by applying, by name, so a name suggested for several messages is created once and a retry
+    /// after a failure does not create it again.
+    /// </summary>
+    private readonly Dictionary<string, Guid> _createdLabels = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The logger, if any.
@@ -246,7 +259,12 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
                 var (accountId, messageId) = item.Reference;
                 foreach (var suggestion in item.Suggestions.Where(s => s.IsChecked))
                 {
-                    if (suggestion.LabelId is { } labelId)
+                    if (suggestion.NewLabelName is { } newName)
+                    {
+                        var created = await EnsureLabelAsync(newName);
+                        await _dispatcher.SendAsync(new SetMessageLabelCommand(accountId, messageId, created, true));
+                    }
+                    else if (suggestion.LabelId is { } labelId)
                     {
                         await _dispatcher.SendAsync(new SetMessageLabelCommand(accountId, messageId, labelId, true));
                     }
@@ -275,6 +293,28 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Gets the identifier of the label with a name, creating the label the first time the name is needed.
+    /// </summary>
+    /// <param name="name">The label name.</param>
+    /// <returns>The label identifier.</returns>
+    private async Task<Guid> EnsureLabelAsync(string name)
+    {
+        if (_createdLabels.TryGetValue(name, out var known))
+        {
+            return known;
+        }
+
+        // The colors are handed out in turn, so new labels next to each other differ.
+        var color = LabelPalette.ColorAt(_labels.Count + _createdLabels.Count);
+        var id = await _dispatcher.SendAsync(new CreateLabelCommand(name, color));
+        _createdLabels[name] = id;
+
+        // The tree must show the label even when nothing else is applied.
+        HasChanges = true;
+        return id;
+    }
+
+    /// <summary>
     /// Closes the window without applying anything more.
     /// </summary>
     [RelayCommand]
@@ -298,7 +338,8 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
         var token = _cancellation.Token;
         try
         {
-            var query = new ClassifyMessagesQuery([.. Items.Select(i => i.Reference)]);
+            var query = new ClassifyMessagesQuery(
+                [.. Items.Select(i => i.Reference)], AiLanguages.FromCultureName(_localizer.Language));
             await foreach (var result in _dispatcher.StreamAsync(query, token))
             {
                 if (token.IsCancellationRequested)
@@ -353,6 +394,11 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
             {
                 suggestions.Add(new SuggestionViewModel(_localizer.Format("Classify_Label", label.Name), labelId, null));
             }
+        }
+
+        foreach (var newName in result.NewLabelNames)
+        {
+            suggestions.Add(new SuggestionViewModel(_localizer.Format("Classify_NewLabel", newName), null, null, newName));
         }
 
         if (result.Priority is { } priority)

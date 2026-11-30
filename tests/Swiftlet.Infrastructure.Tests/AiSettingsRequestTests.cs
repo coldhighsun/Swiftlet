@@ -40,6 +40,40 @@ public sealed class AiSettingsRequestTests
     }
 
     /// <summary>
+    /// The automatic classification choices are saved, and are off and allowed by default.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task SaveAiSettings_AutoClassify_IsSavedAndOffByDefault()
+    {
+        await SaveAsync(true, "https://api.anthropic.com", "key-1");
+        _settings.Ai.Should().Match<AiConfiguration>(a => !a.AutoClassifyNewMail && a.AutoCreateLabels && !a.IsAutoClassifyActive);
+
+        var command = new SaveAiSettingsCommand(
+            true, AiProvider.Claude, "https://api.anthropic.com", "m", 12_000, null, true, false);
+        await new SaveAiSettingsCommandHandler(_settings, Keys()).Handle(command, TestContext.Current.CancellationToken);
+
+        _settings.Ai.Should().Match<AiConfiguration>(a => a.AutoClassifyNewMail && !a.AutoCreateLabels && a.IsAutoClassifyActive);
+        command.DescribeForLog(new LogNames()).Should().Contain("auto classify True").And.Contain("auto create labels False");
+    }
+
+    /// <summary>
+    /// The automatic classification needs AI to be ready: switched off, or an unconfirmed destination, stops it.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task IsAutoClassifyActive_AiNotReady_IsFalse()
+    {
+        var command = new SaveAiSettingsCommand(
+            true, AiProvider.Claude, "https://api.anthropic.com", "m", 12_000, "key-1", true);
+        await new SaveAiSettingsCommandHandler(_settings, Keys()).Handle(command, TestContext.Current.CancellationToken);
+        _settings.Ai.IsAutoClassifyActive.Should().BeTrue();
+
+        (_settings.Ai with { IsEnabled = false }).IsAutoClassifyActive.Should().BeFalse();
+        (_settings.Ai with { ConfirmedDestination = "Claude|https://elsewhere.example" }).IsAutoClassifyActive.Should().BeFalse();
+    }
+
+    /// <summary>
     /// A key entered for one host is not handed out for another.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>

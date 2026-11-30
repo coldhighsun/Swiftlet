@@ -14,19 +14,24 @@ namespace Swiftlet.Application.Ai;
 /// <param name="Model">The model identifier.</param>
 /// <param name="MaxInputCharacters">The largest amount of message text sent with one request.</param>
 /// <param name="ApiKey">A newly typed API key, or <see langword="null"/> to keep the stored one.</param>
+/// <param name="AutoClassifyNewMail">Whether new mail is classified and labelled automatically.</param>
+/// <param name="AutoCreateLabels">Whether the automatic classification may create labels.</param>
 public sealed record SaveAiSettingsCommand(
     bool IsEnabled,
     AiProvider Provider,
     string Endpoint,
     string Model,
     int MaxInputCharacters,
-    string? ApiKey) : ICommand<Unit>, ILogDetails
+    string? ApiKey,
+    bool AutoClassifyNewMail = false,
+    bool AutoCreateLabels = true) : ICommand<Unit>, ILogDetails
 {
     /// <inheritdoc />
     public string DescribeForLog(LogNames names)
     {
         var host = AiEndpoint.TryParse(Endpoint, out var endpoint) ? endpoint.Host : "invalid";
-        return $"enabled {IsEnabled}, provider {Provider}, host {host}, model {Model}, new key {ApiKey is not null}";
+        return $"enabled {IsEnabled}, provider {Provider}, host {host}, model {Model}, new key {ApiKey is not null}, "
+            + $"auto classify {AutoClassifyNewMail}, auto create labels {AutoCreateLabels}";
     }
 
     /// <summary>
@@ -79,7 +84,9 @@ public sealed class SaveAiSettingsCommandHandler(IAiSettings settings, AiKeyStor
             command.Model.Trim(),
             Math.Clamp(
                 command.MaxInputCharacters, AiConfiguration.MinInputCharacters, AiConfiguration.MaxAllowedInputCharacters),
-            confirmed));
+            confirmed,
+            command.AutoClassifyNewMail,
+            command.AutoCreateLabels));
         return Unit.Value;
     }
 }

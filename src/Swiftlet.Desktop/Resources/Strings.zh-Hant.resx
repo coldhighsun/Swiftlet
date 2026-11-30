@@ -484,7 +484,10 @@
   <data name="About_CheckFailed" xml:space="preserve"><value>檢查更新失敗：{0}</value></data>
   <data name="Settings_PageAi" xml:space="preserve"><value>AI</value></data>
   <data name="Ai_Enable" xml:space="preserve"><value>啟用 AI 功能</value></data>
-  <data name="Ai_Hint" xml:space="preserve"><value>預設關閉。只有在你使用某個 AI 操作時，郵件內容才會傳送到下面的服務；附件不會傳送。</value></data>
+  <data name="Ai_Hint" xml:space="preserve"><value>預設關閉。你使用某個 AI 操作時，郵件內容會傳送到下面的服務；如果同時開啟自動分類，每封新郵件的內容也會傳送。附件不會傳送。</value></data>
+  <data name="Ai_AutoClassify" xml:space="preserve"><value>自動分類新郵件</value></data>
+  <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>每封新的未讀收件匣郵件的內容都會傳送到上面的服務，AI 建議的標籤和優先順序會立即套用，不再詢問。標籤和優先順序僅儲存在本機。</value></data>
+  <data name="Ai_AutoCreateLabels" xml:space="preserve"><value>允許自動建立新標籤</value></data>
   <data name="Ai_Service" xml:space="preserve"><value>服務</value></data>
   <data name="Ai_Provider" xml:space="preserve"><value>提供方</value></data>
   <data name="Ai_ProviderClaude" xml:space="preserve"><value>Claude</value></data>
@@ -567,6 +570,7 @@
   <data name="Classify_NotAsked" xml:space="preserve"><value>未分類</value></data>
   <data name="Classify_NoSuggestion" xml:space="preserve"><value>無建議</value></data>
   <data name="Classify_Label" xml:space="preserve"><value>標籤：{0}</value></data>
+  <data name="Classify_NewLabel" xml:space="preserve"><value>新標籤：{0}</value></data>
   <data name="Classify_Priority" xml:space="preserve"><value>優先順序：{0}</value></data>
   <data name="Classify_Apply" xml:space="preserve"><value>應用</value></data>
   <data name="Classify_ApplyFailed" xml:space="preserve"><value>無法應用建議：{0}</value></data>

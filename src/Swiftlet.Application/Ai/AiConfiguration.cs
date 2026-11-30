@@ -25,13 +25,20 @@ public enum AiProvider
 /// <param name="Model">The model identifier.</param>
 /// <param name="MaxInputCharacters">The largest amount of message text sent with one request.</param>
 /// <param name="ConfirmedDestination">The destination the user agreed to send mail content to, see <see cref="AiEndpoint.Destination"/>.</param>
+/// <param name="AutoClassifyNewMail">
+/// Whether every new message is classified and the result applied without asking. Off by default, because it sends mail
+/// content to the service without a request for each message.
+/// </param>
+/// <param name="AutoCreateLabels">Whether the automatic classification may create labels that do not exist yet.</param>
 public sealed record AiConfiguration(
     bool IsEnabled,
     AiProvider Provider,
     string Endpoint,
     string Model,
     int MaxInputCharacters,
-    string? ConfirmedDestination)
+    string? ConfirmedDestination,
+    bool AutoClassifyNewMail = false,
+    bool AutoCreateLabels = true)
 {
     /// <summary>
     /// The default input limit.
@@ -68,6 +75,12 @@ public sealed record AiConfiguration(
         && !string.IsNullOrWhiteSpace(Model)
         && AiEndpoint.TryParse(Endpoint, out var endpoint)
         && ConfirmedDestination == AiEndpoint.Destination(Provider, endpoint);
+
+    /// <summary>
+    /// Gets a value indicating whether new mail is classified automatically: the service is ready and the user switched
+    /// the automatic classification on.
+    /// </summary>
+    public bool IsAutoClassifyActive => AutoClassifyNewMail && IsReady;
 }
 
 /// <summary>

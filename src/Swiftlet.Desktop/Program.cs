@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Serilog;
 using Swiftlet.Application;
 using Swiftlet.Application.Abstractions;
+using Swiftlet.Application.Ai;
 using Swiftlet.Desktop.Hosting;
 using Swiftlet.Desktop.Html;
 using Swiftlet.Desktop.Localization;
@@ -84,6 +85,7 @@ internal static class Program
         var settings = builder.Services.AddAppSettings(Path.Combine(dataDirectory, "settings.json"));
         LocalizationManager.Instance.SetPreference(settings.Load());
         builder.Services.AddSingleton<ILocalizer>(LocalizationManager.Instance);
+        builder.Services.AddSingleton<IUiLanguage, LocalizerUiLanguage>();
         builder.Services.AddSingleton<LanguageSelectorViewModel>();
         builder.Services.AddSingleton<IRequestDispatcher, ScopedRequestDispatcher>();
         builder.Services.AddSingleton<IDialogService, AvaloniaDialogService>();
