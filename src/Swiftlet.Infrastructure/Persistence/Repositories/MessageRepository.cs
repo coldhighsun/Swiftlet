@@ -287,8 +287,7 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         int take,
         CancellationToken cancellationToken = default)
     {
-        var links = await global.MessageLabels
-            .AsNoTracking()
+        var links = await LinksOfExistingAccounts()
             .Where(l => l.LabelId == labelId)
             .Select(l => new { l.AccountId, l.MessageId })
             .ToListAsync(cancellationToken);

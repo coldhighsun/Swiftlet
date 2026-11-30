@@ -502,8 +502,10 @@ public class MessageRepositoryTests
 
         await using var verify = db.CreateVerifier();
         var states = await verify.Messages().GetLabeledMessageStatesAsync(ct);
+        var listed = await verify.Messages().GetByLabelAsync(label.Id, 0, 10, ct);
 
         states.Should().ContainSingle().Which.MessageId.Should().Be(kept.Id);
+        listed.Should().ContainSingle().Which.Id.Should().Be(kept.Id);
         db.Factory.OpenAccounts.Should().NotContain(removed);
     }
 
