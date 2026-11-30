@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddSingleton<FlagPushSignal>();
         services.AddScoped<PendingFlagService>();
         services.TryAddSingleton<IAiSettings, DisabledAiSettings>();
+        services.TryAddSingleton<IUiLanguage, DefaultUiLanguage>();
         services.AddScoped<AiKeyStore>();
         services.AddScoped<AiAnswers>();
         services.AddScoped<AiMessageService>();

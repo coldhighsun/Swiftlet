@@ -1386,6 +1386,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (await _dialogs.ShowClassifyAsync([.. targets.Select(t => t.Message)], [.. _labels]))
         {
+            // The dialog may have created labels.
+            await GuardedAsync("Error_SetLabel", ReloadLabelsAsync);
             await ReloadViewAsync();
         }
     }

@@ -91,6 +91,85 @@ public sealed class ClassifyViewModelTests
     }
 
     /// <summary>
+    /// A suggested new label is shown ticked, and applying creates it once for every message that gets it.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task ApplyCommand_NewLabelForTwoMessages_CreatesItOnce()
+    {
+        var created = Guid.NewGuid();
+        _dispatcher.On<CreateLabelCommand>(_ => created);
+        _dispatcher.OnStream<ClassifyMessagesQuery, MessageClassification>((query, token) => Results(
+            [
+                new(query.Messages[0], ClassificationStatus.Suggested, []) { NewLabelNames = ["Invoices"] },
+                new(query.Messages[1], ClassificationStatus.Suggested, []) { NewLabelNames = ["invoices"] },
+            ],
+            token));
+        var viewModel = Create();
+        viewModel.Start();
+        await viewModel.Running;
+        viewModel.Items[0].Suggestions.Select(s => (s.Text, s.IsChecked)).Should().Equal(("New label: Invoices", true));
+
+        await viewModel.ApplyCommand.ExecuteAsync(null);
+
+        _dispatcher.Sent<CreateLabelCommand>().Should().ContainSingle().Which.Name.Should().Be("Invoices");
+        _dispatcher.Sent<SetMessageLabelCommand>().Select(c => (c.MessageId, c.LabelId)).Should().Equal(
+            (_messages[0].Id, created), (_messages[1].Id, created));
+        viewModel.HasChanges.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The request carries the language of the interface, so new label names follow it.
+    /// </summary>
+    /// <param name="chinese">Whether the interface is Chinese.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Start_InterfaceLanguage_IsSentWithTheRequest(bool chinese)
+    {
+        var language = (AiLanguage?)null;
+        _dispatcher.OnStream<ClassifyMessagesQuery, MessageClassification>((query, token) =>
+        {
+            language = query.Language;
+            return Results([], token);
+        });
+        var localizer = chinese ? TestLocalizer.Chinese() : TestLocalizer.English();
+        var viewModel = new ClassifyViewModel(_dispatcher, localizer, _messages, [_work]);
+
+        viewModel.Start();
+        await viewModel.Running;
+
+        language.Should().Be(chinese ? AiLanguage.SimplifiedChinese : AiLanguage.English);
+    }
+
+    /// <summary>
+    /// A new label nobody ticked is not created.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task ApplyCommand_NewLabelUnticked_CreatesNothing()
+    {
+        _dispatcher.On<CreateLabelCommand>(_ => Guid.NewGuid());
+        _dispatcher.OnStream<ClassifyMessagesQuery, MessageClassification>((query, token) => Results(
+            [
+                new(query.Messages[0], ClassificationStatus.Suggested, []) { NewLabelNames = ["Invoices"] },
+                new(query.Messages[1], ClassificationStatus.NoSuggestion, []),
+            ],
+            token));
+        var viewModel = Create();
+        viewModel.Start();
+        await viewModel.Running;
+        viewModel.Items[0].Suggestions[0].IsChecked = false;
+
+        await viewModel.ApplyCommand.ExecuteAsync(null);
+
+        _dispatcher.Sent<CreateLabelCommand>().Should().BeEmpty();
+        _dispatcher.Sent<SetMessageLabelCommand>().Should().BeEmpty();
+        viewModel.HasChanges.Should().BeFalse();
+    }
+
+    /// <summary>
     /// A failed save keeps the window open, and what was saved before counts as a change.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>

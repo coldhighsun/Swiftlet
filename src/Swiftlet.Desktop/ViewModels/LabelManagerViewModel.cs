@@ -16,10 +16,7 @@ public sealed partial class LabelManagerViewModel : ObservableObject
     /// <summary>
     /// The preset colors offered for labels.
     /// </summary>
-    internal static readonly string[] PresetColors =
-    [
-        "#E53935", "#FB8C00", "#FDD835", "#43A047", "#00ACC1", "#1E88E5", "#8E24AA", "#D81B60", "#6D4C41", "#757575",
-    ];
+    internal static readonly string[] PresetColors = [.. LabelPalette.Colors];
 
     /// <summary>
     /// The request dispatcher.

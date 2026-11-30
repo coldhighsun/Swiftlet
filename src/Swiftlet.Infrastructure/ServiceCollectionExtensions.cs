@@ -90,6 +90,7 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<DeletionWorker>();
         services.AddHostedService<TrashCleanupWorker>();
         services.AddHostedService<FlagPushWorker>();
+        services.AddHostedService<AutoClassifyWorker>();
         services.AddSingleton<AccountDatabaseMaintenance>();
         services.AddHostedService<DatabaseMaintenanceWorker>();
         return services;

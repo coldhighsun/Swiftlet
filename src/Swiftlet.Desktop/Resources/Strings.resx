@@ -484,7 +484,10 @@
   <data name="About_CheckFailed" xml:space="preserve"><value>Could not check for updates: {0}</value></data>
   <data name="Settings_PageAi" xml:space="preserve"><value>AI</value></data>
   <data name="Ai_Enable" xml:space="preserve"><value>Enable AI features</value></data>
-  <data name="Ai_Hint" xml:space="preserve"><value>Off by default. Message content is sent to the service below only when you ask for an AI action. Attachments are not sent.</value></data>
+  <data name="Ai_Hint" xml:space="preserve"><value>Off by default. Message content is sent to the service below when you ask for an AI action, and for every new message if you also switch on automatic classification. Attachments are not sent.</value></data>
+  <data name="Ai_AutoClassify" xml:space="preserve"><value>Classify new mail automatically</value></data>
+  <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>The content of every new unread inbox message is sent to the service above, and the labels and priority it suggests are applied at once, without asking. Labels and priorities stay on this computer.</value></data>
+  <data name="Ai_AutoCreateLabels" xml:space="preserve"><value>Allow creating new labels</value></data>
   <data name="Ai_Service" xml:space="preserve"><value>Service</value></data>
   <data name="Ai_Provider" xml:space="preserve"><value>Provider</value></data>
   <data name="Ai_ProviderClaude" xml:space="preserve"><value>Claude</value></data>
@@ -567,6 +570,7 @@
   <data name="Classify_NotAsked" xml:space="preserve"><value>Not classified</value></data>
   <data name="Classify_NoSuggestion" xml:space="preserve"><value>No suggestion</value></data>
   <data name="Classify_Label" xml:space="preserve"><value>Label: {0}</value></data>
+  <data name="Classify_NewLabel" xml:space="preserve"><value>New label: {0}</value></data>
   <data name="Classify_Priority" xml:space="preserve"><value>Priority: {0}</value></data>
   <data name="Classify_Apply" xml:space="preserve"><value>Apply</value></data>
   <data name="Classify_ApplyFailed" xml:space="preserve"><value>Could not apply the suggestions: {0}</value></data>

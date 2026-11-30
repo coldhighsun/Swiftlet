@@ -346,12 +346,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     {
         if (!IsOpen)
         {
-            Language = _localizer.Language switch
-            {
-                var code when code.StartsWith("zh-Hant", StringComparison.OrdinalIgnoreCase) => AiLanguage.TraditionalChinese,
-                var code when code.StartsWith("zh", StringComparison.OrdinalIgnoreCase) => AiLanguage.SimplifiedChinese,
-                _ => AiLanguage.English,
-            };
+            Language = AiLanguages.FromCultureName(_localizer.Language);
         }
 
         _task = task;

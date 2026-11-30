@@ -484,7 +484,10 @@
   <data name="About_CheckFailed" xml:space="preserve"><value>检查更新失败：{0}</value></data>
   <data name="Settings_PageAi" xml:space="preserve"><value>AI</value></data>
   <data name="Ai_Enable" xml:space="preserve"><value>启用 AI 功能</value></data>
-  <data name="Ai_Hint" xml:space="preserve"><value>默认关闭。只有在你使用某个 AI 操作时，邮件内容才会发送到下面的服务；附件不会发送。</value></data>
+  <data name="Ai_Hint" xml:space="preserve"><value>默认关闭。你使用某个 AI 操作时，邮件内容会发送到下面的服务；如果同时开启自动分类，每封新邮件的内容也会发送。附件不会发送。</value></data>
+  <data name="Ai_AutoClassify" xml:space="preserve"><value>自动分类新邮件</value></data>
+  <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>每封新的未读收件箱邮件的内容都会发送到上面的服务，AI 建议的标签和优先级会立即应用，不再询问。标签和优先级仅保存在本机。</value></data>
+  <data name="Ai_AutoCreateLabels" xml:space="preserve"><value>允许自动创建新标签</value></data>
   <data name="Ai_Service" xml:space="preserve"><value>服务</value></data>
   <data name="Ai_Provider" xml:space="preserve"><value>提供方</value></data>
   <data name="Ai_ProviderClaude" xml:space="preserve"><value>Claude</value></data>
@@ -567,6 +570,7 @@
   <data name="Classify_NotAsked" xml:space="preserve"><value>未分类</value></data>
   <data name="Classify_NoSuggestion" xml:space="preserve"><value>无建议</value></data>
   <data name="Classify_Label" xml:space="preserve"><value>标签：{0}</value></data>
+  <data name="Classify_NewLabel" xml:space="preserve"><value>新标签：{0}</value></data>
   <data name="Classify_Priority" xml:space="preserve"><value>优先级：{0}</value></data>
   <data name="Classify_Apply" xml:space="preserve"><value>应用</value></data>
   <data name="Classify_ApplyFailed" xml:space="preserve"><value>无法应用建议：{0}</value></data>

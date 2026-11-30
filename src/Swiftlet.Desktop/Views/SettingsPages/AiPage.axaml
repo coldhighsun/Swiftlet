@@ -17,6 +17,15 @@
       </Border>
       <Border Classes="card">
         <StackPanel Spacing="8">
+          <CheckBox Content="{loc:Loc Ai_AutoClassify}" IsChecked="{Binding AutoClassifyNewMail}"
+                    IsEnabled="{Binding CanChooseAutoClassify}" />
+          <TextBlock Classes="caption" Text="{loc:Loc Ai_AutoClassifyHint}" TextWrapping="Wrap" Margin="28,0,0,0" />
+          <CheckBox Content="{loc:Loc Ai_AutoCreateLabels}" IsChecked="{Binding AutoCreateLabels}"
+                    IsEnabled="{Binding CanChooseAutoCreateLabels}" Margin="28,0,0,0" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="8">
           <TextBlock Classes="section" Text="{loc:Loc Ai_Service}" />
           <TextBlock Classes="secondary" Text="{loc:Loc Ai_Provider}" />
           <ComboBox ItemsSource="{Binding ProviderOptions}" SelectedItem="{Binding SelectedProvider}"

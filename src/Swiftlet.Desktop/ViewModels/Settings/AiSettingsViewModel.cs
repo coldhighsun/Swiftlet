@@ -59,6 +59,8 @@ public sealed partial class AiSettingsViewModel : ObservableObject
 
         var saved = settings.Ai;
         IsEnabled = saved.IsEnabled;
+        AutoClassifyNewMail = saved.AutoClassifyNewMail;
+        AutoCreateLabels = saved.AutoCreateLabels;
 
         // The provider is set first: selecting it fills in its suggested address and model.
         SelectedProvider = ProviderOptions.First(o => o.Code == saved.Provider.ToString());
@@ -77,7 +79,33 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     /// Gets or sets a value indicating whether the AI features are switched on.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChooseAutoClassify))]
+    [NotifyPropertyChangedFor(nameof(CanChooseAutoCreateLabels))]
     public partial bool IsEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether new mail is classified and labelled automatically. Ticking it is the
+    /// user's agreement; there is no further question.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChooseAutoCreateLabels))]
+    public partial bool AutoClassifyNewMail { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the automatic classification may create labels.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool AutoCreateLabels { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the automatic classification can be chosen: it needs AI to be switched on.
+    /// </summary>
+    public bool CanChooseAutoClassify => IsEnabled;
+
+    /// <summary>
+    /// Gets a value indicating whether creating labels automatically can be chosen: it needs the automatic classification.
+    /// </summary>
+    public bool CanChooseAutoCreateLabels => IsEnabled && AutoClassifyNewMail;
 
     /// <summary>
     /// Gets or sets the selected provider.
@@ -248,7 +276,8 @@ public sealed partial class AiSettingsViewModel : ObservableObject
             var limit = MaxInputCharacters is { } typed
                 ? (int)Math.Clamp(typed, AiConfiguration.MinInputCharacters, AiConfiguration.MaxAllowedInputCharacters)
                 : AiConfiguration.DefaultMaxInputCharacters;
-            await _dispatcher.SendAsync(new SaveAiSettingsCommand(enabled, provider, address, model, limit, key));
+            await _dispatcher.SendAsync(new SaveAiSettingsCommand(
+                enabled, provider, address, model, limit, key, AutoClassifyNewMail, AutoCreateLabels));
             MaxInputCharacters = limit;
             ApiKey = string.Empty;
             await RefreshStoredKeyAsync();

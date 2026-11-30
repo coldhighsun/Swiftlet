@@ -36,7 +36,8 @@ public enum ClassificationStatus
 }
 
 /// <summary>
-/// The result for one message. Only changes are suggested: labels it lacks and a priority it does not have.
+/// The result for one message. Only changes are suggested: labels it lacks, names of labels that do not exist yet and a
+/// priority it does not have.
 /// </summary>
 /// <param name="Message">The message.</param>
 /// <param name="Status">How it ended.</param>
@@ -48,14 +49,21 @@ public sealed record MessageClassification(
     ClassificationStatus Status,
     IReadOnlyList<Guid> LabelIds,
     MessagePriority? Priority = null,
-    AiFailure? Failure = null);
+    AiFailure? Failure = null)
+{
+    /// <summary>
+    /// Gets the names of suggested labels that do not exist yet; nothing is created before the user applies them.
+    /// </summary>
+    public IReadOnlyList<string> NewLabelNames { get; init; } = [];
+}
 
 /// <summary>
 /// Asks for labels and a priority for messages, one request per message, so the text of one cannot influence the result
 /// of another. Nothing is changed.
 /// </summary>
 /// <param name="Messages">The messages; only the first <see cref="MaxMessages"/> are classified.</param>
-public sealed record ClassifyMessagesQuery(IReadOnlyList<MessageReference> Messages)
+/// <param name="Language">The language new label names are written in: the one of the interface.</param>
+public sealed record ClassifyMessagesQuery(IReadOnlyList<MessageReference> Messages, AiLanguage Language = AiLanguage.English)
     : IStreamQuery<MessageClassification>, ILogDetails
 {
     /// <summary>
@@ -122,7 +130,7 @@ public sealed class ClassifyMessagesQueryHandler(
         using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var slots = new RequestSlots(Concurrency);
         var tasks = loaded
-            .Select(item => ClassifyAsync(target, item.Reference, item.Message, existing, slots, running.Token))
+            .Select(item => ClassifyAsync(target, item.Reference, item.Message, existing, query.Language, slots, running.Token))
             .ToList();
         try
         {
@@ -147,6 +155,7 @@ public sealed class ClassifyMessagesQueryHandler(
     /// <param name="reference">The message identifiers.</param>
     /// <param name="message">The message, or <see langword="null"/> when it is gone.</param>
     /// <param name="existing">The existing labels.</param>
+    /// <param name="language">The language new label names are written in.</param>
     /// <param name="slots">Limits the requests running at once and stops them after a general failure.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result.</returns>
@@ -156,6 +165,7 @@ public sealed class ClassifyMessagesQueryHandler(
         MessageReference reference,
         MailMessage? message,
         IReadOnlyList<Label> existing,
+        AiLanguage language,
         RequestSlots slots,
         CancellationToken cancellationToken)
     {
@@ -176,7 +186,7 @@ public sealed class ClassifyMessagesQueryHandler(
 
             var content = AiContentBuilder.Build(
                 message, Math.Min(target.Configuration.MaxInputCharacters, MaxBodyCharacters));
-            var instructions = AiPrompts.Classify([.. existing.Select(l => l.Name)], content.Tag);
+            var instructions = AiPrompts.Classify([.. existing.Select(l => l.Name)], content.Tag, language);
             var answer = new StringBuilder();
             await foreach (var part in answers.AskAsync(target, instructions, content.Text, cancellationToken))
             {
@@ -188,17 +198,17 @@ public sealed class ClassifyMessagesQueryHandler(
                 answer.Append(part.Text);
             }
 
-            var (ids, priority) = ClassificationParser.Parse(answer.ToString(), existing);
+            var (ids, newNames, priority) = ClassificationParser.Parse(answer.ToString(), existing);
             var added = ids.Where(id => message.Labels.All(l => l.Id != id)).ToList();
             if (priority == (message.AiPriority ?? MessagePriority.Normal))
             {
                 priority = null;
             }
 
-            var status = added.Count > 0 || priority is not null
+            var status = added.Count > 0 || newNames.Count > 0 || priority is not null
                 ? ClassificationStatus.Suggested
                 : ClassificationStatus.NoSuggestion;
-            return new MessageClassification(reference, status, added, priority);
+            return new MessageClassification(reference, status, added, priority) { NewLabelNames = newNames };
         }
         catch (AiException ex) when (ex.Failure is AiFailure.Rejected or AiFailure.Timeout or AiFailure.Unavailable or AiFailure.Unknown)
         {

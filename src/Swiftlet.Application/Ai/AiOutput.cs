@@ -22,6 +22,30 @@ public enum AiLanguage
 }
 
 /// <summary>
+/// Maps interface languages to <see cref="AiLanguage"/>.
+/// </summary>
+public static class AiLanguages
+{
+    /// <summary>
+    /// Gets the answer language that matches an interface language.
+    /// </summary>
+    /// <param name="code">The culture name of the interface, for example <c>zh-Hans</c>.</param>
+    /// <returns>Traditional or Simplified Chinese for a Chinese culture, otherwise English.</returns>
+    public static AiLanguage FromCultureName(string code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        if (code.StartsWith("zh-Hant", StringComparison.OrdinalIgnoreCase))
+        {
+            return AiLanguage.TraditionalChinese;
+        }
+
+        return code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
+            ? AiLanguage.SimplifiedChinese
+            : AiLanguage.English;
+    }
+}
+
+/// <summary>
 /// What a part of a streamed AI answer says.
 /// </summary>
 public enum AiOutputKind

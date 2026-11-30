@@ -288,6 +288,79 @@ public sealed class AiSettingsViewModelTests
     }
 
     /// <summary>
+    /// The automatic classification is stored with the other AI settings, and a file written before it existed reads as
+    /// off with label creation allowed.
+    /// </summary>
+    [Fact]
+    public void AppSettings_AutoClassify_IsReadBackAndDefaultsForOldFiles()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"swiftlet-ai-{Guid.NewGuid():N}.json");
+        try
+        {
+            var value = AiConfiguration.Default with { AutoClassifyNewMail = true, AutoCreateLabels = false };
+            new AppSettings(path).SetAi(value);
+
+            new AppSettings(path).Ai.Should().Be(value);
+
+            File.WriteAllText(
+                path,
+                """{"ai":{"isEnabled":true,"provider":"Claude","endpoint":"https://api.anthropic.com","model":"m","maxInputCharacters":8000,"confirmedDestination":"x"}}""");
+            var old = new AppSettings(path).Ai;
+            old.IsEnabled.Should().BeTrue();
+            old.AutoClassifyNewMail.Should().BeFalse();
+            old.AutoCreateLabels.Should().BeTrue();
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// The automatic classification can only be chosen with AI on, label creation only with the classification on.
+    /// </summary>
+    [Fact]
+    public void AutoClassify_Choices_FollowTheSwitchesAbove()
+    {
+        var viewModel = Create();
+        viewModel.CanChooseAutoClassify.Should().BeFalse();
+        viewModel.CanChooseAutoCreateLabels.Should().BeFalse();
+
+        viewModel.IsEnabled = true;
+        viewModel.CanChooseAutoClassify.Should().BeTrue();
+        viewModel.CanChooseAutoCreateLabels.Should().BeFalse();
+
+        viewModel.AutoClassifyNewMail = true;
+        viewModel.CanChooseAutoCreateLabels.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Saved automatic settings are shown again, and switching them on needs no question beyond the destination.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task SaveCommand_AutoClassify_IsSavedWithoutFurtherQuestion()
+    {
+        _settings.SetAi(AiConfiguration.Default with
+        {
+            IsEnabled = true,
+            ConfirmedDestination = "Claude|https://api.anthropic.com",
+            AutoCreateLabels = false,
+        });
+        var viewModel = Create();
+        viewModel.AutoCreateLabels.Should().BeFalse();
+        viewModel.AutoClassifyNewMail = true;
+        viewModel.AutoCreateLabels = true;
+        viewModel.ApiKey = "key";
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        _dialogs.Confirmations.Should().BeEmpty("the destination was agreed to before and ticking the box is the agreement");
+        _dispatcher.Sent<SaveAiSettingsCommand>().Should().ContainSingle().Which.Should().Match<SaveAiSettingsCommand>(c =>
+            c.AutoClassifyNewMail && c.AutoCreateLabels);
+    }
+
+    /// <summary>
     /// Missing or unusable stored values leave AI switched off without losing the other settings.
     /// </summary>
     /// <param name="stored">The stored member.</param>

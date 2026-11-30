@@ -6,17 +6,27 @@ namespace Swiftlet.Application.Ai;
 
 /// <summary>
 /// Reads the classification a model answered with. Models often wrap the JSON in other text, and what they name is not
-/// trusted: only existing labels and the known priorities come out.
+/// trusted: only existing labels, the known priorities and a few well-formed new label names come out.
 /// </summary>
 public static class ClassificationParser
 {
+    /// <summary>
+    /// The most new label names accepted for one message.
+    /// </summary>
+    public const int MaxNewLabels = 2;
+
     /// <summary>
     /// Reads an answer.
     /// </summary>
     /// <param name="answer">The text of the model.</param>
     /// <param name="labels">The existing labels.</param>
-    /// <returns>The suggested label identifiers and priority; both empty when the answer cannot be read.</returns>
-    public static (IReadOnlyList<Guid> LabelIds, MessagePriority? Priority) Parse(string answer, IReadOnlyList<Label> labels)
+    /// <returns>
+    /// The suggested label identifiers, names of labels that do not exist yet, and priority; all empty when the answer
+    /// cannot be read.
+    /// </returns>
+    public static (IReadOnlyList<Guid> LabelIds, IReadOnlyList<string> NewLabelNames, MessagePriority? Priority) Parse(
+        string answer,
+        IReadOnlyList<Label> labels)
     {
         ArgumentNullException.ThrowIfNull(answer);
         ArgumentNullException.ThrowIfNull(labels);
@@ -36,7 +46,7 @@ public static class ClassificationParser
             }
         }
 
-        return ([], null);
+        return ([], [], null);
     }
 
     /// <summary>
@@ -45,9 +55,11 @@ public static class ClassificationParser
     /// <param name="root">The object.</param>
     /// <param name="labels">The existing labels.</param>
     /// <returns>The suggestion.</returns>
-    private static (IReadOnlyList<Guid> LabelIds, MessagePriority? Priority) Read(JsonElement root, IReadOnlyList<Label> labels)
+    private static (IReadOnlyList<Guid> LabelIds, IReadOnlyList<string> NewLabelNames, MessagePriority? Priority) Read(
+        JsonElement root,
+        IReadOnlyList<Label> labels)
     {
-        List<Guid> ids = [];
+        var ids = new List<Guid>();
         if (root.TryGetProperty("labels", out var names) && names.ValueKind == JsonValueKind.Array)
         {
             var wanted = names.EnumerateArray()
@@ -55,6 +67,34 @@ public static class ClassificationParser
                 .Select(n => n.GetString()!.Trim())
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             ids = [.. labels.Where(l => wanted.Contains(l.Name)).Select(l => l.Id)];
+        }
+
+        var newNames = new List<string>();
+        if (root.TryGetProperty("newLabels", out var proposed) && proposed.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var entry in proposed.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.String))
+            {
+                var name = NormalizeNewName(entry.GetString()!);
+                if (name is null)
+                {
+                    continue;
+                }
+
+                // A model sometimes proposes a label that exists; that is a plain choice of the existing one.
+                var known = labels.FirstOrDefault(
+                    l => string.Equals(LabelPath.Normalize(l.Name), name, StringComparison.OrdinalIgnoreCase));
+                if (known is not null)
+                {
+                    if (!ids.Contains(known.Id))
+                    {
+                        ids.Add(known.Id);
+                    }
+                }
+                else if (newNames.Count < MaxNewLabels && !newNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    newNames.Add(name);
+                }
+            }
         }
 
         MessagePriority? priority = null;
@@ -69,6 +109,23 @@ public static class ClassificationParser
             };
         }
 
-        return (ids, priority);
+        return (ids, newNames, priority);
+    }
+
+    /// <summary>
+    /// Checks a proposed label name the way a label is stored.
+    /// </summary>
+    /// <param name="raw">The name the model gave.</param>
+    /// <returns>The normalized name, or <see langword="null"/> when it is empty, too long or has control characters.</returns>
+    private static string? NormalizeNewName(string raw)
+    {
+        // A name made of separators only has no level to name.
+        if (string.IsNullOrWhiteSpace(raw.Replace(LabelPath.Separator, ' ')) || raw.Any(char.IsControl))
+        {
+            return null;
+        }
+
+        var name = LabelPath.Normalize(raw);
+        return name.Length is > 0 and <= Label.MaxNameLength ? name : null;
     }
 }
