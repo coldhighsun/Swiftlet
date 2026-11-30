@@ -75,7 +75,8 @@ internal static class ImageScaler
         {
             canvas.Clear(transparent ? SKColors.Transparent : SKColors.White);
             canvas.SetMatrix(Upright(origin, target.Width, target.Height));
-            canvas.DrawBitmap(resized ?? source, 0, 0);
+            using var image = SKImage.FromBitmap(resized ?? source);
+            canvas.DrawImage(image, 0, 0, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         }
 
         var format = transparent ? SKEncodedImageFormat.Png : SKEncodedImageFormat.Jpeg;
