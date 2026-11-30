@@ -3400,11 +3400,17 @@ public class MainWindowViewModelTests
         await scenario.StartAsync();
         var before = scenario.Dispatcher.Sent<SyncFolderCommand>().Count(c => c.FolderId == scenario.Sent.Id);
         var gate = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        scenario.Dispatcher.OnAsync<SyncFolderCommand>((_, _) => gate.Task);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scenario.Dispatcher.OnAsync<SyncFolderCommand>((_, _) =>
+        {
+            started.TrySetResult();
+            return gate.Task;
+        });
         var batch = new DeletionProgressEventArgs(scenario.Account.Id, 1, 5, false, null, false, scenario.Sent.Id);
 
         scenario.SyncEvents.RaiseDeletion(batch);
         await Task.WhenAll(scenario.UiThread.Invocations);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         scenario.SyncEvents.RaiseDeletion(batch);
         await Task.WhenAll(scenario.UiThread.Invocations);
         var whileRunning = scenario.Dispatcher.Sent<SyncFolderCommand>().Count(c => c.FolderId == scenario.Sent.Id);
