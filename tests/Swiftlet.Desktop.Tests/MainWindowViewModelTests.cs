@@ -925,6 +925,26 @@ public class MainWindowViewModelTests
     }
 
     /// <summary>
+    /// After a confirmed deletion the view is asked to give the keyboard focus back to the message list.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task DeleteSelected_Confirmed_RequestsMessageListFocus()
+    {
+        var scenario = new Scenario();
+        scenario.Dialogs.ConfirmResult = true;
+        scenario.Dispatcher.On<DeleteMessagesCommand>(c => c.Messages.Count);
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+        var requests = 0;
+        scenario.ViewModel.MessageListFocusRequested += (_, _) => requests++;
+
+        await scenario.ViewModel.DeleteSelectedCommand.ExecuteAsync(null);
+
+        requests.Should().BeGreaterThan(0);
+    }
+
+    /// <summary>
     /// The first folder is listed while the unread counts are still being read.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>

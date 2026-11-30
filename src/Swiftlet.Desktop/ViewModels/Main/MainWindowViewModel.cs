@@ -852,6 +852,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public event EventHandler? ActivationRequested;
 
     /// <summary>
+    /// Raised when messages left the list, so the view can give the keyboard focus back to the list (the focused row was
+    /// removed, and without focus the Delete key would do nothing on the next message).
+    /// </summary>
+    public event EventHandler? MessageListFocusRequested;
+
+    /// <summary>
     /// Lists the messages exchanged with the person behind an address.
     /// </summary>
     /// <param name="address">The address.</param>
@@ -1130,6 +1136,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         // Fills the page up again, and brings the messages back if they could not be queued.
         await ReloadViewAsync();
+
+        // The reload may have replaced the rows again, taking the focus with them.
+        MessageListFocusRequested?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -1559,6 +1568,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             SelectedMessage = next;
         }
+
+        MessageListFocusRequested?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>

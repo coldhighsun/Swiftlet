@@ -32,6 +32,11 @@ public partial class MainWindow : Window
     private readonly AttachmentHoverController _attachmentHover;
 
     /// <summary>
+    /// Whether the message list still has to take the keyboard focus once the window is active again.
+    /// </summary>
+    private bool _focusListOnActivation;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class.
     /// </summary>
     public MainWindow()
@@ -43,11 +48,73 @@ public partial class MainWindow : Window
         AccountTreeBehavior.Attach(FolderTree, AccountDropLine, (node, index) => (DataContext as MainWindowViewModel)?.MoveAccountAsync(node, index) ?? Task.CompletedTask);
         Opened += OnOpenedAsync;
         Closed += OnClosed;
+        Activated += OnActivated;
 
         // Tunnelling runs before the list changes its selection, which is what the view model has to know in advance.
         MessageList.AddHandler(PointerPressedEvent, OnMessagePressed, RoutingStrategies.Tunnel);
 
         _attachmentHover = AttachmentHoverBehavior.Attach(this, () => DataContext as MainWindowViewModel);
+    }
+
+    /// <summary>
+    /// Follows the view model, so the list can take back the keyboard focus after rows were removed.
+    /// </summary>
+    /// <param name="e">The event arguments.</param>
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.MessageListFocusRequested -= OnMessageListFocusRequested;
+            viewModel.MessageListFocusRequested += OnMessageListFocusRequested;
+        }
+    }
+
+    /// <summary>
+    /// Gives the keyboard focus to the message list, unless the user is typing somewhere else. The window may still be
+    /// inactive while the confirmation dialog closes, so the focus is set again once it is activated.
+    /// </summary>
+    /// <param name="sender">The view model.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnMessageListFocusRequested(object? sender, EventArgs e)
+    {
+        _focusListOnActivation = true;
+
+        // Posted, because the dialog that asked for the deletion hands the focus back to the window as it closes.
+        Dispatcher.UIThread.Post(FocusMessageList, DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// Focuses the message list when a deletion asked for it and the user is not typing in a text box.
+    /// </summary>
+    private void FocusMessageList()
+    {
+        if (FocusManager?.GetFocusedElement() is TextBox)
+        {
+            _focusListOnActivation = false;
+            return;
+        }
+
+        // Focus the selected row (the focused row is what the key binding of the list sees); fall back to the list itself.
+        var container = MessageList.SelectedItem is { } selected ? MessageList.ContainerFromItem(selected) : null;
+        _ = container?.Focus() ?? MessageList.Focus();
+        if (IsActive)
+        {
+            _focusListOnActivation = false;
+        }
+    }
+
+    /// <summary>
+    /// Completes a focus request that arrived while the window was inactive (the dialog was still closing).
+    /// </summary>
+    /// <param name="sender">The window.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnActivated(object? sender, EventArgs e)
+    {
+        if (_focusListOnActivation)
+        {
+            Dispatcher.UIThread.Post(FocusMessageList, DispatcherPriority.Background);
+        }
     }
 
     /// <summary>
@@ -191,6 +258,11 @@ public partial class MainWindow : Window
     /// <param name="e">The event arguments.</param>
     private void OnClosed(object? sender, EventArgs e)
     {
+        if (DataContext is MainWindowViewModel closing)
+        {
+            closing.MessageListFocusRequested -= OnMessageListFocusRequested;
+        }
+
         _refreshTimer?.Stop();
         _attachmentHover.Leave();
         (DataContext as MainWindowViewModel)?.Dispose();
