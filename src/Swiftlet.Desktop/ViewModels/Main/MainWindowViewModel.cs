@@ -60,6 +60,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly Dictionary<Guid, int> _unreadVersions = [];
 
     /// <summary>
+    /// Whether the label counts are being read; guarded by <see cref="_labelStatsGate"/>.
+    /// </summary>
+    private bool _labelStatsRunning;
+
+    /// <summary>
+    /// Whether another read of the label counts was asked for while one was running; guarded by <see cref="_labelStatsGate"/>.
+    /// </summary>
+    private bool _labelStatsAgain;
+
+    /// <summary>
+    /// Guards the flags of the label count refresh, which may be asked for from any thread.
+    /// </summary>
+    private readonly object _labelStatsGate = new();
+
+    /// <summary>
     /// The clock that spaces out folder checks.
     /// </summary>
     private readonly TimeProvider _timeProvider;
@@ -706,12 +721,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAccountPageShown))]
+    [NotifyPropertyChangedFor(nameof(IsInfoPageShown))]
     public partial AccountPageViewModel? AccountPage { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether the account page is shown.
     /// </summary>
     public bool IsAccountPageShown => AccountPage is not null;
+
+    /// <summary>
+    /// Gets or sets the overview page of the "Labels" node, which takes the place of the message list and the reading
+    /// pane; <see langword="null"/> unless that node is selected.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLabelsPageShown))]
+    [NotifyPropertyChangedFor(nameof(IsInfoPageShown))]
+    public partial LabelsPageViewModel? LabelsPage { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the labels page is shown.
+    /// </summary>
+    public bool IsLabelsPageShown => LabelsPage is not null;
+
+    /// <summary>
+    /// Gets a value indicating whether a page replaces the message list and the reading pane: the account or labels page.
+    /// </summary>
+    public bool IsInfoPageShown => AccountPage is not null || LabelsPage is not null;
 
     /// <summary>
     /// Gets or sets the selected message.
@@ -1388,6 +1423,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             // The dialog may have created labels.
             await GuardedAsync("Error_SetLabel", ReloadLabelsAsync);
+
+            // Existing labels may have been applied, which leaves the label tree as it is.
+            StartLabelStatsRefresh();
             await ReloadViewAsync();
         }
     }
@@ -1520,6 +1558,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         RebuildLabelChoices();
+        StartLabelStatsRefresh();
         if (failed)
         {
             StatusText = _localizer["Error_SetLabel"];
@@ -2018,6 +2057,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         item.RefreshLabels();
+        StartLabelStatsRefresh();
         if (!assigned && SelectedNode is LabelNodeViewModel node && node.Label.Id == choice.Label.Id)
         {
             // The label view lists messages carrying the label, so the message no longer belongs there.
@@ -2180,6 +2220,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         AccountPage?.Refresh();
+        LabelsPage?.Refresh();
         NewMail?.Refresh();
         AiAssist?.RefreshLanguage();
     }
@@ -2776,6 +2817,132 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void StartUnreadRefresh(Guid accountId)
     {
         _unreadTask = Task.WhenAll(_unreadTask, RefreshUnreadAsync(accountId));
+
+        // A message read or deleted may carry labels.
+        StartLabelStatsRefresh();
+    }
+
+    /// <summary>
+    /// Starts re-reading the message counts of the labels; waited for together with the unread counts.
+    /// </summary>
+    private void StartLabelStatsRefresh()
+    {
+        _unreadTask = Task.WhenAll(_unreadTask, RefreshLabelStatsAsync());
+    }
+
+    /// <summary>
+    /// Shows the overview page of the "Labels" node, keeping it when it is already shown.
+    /// </summary>
+    /// <param name="section">The "Labels" node.</param>
+    private void ShowLabelsPage(LabelSectionNodeViewModel section)
+    {
+        if (LabelsPage?.Section != section)
+        {
+            LabelsPage = new LabelsPageViewModel(section, _localizer, ManageLabelsCommand, SelectLabelNodeCommand);
+        }
+
+        LabelsPage.Refresh();
+        StartLabelStatsRefresh();
+    }
+
+    /// <summary>
+    /// Selects a label node in the tree, for the rows of the labels page.
+    /// </summary>
+    /// <param name="node">The label node.</param>
+    [RelayCommand]
+    private void SelectLabelNode(LabelNodeViewModel? node)
+    {
+        if (node is not null)
+        {
+            SelectedNode = node;
+        }
+    }
+
+    /// <summary>
+    /// Re-reads the message counts of every label and shows them on the nodes of the label tree. Runs one at a time; a
+    /// request that comes in meanwhile makes it read once more, so the last change is always shown.
+    /// </summary>
+    /// <returns>A task that completes when the counts are shown or the failure is logged.</returns>
+    private async Task RefreshLabelStatsAsync()
+    {
+        lock (_labelStatsGate)
+        {
+            if (_labelStatsRunning)
+            {
+                _labelStatsAgain = true;
+                return;
+            }
+
+            _labelStatsRunning = true;
+        }
+
+        try
+        {
+            bool again;
+            do
+            {
+                lock (_labelStatsGate)
+                {
+                    _labelStatsAgain = false;
+                }
+
+                if (_labelSection is { Children.Count: > 0 })
+                {
+                    // Database calls complete synchronously, so they are moved off the UI thread.
+                    var stats = await Task.Run(() => _dispatcher.SendAsync(new GetLabelStatsQuery()));
+                    ApplyLabelStats(stats);
+                }
+
+                lock (_labelStatsGate)
+                {
+                    again = _labelStatsAgain;
+                }
+            }
+            while (again);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The badges are a hint; the old ones stay, and the next reload tries again.
+            _logger.LogWarning(ex, "Counting the messages of the labels failed");
+        }
+        finally
+        {
+            lock (_labelStatsGate)
+            {
+                _labelStatsRunning = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Writes label counts onto the nodes of the current label tree; a group or the section counts each message once.
+    /// </summary>
+    /// <param name="stats">The counts.</param>
+    private void ApplyLabelStats(LabelStats stats)
+    {
+        if (_labelSection is null)
+        {
+            return;
+        }
+
+        ApplyLabelStats(_labelSection, stats);
+        LabelsPage?.Refresh();
+    }
+
+    /// <summary>
+    /// Writes the counts of a node and of everything below it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="stats">The counts.</param>
+    private static void ApplyLabelStats(LabelTreeNode node, LabelStats stats)
+    {
+        var count = stats.CountDistinct(LabelTreeBuilder.Labels(node).Select(n => n.Label.Id));
+        node.TotalCount = count.Total;
+        node.UnreadCount = count.Unread;
+        foreach (var child in node.Children)
+        {
+            ApplyLabelStats(child, stats);
+        }
     }
 
     /// <summary>
@@ -2857,6 +3024,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         var selectedLabelId = (SelectedNode as LabelNodeViewModel)?.Label.Id;
+        var sectionSelected = SelectedNode is LabelSectionNodeViewModel;
         if (_labelSection is not null)
         {
             TreeRoots.Remove(_labelSection);
@@ -2874,10 +3042,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             // A label that no longer exists leaves no selection, which the caller replaces with the unified inbox.
             SelectedNode = LabelNodes.FirstOrDefault(n => n.Label.Id == id);
         }
-        else if (SelectedNode is LabelGroupNodeViewModel or LabelSectionNodeViewModel)
+        else if (sectionSelected)
+        {
+            // The overview page stays up; it now belongs to the new section node.
+            SelectedNode = section;
+        }
+        else if (SelectedNode is LabelGroupNodeViewModel)
         {
             SelectedNode = null;
         }
+
+        // The new nodes know no counts yet.
+        StartLabelStatsRefresh();
     }
 
     /// <summary>
@@ -2933,6 +3109,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             AccountPage = null;
         }
 
+        if (node is not LabelSectionNodeViewModel)
+        {
+            LabelsPage = null;
+        }
+
         if (node is not (FolderNodeViewModel or UnifiedInboxNodeViewModel or LabelNodeViewModel))
         {
             _hasMore = false;
@@ -2941,6 +3122,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (node is AccountNodeViewModel account)
             {
                 await ShowAccountPageAsync(account);
+            }
+            else if (node is LabelSectionNodeViewModel section)
+            {
+                ShowLabelsPage(section);
             }
 
             return;

@@ -84,7 +84,7 @@
           <TextBlock Classes="section" Text="Swiftlet" VerticalAlignment="Center" />
         </StackPanel>
         <Grid x:Name="SearchBar" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" MaxWidth="560"
-              VerticalAlignment="Center" IsVisible="{Binding !IsAccountPageShown}">
+              VerticalAlignment="Center" IsVisible="{Binding !IsInfoPageShown}">
           <TextBox Classes="search" PlaceholderText="{loc:Loc Search_Placeholder}" Text="{Binding SearchText}"
                    chrome:WindowDecorationProperties.ElementRole="User">
             <TextBox.InnerLeftContent>
@@ -221,7 +221,11 @@
                     </ContextMenu>
                   </Grid.ContextMenu>
                   <PathIcon Data="{StaticResource Icon.Tag}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <DockPanel Grid.Column="1" HorizontalAlignment="Left">
+                    <TextBlock DockPanel.Dock="Right" Classes="caption badge" ctl:Entrance.Effect="Pop" Text="{Binding UnreadText}" IsVisible="{Binding HasUnread}"
+                               Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding DisplayName}" Classes.unread="{Binding HasUnread}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
                 </Grid>
               </TreeDataTemplate>
               <TreeDataTemplate DataType="main:LabelGroupNodeViewModel" ItemsSource="{Binding Children}">
@@ -237,7 +241,11 @@
                     </ContextMenu>
                   </Grid.ContextMenu>
                   <PathIcon Data="{StaticResource Icon.Tag}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <DockPanel Grid.Column="1" HorizontalAlignment="Left">
+                    <TextBlock DockPanel.Dock="Right" Classes="caption badge" ctl:Entrance.Effect="Pop" Text="{Binding UnreadText}" IsVisible="{Binding HasUnread}"
+                               Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding DisplayName}" Classes.unread="{Binding HasUnread}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
                 </Grid>
               </TreeDataTemplate>
               <TreeDataTemplate DataType="main:LabelNodeViewModel" ItemsSource="{Binding Children}">
@@ -253,7 +261,11 @@
                     </ContextMenu>
                   </Grid.ContextMenu>
                   <Border Width="10" Height="10" Margin="3,0" CornerRadius="5" Background="{Binding Brush}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <DockPanel Grid.Column="1" HorizontalAlignment="Left">
+                    <TextBlock DockPanel.Dock="Right" Classes="caption badge" ctl:Entrance.Effect="Pop" Text="{Binding UnreadText}" IsVisible="{Binding HasUnread}"
+                               Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding DisplayName}" Classes.unread="{Binding HasUnread}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
                 </Grid>
               </TreeDataTemplate>
               <DataTemplate DataType="main:FolderNodeViewModel">
@@ -287,7 +299,7 @@
 
       <GridSplitter Grid.Column="1" Width="8" />
 
-      <Border x:Name="MessagePane" Grid.Column="2" Classes="pane" IsVisible="{Binding !IsAccountPageShown}">
+      <Border x:Name="MessagePane" Grid.Column="2" Classes="pane" IsVisible="{Binding !IsInfoPageShown}">
         <DockPanel>
           <!-- The height is limited so the list stays usable in a low window; the conditions scroll, the buttons stay. -->
           <Border x:Name="SearchFilters" KeyDown="OnSearchFiltersKeyDown" DockPanel.Dock="Top" Classes="card filters" ctl:Entrance.Effect="SlideDown" IsVisible="{Binding Filter.IsExpanded}">
@@ -542,9 +554,9 @@
         </DockPanel>
       </Border>
 
-      <GridSplitter Grid.Column="3" Width="8" IsVisible="{Binding !IsAccountPageShown}" />
+      <GridSplitter Grid.Column="3" Width="8" IsVisible="{Binding !IsInfoPageShown}" />
 
-      <Border x:Name="ReaderPane" Grid.Column="4" Classes="pane" IsVisible="{Binding !IsAccountPageShown}">
+      <Border x:Name="ReaderPane" Grid.Column="4" Classes="pane" IsVisible="{Binding !IsInfoPageShown}">
         <DockPanel>
           <Border x:Name="NewMailBar" ctl:Entrance.Effect="Fade" DockPanel.Dock="Top" Padding="12,4" Background="{DynamicResource Brush.AccentSubtle}"
                   BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border}" IsVisible="{Binding NewMail, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -641,6 +653,18 @@
           <ContentControl.ContentTemplate>
             <DataTemplate DataType="main:AccountPageViewModel">
               <views:AccountPage />
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+      </Border>
+
+      <!-- The overview of the "Labels" node, in the same place. -->
+      <Border x:Name="LabelsPane" Classes="pane page" ctl:Entrance.Effect="Fade" Grid.Column="2" Grid.ColumnSpan="3"
+              IsVisible="{Binding IsLabelsPageShown}">
+        <ContentControl Content="{Binding LabelsPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+          <ContentControl.ContentTemplate>
+            <DataTemplate DataType="main:LabelsPageViewModel">
+              <views:LabelsPage />
             </DataTemplate>
           </ContentControl.ContentTemplate>
         </ContentControl>

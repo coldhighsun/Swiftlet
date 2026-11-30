@@ -230,6 +230,15 @@
   <data name="Labels_Title" xml:space="preserve"><value>Manage labels</value></data>
   <data name="Labels_Add" xml:space="preserve"><value>Add</value></data>
   <data name="Labels_Empty" xml:space="preserve"><value>No labels yet. Add one above.</value></data>
+  <data name="LabelsPage_Title" xml:space="preserve"><value>Labels</value></data>
+  <data name="LabelsPage_Summary" xml:space="preserve"><value>Sort the mail of all your accounts with colored labels.</value></data>
+  <data name="LabelsPage_Manage" xml:space="preserve"><value>Manage labels…</value></data>
+  <data name="LabelsPage_Labels" xml:space="preserve"><value>Labels</value></data>
+  <data name="LabelsPage_LabeledMessages" xml:space="preserve"><value>Labeled messages</value></data>
+  <data name="LabelsPage_Unread" xml:space="preserve"><value>Unread</value></data>
+  <data name="LabelsPage_ColumnLabel" xml:space="preserve"><value>Label</value></data>
+  <data name="LabelsPage_Empty" xml:space="preserve"><value>No labels yet. Choose “Manage labels…” to add one.</value></data>
+  <data name="LabelsPage_Hint" xml:space="preserve"><value>Labels are kept on this computer only and are not synced to the mail server. Counts cover downloaded mail; in the totals a message with several labels is counted once.</value></data>
   <data name="Labels_NamePlaceholder" xml:space="preserve"><value>New label name</value></data>
   <data name="Labels_ErrorDuplicate" xml:space="preserve"><value>A label with this name already exists.</value></data>
   <data name="Labels_ErrorInvalid" xml:space="preserve"><value>The label name must not be empty or longer than 50 characters.</value></data>

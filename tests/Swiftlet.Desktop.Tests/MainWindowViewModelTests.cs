@@ -58,6 +58,8 @@ public class MainWindowViewModelTests
                 .GroupBy(m => m.FolderId)
                 .Select(g => new FolderMessageCount(g.Key, g.Count(), g.Count(m => !m.IsRead)))
                 .ToList());
+            Dispatcher.On<GetLabelStatsQuery>(_ => new LabelStats(Messages.SelectMany(m =>
+                m.Labels.Select(l => new LabeledMessageState(l.Id, m.Id, m.IsRead)))));
             Dispatcher.On<GetAccountSyncStatusQuery>(_ => SyncStatus);
             Dispatcher.On<GetMessagesQuery>(q => q.FolderId == Inbox.Id ? Messages.OrderByDescending(m => m.SentAt).ToList() : []);
             Dispatcher.On<SearchMessagesQuery>(q => Messages.Where(m => m.Subject.Contains(q.Criteria.Text, StringComparison.Ordinal)).ToList());

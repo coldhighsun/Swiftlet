@@ -1,5 +1,6 @@
 using Mediator;
 using Swiftlet.Application.Logging;
+using Swiftlet.Application.Messages;
 using Swiftlet.Domain.Accounts;
 using Swiftlet.Domain.Folders;
 using Swiftlet.Domain.Messages;
@@ -95,6 +96,25 @@ public sealed class GetUnreadCountsQueryHandler(IMessageRepository messages)
     {
         ArgumentNullException.ThrowIfNull(query);
         return await messages.CountUnreadByFolderAsync(query.AccountId, cancellationToken);
+    }
+}
+
+/// <summary>
+/// Gets the message counts of the labels.
+/// </summary>
+public sealed record GetLabelStatsQuery : IQuery<LabelStats>;
+
+/// <summary>
+/// Handles <see cref="GetLabelStatsQuery"/>.
+/// </summary>
+/// <param name="messages">The message repository.</param>
+public sealed class GetLabelStatsQueryHandler(IMessageRepository messages) : IQueryHandler<GetLabelStatsQuery, LabelStats>
+{
+    /// <inheritdoc />
+    public async ValueTask<LabelStats> Handle(GetLabelStatsQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return new LabelStats(await messages.GetLabeledMessageStatesAsync(cancellationToken));
     }
 }
 

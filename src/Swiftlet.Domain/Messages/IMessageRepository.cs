@@ -180,6 +180,14 @@ public interface IMessageRepository
     Task<IReadOnlyList<FolderMessageCount>> CountByFolderAsync(Guid accountId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gets every label link of the cached messages of all accounts with the message's read state, leaving out messages
+    /// queued for deletion or a move and links of messages that are not cached.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>One entry per label link, in no particular order.</returns>
+    Task<IReadOnlyList<LabeledMessageState>> GetLabeledMessageStatesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Gets the recipients of every cached message in the Sent folders of all accounts, without loading the messages.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
