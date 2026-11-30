@@ -2216,6 +2216,64 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies selecting the "Labels" node shows the overview page in place of the list, and that labels with unread mail
+    /// get a badge and a bold name in the tree.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_LabelsNode_ShowsOverviewPageAndBoldUnreadLabels()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                foreach (var language in (string[])["en", "zh-Hans"])
+                {
+                    LocalizationManager.Instance.SetPreference(language);
+                    var scenario = new MainWindowViewModelTests.Scenario();
+                    scenario.Localizer.SetPreference(language);
+                    var work = Swiftlet.Domain.Labels.Label.Create("Work", "#E53935");
+                    var projects = Swiftlet.Domain.Labels.Label.Create("Work/Projects", "#1E88E5");
+                    var travel = Swiftlet.Domain.Labels.Label.Create("Travel", "#43A047");
+                    scenario.Dispatcher.On<Swiftlet.Application.Labels.GetLabelsQuery>(_ => (IReadOnlyList<Swiftlet.Domain.Labels.Label>)new List<Swiftlet.Domain.Labels.Label> { work, projects, travel });
+                    scenario.Messages[0].AddLabel(work);
+                    scenario.Messages[0].AddLabel(projects);
+                    scenario.Messages[1].AddLabel(travel);
+                    scenario.Messages[1].SetRead(true);
+                    await scenario.StartAsync();
+                    var window = new MainWindow { DataContext = scenario.ViewModel };
+                    Render(window, $"main-window-labels-tree-{language}", language);
+                    window.UpdateLayout();
+
+                    var badges = window.GetVisualDescendants().OfType<TextBlock>()
+                        .Where(t => t.Classes.Contains("badge") && t.IsVisible).ToList();
+                    badges.Should().NotBeEmpty();
+                    var bold = window.GetVisualDescendants().OfType<TextBlock>()
+                        .Where(t => t.Classes.Contains("unread") && (t.Text is "Work" or "Projects")).ToList();
+                    bold.Should().NotBeEmpty("a label with unread mail is drawn bold");
+                    window.GetVisualDescendants().OfType<TextBlock>()
+                        .Where(t => t.Text == "Travel").Should().OnlyContain(t => !t.Classes.Contains("unread"));
+
+                    scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelSection;
+                    await scenario.ViewModel.WhenIdleAsync();
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+
+                    var pane = window.FindControl<Border>("LabelsPane")!;
+                    pane.IsVisible.Should().BeTrue();
+                    window.FindControl<Border>("MessagePane")!.IsVisible.Should().BeFalse();
+                    window.FindControl<Border>("ReaderPane")!.IsVisible.Should().BeFalse();
+                    window.FindControl<Border>("AccountPane")!.IsVisible.Should().BeFalse();
+                    window.FindControl<Grid>("SearchBar")!.IsVisible.Should().BeFalse();
+                    var page = pane.GetVisualDescendants().OfType<LabelsPage>().Should().ContainSingle().Subject;
+                    page.GetVisualDescendants().OfType<Button>().Should().Contain(b => b.Command == scenario.ViewModel.LabelsPage!.ManageCommand);
+                    Snapshot(window, $"main-window-labels-page-{language}");
+                    window.Close();
+                }
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies the "Labels" row stays without labels, draws no expand arrow, and its menu opens the label manager.
     /// </summary>
     [Fact]

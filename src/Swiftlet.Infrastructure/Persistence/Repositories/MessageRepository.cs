@@ -211,6 +211,38 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
             .ToListAsync(cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<LabeledMessageState>> GetLabeledMessageStatesAsync(CancellationToken cancellationToken = default)
+    {
+        var links = await LinksOfExistingAccounts()
+            .Select(l => new { l.AccountId, l.MessageId, l.LabelId })
+            .ToListAsync(cancellationToken);
+
+        var result = new List<LabeledMessageState>(links.Count);
+        foreach (var byAccount in links.GroupBy(l => l.AccountId))
+        {
+            var context = await contexts.GetAsync(byAccount.Key, cancellationToken);
+            var labelsOfMessage = byAccount.ToLookup(l => l.MessageId, l => l.LabelId);
+            foreach (var batch in labelsOfMessage.Select(g => g.Key).Chunk(BatchSize))
+            {
+                // Only the read flag is read, so no body is touched.
+                var states = await context.Messages
+                    .Where(m => !m.IsDeletePending && batch.Contains(m.Id))
+                    .Select(m => new { m.Id, m.IsRead })
+                    .ToListAsync(cancellationToken);
+                foreach (var state in states)
+                {
+                    foreach (var labelId in labelsOfMessage[state.Id])
+                    {
+                        result.Add(new LabeledMessageState(labelId, state.Id, state.IsRead));
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// Builds the query counting unread messages per folder; <c>IX_Messages_Unread</c> covers it, so no row is read.
     /// </summary>
@@ -757,6 +789,18 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
     private async Task<List<Guid>> GetAccountIdsAsync(CancellationToken cancellationToken)
     {
         return await global.Accounts.AsNoTracking().Select(a => a.Id).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Builds the query of the label links whose account still exists. Removing an account cleans up its links only best
+    /// effort, and opening the database of an account creates the file, so a left-over link must never lead to one.
+    /// </summary>
+    /// <returns>The untracked query.</returns>
+    private IQueryable<MessageLabel> LinksOfExistingAccounts()
+    {
+        return global.MessageLabels
+            .AsNoTracking()
+            .Where(l => global.Accounts.Any(a => a.Id == l.AccountId));
     }
 
     /// <summary>

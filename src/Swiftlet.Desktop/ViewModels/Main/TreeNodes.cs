@@ -288,6 +288,30 @@ public abstract partial class LabelTreeNode(string path) : ObservableObject
     public partial bool IsExpanded { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets the number of unread messages carrying the label, or any label below the node.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UnreadText))]
+    [NotifyPropertyChangedFor(nameof(HasUnread))]
+    public partial int UnreadCount { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of messages carrying the label, or any label below the node.
+    /// </summary>
+    [ObservableProperty]
+    public partial int TotalCount { get; set; }
+
+    /// <summary>
+    /// Gets the badge text.
+    /// </summary>
+    public string UnreadText => UnreadBadge.Format(UnreadCount);
+
+    /// <summary>
+    /// Gets a value indicating whether the badge is shown.
+    /// </summary>
+    public bool HasUnread => UnreadCount > 0;
+
+    /// <summary>
     /// Raised when the user expands or collapses the node; not raised by <see cref="SetExpandedSilently"/>.
     /// </summary>
     public event EventHandler? ExpandedChanged;

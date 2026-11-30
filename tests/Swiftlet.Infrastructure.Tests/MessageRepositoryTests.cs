@@ -387,6 +387,127 @@ public class MessageRepositoryTests
     }
 
     /// <summary>
+    /// Verifies the label links come back with the read state of their message, across accounts, once per label.
+    /// </summary>
+    [Fact]
+    public async Task GetLabeledMessageStatesAsync_TwoAccountsAndLabels_ReturnsOneEntryPerLinkWithReadState()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account1, inbox1) = await db.SeedAccountAsync(ct);
+        var (account2, inbox2) = await db.SeedAccountAsync(ct);
+        var work = Label.Create("Work", "#112233");
+        var travel = Label.Create("Travel", "#445566");
+        db.Context.Labels.AddRange(work, travel);
+        await db.Context.SaveChangesAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        var unread = Build(account1, inbox1, 1, "unread", "b", now);
+        var read = Build(account2, inbox2, 1, "read", "b", now);
+        var plain = Build(account1, inbox1, 2, "plain", "b", now);
+        read.SetRead(true);
+        unread.AddLabel(work);
+        unread.AddLabel(travel);
+        read.AddLabel(work);
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync([unread, read, plain], ct);
+        await repository.SaveLabelsAsync(unread, ct);
+        await repository.SaveLabelsAsync(read, ct);
+
+        await using var verify = db.CreateVerifier();
+        var states = await verify.Messages().GetLabeledMessageStatesAsync(ct);
+
+        states.Should().HaveCount(3);
+        states.Should().Contain(new LabeledMessageState(work.Id, unread.Id, false));
+        states.Should().Contain(new LabeledMessageState(travel.Id, unread.Id, false));
+        states.Should().Contain(new LabeledMessageState(work.Id, read.Id, true));
+    }
+
+    /// <summary>
+    /// Verifies the label stats query counts a message with two labels once for both together.
+    /// </summary>
+    [Fact]
+    public async Task GetLabelStatsQuery_MessageWithTwoLabels_IsCountedOnceForTheGroup()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, inbox) = await db.SeedAccountAsync(ct);
+        var work = Label.Create("Work", "#112233");
+        var travel = Label.Create("Travel", "#445566");
+        db.Context.Labels.AddRange(work, travel);
+        await db.Context.SaveChangesAsync(ct);
+        var message = Build(account, inbox, 1, "both", "b", DateTimeOffset.UtcNow);
+        message.AddLabel(work);
+        message.AddLabel(travel);
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync([message], ct);
+        await repository.SaveLabelsAsync(message, ct);
+
+        var stats = await new Swiftlet.Application.Queries.GetLabelStatsQueryHandler(repository)
+            .Handle(new Swiftlet.Application.Queries.GetLabelStatsQuery(), ct);
+
+        stats.Count(work.Id).Should().Be(new Swiftlet.Application.Messages.LabelCount(1, 1));
+        stats.CountDistinct([work.Id, travel.Id]).Should().Be(new Swiftlet.Application.Messages.LabelCount(1, 1));
+    }
+
+    /// <summary>
+    /// Verifies a message queued for deletion, and a link whose message is not cached, are left out.
+    /// </summary>
+    [Fact]
+    public async Task GetLabeledMessageStatesAsync_PendingDeleteAndMissingMessage_AreLeftOut()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, inbox) = await db.SeedAccountAsync(ct);
+        var label = Label.Create("Work", "#112233");
+        db.Context.Labels.Add(label);
+        await db.Context.SaveChangesAsync(ct);
+        var kept = Build(account, inbox, 1, "kept", "b", DateTimeOffset.UtcNow);
+        var pending = Build(account, inbox, 2, "pending", "b", DateTimeOffset.UtcNow);
+        kept.AddLabel(label);
+        pending.AddLabel(label);
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync([kept, pending], ct);
+        await repository.SaveLabelsAsync(kept, ct);
+        await repository.SaveLabelsAsync(pending, ct);
+        db.Context.MessageLabels.Add(new Swiftlet.Infrastructure.Persistence.MessageLabel { MessageId = Guid.NewGuid(), LabelId = label.Id, AccountId = account.Id });
+        await db.Context.SaveChangesAsync(ct);
+        await repository.MarkDeletePendingAsync(account.Id, [pending.Id], ct);
+
+        await using var verify = db.CreateVerifier();
+        var states = await verify.Messages().GetLabeledMessageStatesAsync(ct);
+
+        states.Should().ContainSingle().Which.MessageId.Should().Be(kept.Id);
+    }
+
+    /// <summary>
+    /// Verifies a link left over from a removed account is skipped without creating a database for that account.
+    /// </summary>
+    [Fact]
+    public async Task LabelQueries_LinkOfRemovedAccount_IsSkippedWithoutCreatingItsDatabase()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, inbox) = await db.SeedAccountAsync(ct);
+        var label = Label.Create("Work", "#112233");
+        db.Context.Labels.Add(label);
+        await db.Context.SaveChangesAsync(ct);
+        var kept = Build(account, inbox, 1, "kept", "b", DateTimeOffset.UtcNow);
+        kept.AddLabel(label);
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync([kept], ct);
+        await repository.SaveLabelsAsync(kept, ct);
+        var removed = Guid.NewGuid();
+        db.Context.MessageLabels.Add(new Swiftlet.Infrastructure.Persistence.MessageLabel { MessageId = Guid.NewGuid(), LabelId = label.Id, AccountId = removed });
+        await db.Context.SaveChangesAsync(ct);
+
+        await using var verify = db.CreateVerifier();
+        var states = await verify.Messages().GetLabeledMessageStatesAsync(ct);
+
+        states.Should().ContainSingle().Which.MessageId.Should().Be(kept.Id);
+        db.Factory.OpenAccounts.Should().NotContain(removed);
+    }
+
+    /// <summary>
     /// Verifies deleting a message removes its attachments and label links but keeps the label.
     /// </summary>
     [Fact]
