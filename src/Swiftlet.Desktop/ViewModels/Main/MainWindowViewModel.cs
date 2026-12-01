@@ -339,6 +339,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _contacts.NamesChanged -= OnContactNamesChanged;
         _colorMode?.Changed -= OnColorModeChanged;
         AiAssist?.Dispose();
+        foreach (var window in _messageWindows.Values)
+        {
+            window.AiAssist?.Dispose();
+        }
     }
 
     /// <summary>
@@ -767,6 +771,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(ClassifySelectedCommand))]
     [NotifyCanExecuteChangedFor(nameof(MarkSelectedUnreadCommand))]
     [NotifyPropertyChangedFor(nameof(IsNoMessageSelected))]
+    [NotifyPropertyChangedFor(nameof(ActionMessage))]
     public partial MessageItemViewModel? SelectedMessage { get; set; }
 
     /// <summary>
@@ -2205,6 +2210,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         LabelsPage?.Refresh();
         NewMail?.Refresh();
         AiAssist?.RefreshLanguage();
+        foreach (var window in _messageWindows.Values)
+        {
+            window.AiAssist?.RefreshLanguage();
+        }
     }
 
     /// <summary>

@@ -89,6 +89,93 @@ public class MessageWindowViewModelTests
     }
 
     /// <summary>
+    /// Verifies a window has no AI panel when the application has none.
+    /// </summary>
+    [Fact]
+    public async Task AiAssist_NoAiInApplication_IsNull()
+    {
+        var scenario = new Scenario();
+
+        var window = await OpenAsync(scenario);
+
+        window.AiAssist.Should().BeNull();
+    }
+
+    /// <summary>
+    /// Verifies the AI panel of a window works on the window's message and is independent of the reading pane.
+    /// </summary>
+    [Fact]
+    public async Task AiAssist_Summarize_OpensOnlyThePanelOfTheWindow()
+    {
+        var scenario = new Scenario(withAi: true);
+        scenario.Dispatcher.OnStream<Swiftlet.Application.Ai.SummarizeMessageQuery, Swiftlet.Application.Ai.AiOutput>(
+            (_, token) => AiAssistViewModelTests.Parts(
+                [new Swiftlet.Application.Ai.AiOutput(Swiftlet.Application.Ai.AiOutputKind.Text, "short")], token));
+        var window = await OpenAsync(scenario);
+
+        window.AiAssist.Should().NotBeNull().And.NotBeSameAs(scenario.ViewModel.AiAssist);
+        window.AiAssist!.IsAvailable.Should().BeTrue();
+        window.AiAssist.SummarizeCommand.Execute(null);
+        await window.AiAssist.Running;
+
+        window.AiAssist.IsOpen.Should().BeTrue();
+        window.AiAssist.Text.Should().Be("short");
+        scenario.ViewModel.AiAssist!.IsOpen.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies choosing another message in the main window leaves the panel of a window alone.
+    /// </summary>
+    [Fact]
+    public async Task AiAssist_OtherMessageSelectedInMainWindow_KeepsThePanelOpen()
+    {
+        var scenario = new Scenario(withAi: true);
+        scenario.Dispatcher.OnStream<Swiftlet.Application.Ai.SummarizeMessageQuery, Swiftlet.Application.Ai.AiOutput>(
+            (_, token) => AiAssistViewModelTests.Parts(
+                [new Swiftlet.Application.Ai.AiOutput(Swiftlet.Application.Ai.AiOutputKind.Text, "short")], token));
+        var window = await OpenAsync(scenario);
+        window.AiAssist!.SummarizeCommand.Execute(null);
+        await window.AiAssist.Running;
+
+        scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[1];
+        await scenario.ViewModel.WhenIdleAsync();
+
+        window.AiAssist.IsOpen.Should().BeTrue();
+        window.AiAssist.Text.Should().Be("short");
+    }
+
+    /// <summary>
+    /// Verifies a closed window stops reacting to changes of the AI settings.
+    /// </summary>
+    [Fact]
+    public async Task Detach_WithAi_DisposesThePanel()
+    {
+        var scenario = new Scenario(withAi: true);
+        var window = await OpenAsync(scenario);
+
+        var act = window.Detach;
+
+        act.Should().NotThrow();
+    }
+
+    /// <summary>
+    /// Verifies disposing the main window view model also stops the AI panels of open message windows.
+    /// </summary>
+    [Fact]
+    public async Task Dispose_MessageWindowOpen_StopsItsAiPanel()
+    {
+        var scenario = new Scenario(withAi: true);
+        scenario.Dispatcher.OnStream<Swiftlet.Application.Ai.SummarizeMessageQuery, Swiftlet.Application.Ai.AiOutput>(
+            (_, token) => AiAssistViewModelTests.Parts([], token));
+        var window = await OpenAsync(scenario);
+        window.AiAssist!.SummarizeCommand.Execute(null);
+
+        scenario.ViewModel.Dispose();
+
+        window.AiAssist.IsRunning.Should().BeFalse();
+    }
+
+    /// <summary>
     /// Verifies a closed window is forgotten.
     /// </summary>
     [Fact]

@@ -3,7 +3,7 @@
              xmlns:main="using:Swiftlet.Desktop.ViewModels.Main"
              xmlns:loc="using:Swiftlet.Desktop.Localization"
              x:Class="Swiftlet.Desktop.Views.ReaderPrimaryActions"
-             x:DataType="main:MainWindowViewModel">
+             x:DataType="main:IReaderActionSource">
   <!-- The actions that stay in view while the bar is narrow: reply, forward, star and delete. -->
   <StackPanel Orientation="Horizontal">
     <Button Classes="icon compact" Command="{Binding ReplyCommand}"
@@ -19,9 +19,9 @@
     </Button>
     <Button Classes="icon compact" Command="{Binding ToggleFlagCommand}"
             ToolTip.Tip="{loc:Loc Toolbar_Star}" AutomationProperties.Name="{loc:Loc Toolbar_Star}">
-      <PathIcon Classes="star" Classes.flagged="{Binding SelectedMessage.IsFlagged, FallbackValue=False}" />
+      <PathIcon Classes="star" Classes.flagged="{Binding ActionMessage.IsFlagged, FallbackValue=False}" />
     </Button>
-    <Button Classes="icon compact" Command="{Binding DeleteSelectedCommand}"
+    <Button Classes="icon compact" Command="{Binding DeleteMessageCommand}"
             ToolTip.Tip="{loc:Loc Toolbar_Delete}" AutomationProperties.Name="{loc:Loc Toolbar_Delete}">
       <PathIcon Data="{StaticResource Icon.Delete}" />
     </Button>

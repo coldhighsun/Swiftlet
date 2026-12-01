@@ -577,60 +577,14 @@
               <DataTemplate DataType="main:MessageItemViewModel">
                 <views:MessageView AiAssist="{Binding $parent[Window].((main:MainWindowViewModel)DataContext).AiAssist}">
                   <views:MessageView.Actions>
-                    <!-- Floats at the top right of the message header and takes no room of its own. At rest only a small
-                         handle shows; while the pointer rests on it every action shows, and it folds again shortly after the
-                         pointer left (ctl:HoverExpand). Wide header: all actions inline. Narrow header: the secondary ones move
-                         into a "more" menu. -->
-                    <Border x:Name="ReaderActions" Classes="toolbar" ctl:Entrance.Effect="Fade" ctl:HoverExpand.Delay="0:0:0.35"
-                            HorizontalAlignment="Right" VerticalAlignment="Top" Padding="2" MinHeight="38"
-                            x:DataType="main:MainWindowViewModel" DataContext="{Binding $parent[Window].DataContext}">
-                      <Border.Styles>
-                        <Style Selector="Border#ReaderActions:not(.expanded) StackPanel#ActionContent">
-                          <Setter Property="IsVisible" Value="False" />
-                        </Style>
-                        <Style Selector="Border#ReaderActions.expanded Border#Handle">
-                          <Setter Property="IsVisible" Value="False" />
-                        </Style>
-                        <Style Selector="Border#InlineSecondary">
-                          <Setter Property="IsVisible" Value="False" />
-                        </Style>
-                        <Style Selector="Border#NarrowMore">
-                          <Setter Property="IsVisible" Value="True" />
-                        </Style>
-                        <ContainerQuery Name="reader" Query="min-width:760">
-                          <Style Selector="Border#InlineSecondary">
-                            <Setter Property="IsVisible" Value="True" />
-                          </Style>
-                          <Style Selector="Border#NarrowMore">
-                            <Setter Property="IsVisible" Value="False" />
-                          </Style>
-                        </ContainerQuery>
-                      </Border.Styles>
-                      <Panel>
-                        <!-- Transparent but not empty, so that the pointer can find it. -->
-                        <Border x:Name="Handle" Width="28" Height="28" Background="Transparent">
-                          <PathIcon Width="14" Height="14" Data="{StaticResource Icon.More}" Foreground="{DynamicResource Brush.TextSecondary}" />
-                        </Border>
-                        <StackPanel x:Name="ActionContent" Orientation="Horizontal">
-                          <views:ReaderPrimaryActions />
-                          <!-- Their visibility comes from the styles above (the header width), so it is not set here. -->
-                          <Border x:Name="InlineSecondary">
-                            <views:ReaderSecondaryActions />
-                          </Border>
-                          <Border x:Name="NarrowMore">
-                            <Button x:Name="ReaderMoreSecondary" Classes="icon compact"
-                                    ToolTip.Tip="{loc:Loc Toolbar_More}" AutomationProperties.Name="{loc:Loc Toolbar_More}">
-                              <Button.Flyout>
-                                <Flyout Placement="BottomEdgeAlignedRight">
-                                  <views:ReaderSecondaryActions />
-                                </Flyout>
-                              </Button.Flyout>
-                              <PathIcon Data="{StaticResource Icon.More}" />
-                            </Button>
-                          </Border>
-                        </StackPanel>
-                      </Panel>
-                    </Border>
+                    <!-- Wide header: all actions inline. Narrow header: the secondary ones move into a "more" menu. -->
+                    <views:ReaderActionBar x:DataType="main:MainWindowViewModel" DataContext="{Binding $parent[Window].DataContext}">
+                      <views:ReaderActionBar.SecondaryTemplate>
+                        <DataTemplate>
+                          <views:ReaderSecondaryActions />
+                        </DataTemplate>
+                      </views:ReaderActionBar.SecondaryTemplate>
+                    </views:ReaderActionBar>
                   </views:MessageView.Actions>
                 </views:MessageView>
               </DataTemplate>

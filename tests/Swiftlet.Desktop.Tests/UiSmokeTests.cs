@@ -618,6 +618,7 @@ public class UiSmokeTests
                 window.GetVisualDescendants().OfType<ScrollViewer>().Single(v => v.Name == "AttachmentScroller")
                     .IsVisible.Should().BeTrue();
                 window.GetVisualDescendants().OfType<AiPanel>().Single().IsVisible.Should().BeFalse();
+                UiQueries.ExpandReaderActions(window);
                 window.GetVisualDescendants().OfType<Button>()
                     .Select(AutomationProperties.GetName)
                     .Should().Contain(language == "en"
@@ -860,7 +861,7 @@ public class UiSmokeTests
                 addAccount.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string)
                     .Should().Contain("Server settings").And.Contain("Cancel").And.Contain("Add")
                     .And.Contain("Sign in with Microsoft");
-                addAccount.GetVisualDescendants().OfType<Button>().Where(b => b.IsVisible).Select(b => b.Content as string)
+                addAccount.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.Content as string)
                     .Should().NotContain("Sign in with Google");
                 addAccount.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Should().Contain("or use a password");
                 addAccount.Close();
@@ -3299,16 +3300,100 @@ public class UiSmokeTests
                 var window = new MessageWindow { DataContext = scenario.Dialogs.MessageWindows.Single() };
                 Render(window, "message-window-tool-bar", "en");
 
-                var bar = window.FindControl<Border>("Actions")!;
+                var bar = UiQueries.ReaderActions(window)!;
                 bar.Classes.Should().Contain("toolbar");
                 bar.CornerRadius.Should().Be(new CornerRadius(12));
-                var buttons = bar.GetVisualDescendants().OfType<Button>().ToList();
-                buttons.Should().HaveCount(6).And.OnlyContain(b => !string.IsNullOrEmpty(ToolTip.GetTip(b) as string));
+                bar.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Handle").IsEffectivelyVisible.Should().BeTrue();
+                bar.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "ActionContent").IsVisible.Should().BeFalse();
+                UiQueries.ExpandReaderActions(window);
+                // The AI buttons exist but stay hidden while AI is not set up.
+                var buttons = bar.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToList();
+                buttons.Should().HaveCount(6).And.OnlyContain(b => !string.IsNullOrEmpty(ToolTip.GetTip(b) as string))
+                    .And.OnlyContain(b => b.Classes.Contains("compact"));
                 buttons.Where(b => b.GetVisualDescendants().OfType<TextBlock>().Any())
                     .Select(UiQueries.Caption).Should().Equal("Reply");
                 var panel = window.FindControl<Border>("MessagePanel")!;
                 panel.Classes.Should().Contain("pane");
                 panel.CornerRadius.Should().Be(new CornerRadius(12));
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the message window offers summary and translation when AI is ready and shows the answer in its own panel.
+    /// </summary>
+    [Fact]
+    public async Task MessageWindow_AiReady_ShowsSummaryInPanel()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario(withAi: true);
+                scenario.Localizer.SetPreference("en");
+                scenario.Dispatcher.OnStream<Swiftlet.Application.Ai.SummarizeMessageQuery, Swiftlet.Application.Ai.AiOutput>(
+                    (_, token) => AiAssistViewModelTests.Parts(
+                        [new Swiftlet.Application.Ai.AiOutput(Swiftlet.Application.Ai.AiOutputKind.Text, "A short summary")], token));
+                await scenario.StartAsync();
+                scenario.ViewModel.OpenMessageWindow(scenario.ViewModel.Messages[0]);
+                var viewModel = scenario.Dialogs.MessageWindows.Single();
+                var window = new MessageWindow { DataContext = viewModel };
+                Render(window, "message-window-ai", "en");
+                UiQueries.ExpandReaderActions(window);
+
+                var buttons = UiQueries.ReaderActions(window)!.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToList();
+                buttons.Should().HaveCount(8);
+                var summarize = buttons.Single(b => ToolTip.GetTip(b) as string == "Summarize");
+                buttons.Should().Contain(b => ToolTip.GetTip(b) as string == "Translate");
+
+                summarize.Command!.Execute(null);
+                await viewModel.AiAssist!.Running;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                var aiPanel = window.GetVisualDescendants().OfType<AiPanel>().Single();
+                aiPanel.IsVisible.Should().BeTrue();
+                aiPanel.GetVisualDescendants().OfType<TextBlock>().Should().Contain(t => t.Text == "A short summary");
+                scenario.ViewModel.AiAssist!.IsOpen.Should().BeFalse();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies a narrow message window moves its secondary actions into the "more" menu, which shows them for the window's
+    /// own view model.
+    /// </summary>
+    [Fact]
+    public async Task MessageWindow_Narrow_MovesSecondaryActionsIntoMoreMenu()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                scenario.ViewModel.OpenMessageWindow(scenario.ViewModel.Messages[0]);
+                var viewModel = scenario.Dialogs.MessageWindows.Single();
+                var window = new MessageWindow { DataContext = viewModel, WindowState = WindowState.Normal, Width = 600, Height = 600 };
+                Render(window, "message-window-narrow", "en");
+                UiQueries.ExpandReaderActions(window);
+
+                var buttons = UiQueries.ReaderActions(window)!.GetVisualDescendants().OfType<Button>()
+                    .Where(b => b.IsEffectivelyVisible).ToList();
+                var more = buttons.Single(b => b.Name == "ReaderMoreSecondary");
+                buttons.Should().NotContain(b => b.Name == "ColorToggle");
+                var flyout = more.Flyout.Should().BeOfType<Flyout>().Subject;
+                flyout.ShowAt(more);
+                Dispatcher.UIThread.RunJobs();
+                var content = flyout.Content.Should().BeOfType<ContentControl>().Subject;
+                content.Content.Should().BeSameAs(viewModel);
+                var popup = content.GetVisualDescendants().OfType<Button>().ToList();
+                popup.Should().Contain(b => b.Name == "ColorToggle");
+                popup.Single(b => b.Command == viewModel.ArchiveCommand).Should().NotBeNull();
+                flyout.Hide();
                 window.Close();
             },
             TestContext.Current.CancellationToken);
@@ -3390,7 +3475,8 @@ public class UiSmokeTests
                 var window = new MessageWindow { DataContext = scenario.Dialogs.MessageWindows.Single() };
                 Render(window, $"message-window-color-toggle-{dark}-{html}");
 
-                var toggle = window.FindControl<Border>("Actions")!.GetVisualDescendants().OfType<Button>()
+                UiQueries.ExpandReaderActions(window);
+                var toggle = UiQueries.ReaderActions(window)!.GetVisualDescendants().OfType<Button>()
                     .Single(b => b.Name == "ColorToggle");
                 toggle.IsVisible.Should().BeTrue();
                 toggle.IsEffectivelyEnabled.Should().Be(dark && html);

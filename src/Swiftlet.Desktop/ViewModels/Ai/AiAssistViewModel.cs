@@ -101,6 +101,22 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Initializes a new instance of the <see cref="AiAssistViewModel"/> class that shares the services of another one.
+    /// </summary>
+    /// <param name="other">The view model whose services are used.</param>
+    private AiAssistViewModel(AiAssistViewModel other)
+    {
+        _dispatcher = other._dispatcher;
+        _dialogs = other._dialogs;
+        _localizer = other._localizer;
+        _settings = other._settings;
+        _uiThread = other._uiThread;
+        _logger = other._logger;
+        IsAvailable = _settings.Ai.IsReady;
+        _settings.AiChanged += OnSettingsChanged;
+    }
+
+    /// <summary>
     /// What can be remarked about an answer.
     /// </summary>
     private enum AiNotice
@@ -222,6 +238,16 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     /// Gets the latest request, so tests can wait for it.
     /// </summary>
     internal Task Running { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Creates a panel of its own for a window that shows one message, so it does not follow the selection of the list.
+    /// The caller disposes it.
+    /// </summary>
+    /// <returns>The new view model.</returns>
+    public AiAssistViewModel CreateForWindow()
+    {
+        return new AiAssistViewModel(this);
+    }
 
     /// <summary>
     /// Follows the selection of the message list.

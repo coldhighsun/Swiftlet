@@ -1,4 +1,6 @@
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Swiftlet.Desktop.ViewModels.Ai;
 
 namespace Swiftlet.Desktop.ViewModels.Main;
 
@@ -6,7 +8,7 @@ namespace Swiftlet.Desktop.ViewModels.Main;
 /// A window showing one message. The actions are carried out by the main window view model, which owns the accounts, the
 /// list and the status line.
 /// </summary>
-public sealed partial class MessageWindowViewModel
+public sealed partial class MessageWindowViewModel : IReaderActionSource
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="MessageWindowViewModel"/> class.
@@ -19,6 +21,8 @@ public sealed partial class MessageWindowViewModel
         ArgumentNullException.ThrowIfNull(item);
         Main = main;
         Item = item;
+        AiAssist = main.AiAssist?.CreateForWindow();
+        AiAssist?.Show(item.Message);
     }
 
     /// <summary>
@@ -37,14 +41,41 @@ public sealed partial class MessageWindowViewModel
     public MessageItemViewModel Item { get; }
 
     /// <summary>
+    /// Gets the AI panel of this window, or <see langword="null"/> when AI is not available in the application.
+    /// </summary>
+    public AiAssistViewModel? AiAssist { get; }
+
+    /// <inheritdoc />
+    MessageItemViewModel? IReaderActionSource.ActionMessage => Item;
+
+    /// <inheritdoc />
+    ICommand IReaderActionSource.ReplyCommand => ReplyCommand;
+
+    /// <inheritdoc />
+    ICommand IReaderActionSource.ForwardCommand => ForwardCommand;
+
+    /// <inheritdoc />
+    ICommand IReaderActionSource.ToggleFlagCommand => ToggleFlagCommand;
+
+    /// <inheritdoc />
+    ICommand IReaderActionSource.DeleteMessageCommand => DeleteCommand;
+
+    /// <inheritdoc />
+    ICommand IReaderActionSource.ArchiveMessageCommand => ArchiveCommand;
+
+    /// <summary>
     /// Gets a value indicating whether the message can be archived.
     /// </summary>
     private bool CanArchive => Main.CanArchiveMessage(Item);
 
     /// <summary>
-    /// Tells the main window view model that the window was closed.
+    /// Tells the main window view model that the window was closed, and stops the AI request of the window.
     /// </summary>
-    public void Detach() => Main.ForgetMessageWindow(this);
+    public void Detach()
+    {
+        AiAssist?.Dispose();
+        Main.ForgetMessageWindow(this);
+    }
 
     /// <summary>
     /// Opens a compose window replying to the message.

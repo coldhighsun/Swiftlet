@@ -199,6 +199,7 @@ public sealed partial class MainWindowViewModel
             if (_messageWindows.TryGetValue(message.Id, out var window))
             {
                 window.Item.Update(message);
+                window.AiAssist?.Show(window.Item.Message);
             }
         }
     }

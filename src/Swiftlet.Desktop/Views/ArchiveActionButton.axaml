@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:main="using:Swiftlet.Desktop.ViewModels.Main"
+             xmlns:loc="using:Swiftlet.Desktop.Localization"
+             x:Class="Swiftlet.Desktop.Views.ArchiveActionButton"
+             x:DataType="main:IReaderActionSource">
+  <Button Classes="icon compact" Command="{Binding ArchiveMessageCommand}"
+          ToolTip.Tip="{loc:Loc Toolbar_Archive}" AutomationProperties.Name="{loc:Loc Toolbar_Archive}">
+    <PathIcon Data="{StaticResource Icon.Archive}" />
+  </Button>
+</UserControl>

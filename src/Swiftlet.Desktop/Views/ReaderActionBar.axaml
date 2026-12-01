@@ -1,0 +1,61 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Swiftlet.Desktop.Views"
+             xmlns:loc="using:Swiftlet.Desktop.Localization"
+             xmlns:ctl="using:Swiftlet.Desktop.Controls"
+             x:Class="Swiftlet.Desktop.Views.ReaderActionBar"
+             x:Name="Root"
+             x:CompileBindings="False">
+  <!-- Floats at the top right of the message header and takes no room of its own. At rest only a small handle shows; while
+       the pointer rests on it every action shows, and it folds again shortly after the pointer left (ctl:HoverExpand).
+       Wide header: all actions inline. Narrow header: the secondary ones (SecondaryTemplate) move into a "more" menu. The
+       data context is the view model that provides the actions (IReaderActionSource). -->
+  <Border x:Name="ReaderActions" Classes="toolbar" ctl:Entrance.Effect="Fade" ctl:HoverExpand.Delay="0:0:0.35"
+          HorizontalAlignment="Right" VerticalAlignment="Top" Padding="2" MinHeight="38">
+    <Border.Styles>
+      <Style Selector="Border#ReaderActions:not(.expanded) StackPanel#ActionContent">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="Border#ReaderActions.expanded Border#Handle">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="Border#InlineSecondary">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="Border#NarrowMore">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <ContainerQuery Name="reader" Query="min-width:760">
+        <Style Selector="Border#InlineSecondary">
+          <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="Border#NarrowMore">
+          <Setter Property="IsVisible" Value="False" />
+        </Style>
+      </ContainerQuery>
+    </Border.Styles>
+    <Panel>
+      <!-- Transparent but not empty, so that the pointer can find it. -->
+      <Border x:Name="Handle" Width="28" Height="28" Background="Transparent">
+        <PathIcon Width="14" Height="14" Data="{StaticResource Icon.More}" Foreground="{DynamicResource Brush.TextSecondary}" />
+      </Border>
+      <StackPanel x:Name="ActionContent" Orientation="Horizontal">
+        <views:ReaderPrimaryActions />
+        <!-- Their visibility comes from the styles above (the header width), so it is not set here. -->
+        <Border x:Name="InlineSecondary">
+          <ContentControl Content="{Binding}" ContentTemplate="{Binding SecondaryTemplate, ElementName=Root}" />
+        </Border>
+        <Border x:Name="NarrowMore">
+          <Button x:Name="ReaderMoreSecondary" Classes="icon compact"
+                  ToolTip.Tip="{loc:Loc Toolbar_More}" AutomationProperties.Name="{loc:Loc Toolbar_More}">
+            <Button.Flyout>
+              <!-- Its content is set in ReaderActionBar.axaml.cs, so it needs no binding across the popup. -->
+              <Flyout Placement="BottomEdgeAlignedRight" />
+            </Button.Flyout>
+            <PathIcon Data="{StaticResource Icon.More}" />
+          </Button>
+        </Border>
+      </StackPanel>
+    </Panel>
+  </Border>
+</UserControl>

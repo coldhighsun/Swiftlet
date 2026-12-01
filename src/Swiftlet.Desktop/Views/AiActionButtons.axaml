@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:main="using:Swiftlet.Desktop.ViewModels.Main"
+             xmlns:loc="using:Swiftlet.Desktop.Localization"
+             x:Class="Swiftlet.Desktop.Views.AiActionButtons"
+             x:DataType="main:IReaderActionSource">
+  <StackPanel Orientation="Horizontal">
+    <Button Classes="icon compact" Command="{Binding AiAssist.SummarizeCommand}"
+            IsVisible="{Binding AiAssist.IsAvailable, FallbackValue=False}"
+            ToolTip.Tip="{loc:Loc Ai_Summarize}" AutomationProperties.Name="{loc:Loc Ai_Summarize}">
+      <PathIcon Data="{StaticResource Icon.Sparkle}" />
+    </Button>
+    <Button Classes="icon compact" Command="{Binding AiAssist.TranslateCommand}"
+            IsVisible="{Binding AiAssist.IsAvailable, FallbackValue=False}"
+            ToolTip.Tip="{loc:Loc Ai_Translate}" AutomationProperties.Name="{loc:Loc Ai_Translate}">
+      <PathIcon Data="{StaticResource Icon.Translate}" />
+    </Button>
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:main="using:Swiftlet.Desktop.ViewModels.Main"
+             x:Class="Swiftlet.Desktop.Views.ColorToggleButton"
+             x:DataType="main:IReaderActionSource">
+  <!-- Always present, so that no other button moves; enabled only for an HTML message in the dark theme. -->
+  <Button x:Name="ColorToggle" Classes="icon compact" Command="{Binding ActionMessage.ToggleColorsCommand}"
+          ToolTip.Tip="{Binding ActionMessage.ToggleColorsText}"
+          AutomationProperties.Name="{Binding ActionMessage.ToggleColorsText}">
+    <Panel>
+      <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Sun}"
+                IsVisible="{Binding ActionMessage.IsDarkBody, FallbackValue=False}" />
+      <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Moon}"
+                IsVisible="{Binding !ActionMessage.IsDarkBody, FallbackValue=False}" />
+    </Panel>
+  </Button>
+</UserControl>
