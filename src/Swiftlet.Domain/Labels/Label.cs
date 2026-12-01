@@ -28,6 +28,12 @@ public sealed partial class Label
     public string Color { get; private set; } = string.Empty;
 
     /// <summary>
+    /// Gets the position of the label among its siblings in the tree; lower values come first, equal values are
+    /// ordered by name.
+    /// </summary>
+    public int SortOrder { get; private set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="Label"/> class for persistence.
     /// </summary>
     private Label()
@@ -65,6 +71,16 @@ public sealed partial class Label
     public void SetColor(string color)
     {
         Color = ValidateColor(color);
+    }
+
+    /// <summary>
+    /// Changes the position of the label in the tree.
+    /// </summary>
+    /// <param name="order">The new position; must not be negative.</param>
+    public void MoveTo(int order)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(order);
+        SortOrder = order;
     }
 
     /// <summary>

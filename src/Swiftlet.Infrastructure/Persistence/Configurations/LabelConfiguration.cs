@@ -16,5 +16,6 @@ internal sealed class LabelConfiguration : IEntityTypeConfiguration<Label>
         builder.HasKey(l => l.Id);
         builder.Property(l => l.Name).IsRequired().HasMaxLength(Label.MaxNameLength);
         builder.Property(l => l.Color).IsRequired().HasMaxLength(7);
+        builder.Property(l => l.SortOrder).IsRequired().HasDefaultValue(0);
     }
 }

@@ -107,4 +107,37 @@ public sealed class LabelTreeBuilderTests
 
         LabelTreeBuilder.Labels(root).Select(n => n.Name).Should().BeEquivalentTo("Work", "Work/A", "Other/B");
     }
+
+    /// <summary>
+    /// The saved order wins over the name among the nodes of a level.
+    /// </summary>
+    [Fact]
+    public void Build_SortOrder_WinsOverName()
+    {
+        var labels = Make("a", "b", "c");
+        labels[2].MoveTo(0);
+        labels[0].MoveTo(1);
+        labels[1].MoveTo(2);
+
+        var root = LabelTreeBuilder.Build(labels, "Labels", new HashSet<string>());
+
+        root.Children.Select(c => c.DisplayName).Should().Equal("c", "a", "b");
+    }
+
+    /// <summary>
+    /// A group takes the position of its lowest label, and the order below a parent is kept separately.
+    /// </summary>
+    [Fact]
+    public void Build_GroupAndChildren_FollowSortOrder()
+    {
+        var labels = Make("Work/y", "Work/x", "Home");
+        labels[2].MoveTo(0);
+        labels[0].MoveTo(1);
+        labels[1].MoveTo(2);
+
+        var root = LabelTreeBuilder.Build(labels, "Labels", new HashSet<string>());
+
+        root.Children.Select(c => c.DisplayName).Should().Equal("Home", "Work");
+        root.Children[1].Children.Select(c => c.DisplayName).Should().Equal("y", "x");
+    }
 }

@@ -125,6 +125,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private IReadOnlyList<Label> _labels = [];
 
     /// <summary>
+    /// Whether a new label order is being saved; <see cref="ReloadLabelsAsync"/> waits, because it would read the old
+    /// order and put it back on screen.
+    /// </summary>
+    private bool _labelReorderRunning;
+
+    /// <summary>
     /// The "Labels" section of the tree, which holds every label; <see langword="null"/> while there are no labels.
     /// </summary>
     private LabelSectionNodeViewModel? _labelSection;
@@ -1418,7 +1424,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (await _dialogs.ShowClassifyAsync([.. targets.Select(t => t.Message)], [.. _labels]))
         {
             // The dialog may have created labels.
-            await GuardedAsync("Error_SetLabel", ReloadLabelsAsync);
+            await GuardedAsync("Error_SetLabel", () => ReloadLabelsAsync());
 
             // Existing labels may have been applied, which leaves the label tree as it is.
             StartLabelStatsRefresh();
@@ -1463,7 +1469,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         LabelTargets.Clear();
         if (targets.Count > 0)
         {
-            foreach (var label in _labels.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase))
+            foreach (var label in _labels)
             {
                 var all = targets.All(t => t.Message.Labels.Any(l => l.Id == label.Id));
                 LabelTargets.Add(new LabelTargetViewModel(label, all, ApplyLabelToSelectionCommand));
@@ -2766,6 +2772,128 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Gets the nodes of the level a label sits in, in the order they are shown.
+    /// </summary>
+    /// <param name="node">The label node.</param>
+    /// <returns>The nodes of its level, or <see langword="null"/> when the label is not in the tree.</returns>
+    public IReadOnlyList<LabelTreeNode>? GetLabelSiblings(LabelNodeViewModel node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        return _labelSection is null ? null : FindParent(_labelSection, node)?.Children;
+    }
+
+    /// <summary>
+    /// Moves a label node to a new position among the nodes of its level and stores the order.
+    /// </summary>
+    /// <param name="node">The label node to move.</param>
+    /// <param name="newIndex">The position among its siblings the node should end up at.</param>
+    /// <returns>A task that completes when the order is saved, or the tree was restored after a failure.</returns>
+    public async Task MoveLabelAsync(LabelNodeViewModel node, int newIndex)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        if (_labelSection is null || FindParent(_labelSection, node) is not { } parent)
+        {
+            return;
+        }
+
+        var oldIndex = parent.Children.IndexOf(node);
+        newIndex = Math.Clamp(newIndex, 0, parent.Children.Count - 1);
+        if (oldIndex < 0 || newIndex == oldIndex)
+        {
+            return;
+        }
+
+        var selected = SelectedNode;
+        parent.Children.Move(oldIndex, newIndex);
+        if (!ReferenceEquals(SelectedNode, selected))
+        {
+            SelectedNode = selected;
+        }
+
+        // Every label is numbered by its place in the whole tree, so the order of any level follows from it.
+        var ordered = LabelTreeBuilder.Labels(_labelSection).ToList();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].Label.MoveTo(i);
+        }
+
+        _labels = [.. _labels.OrderBy(l => l.SortOrder).ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase)];
+        var ids = ordered.Select(n => n.Label.Id).ToList();
+        var saved = false;
+        _labelReorderRunning = true;
+        try
+        {
+            await GuardedAsync("Error_ReorderLabels", async () =>
+            {
+                await _dispatcher.SendAsync(new ReorderLabelsCommand(ids));
+                saved = true;
+            });
+        }
+        finally
+        {
+            _labelReorderRunning = false;
+        }
+
+        if (saved)
+        {
+            RebuildLabelChoices();
+            RefreshMessageLabelOrder();
+        }
+        else
+        {
+            // Show what is actually stored.
+            await GuardedAsync("Error_ReorderLabels", () => ReloadLabelsAsync(force: true));
+        }
+    }
+
+    /// <summary>
+    /// Gives the labels held by the listed messages and message windows the order now shown in the tree, and redraws
+    /// their chips. The messages carry their own label objects, read before the order changed.
+    /// </summary>
+    private void RefreshMessageLabelOrder()
+    {
+        var orders = _labels.ToDictionary(l => l.Id, l => l.SortOrder);
+        foreach (var item in ShownMessages())
+        {
+            foreach (var label in item.Message.Labels)
+            {
+                if (orders.TryGetValue(label.Id, out var order))
+                {
+                    label.MoveTo(order);
+                }
+            }
+
+            item.RefreshLabels();
+        }
+    }
+
+    /// <summary>
+    /// Finds the node that holds a label node as a child.
+    /// </summary>
+    /// <param name="start">The node to search from.</param>
+    /// <param name="node">The label node.</param>
+    /// <returns>The parent, or <see langword="null"/> when the node is not below <paramref name="start"/>.</returns>
+    private static LabelTreeNode? FindParent(LabelTreeNode start, LabelTreeNode node)
+    {
+        foreach (var child in start.Children)
+        {
+            if (ReferenceEquals(child, node))
+            {
+                return start;
+            }
+
+            if (FindParent(child, node) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Stores the expanded state of an account node after the user changed it.
     /// </summary>
     /// <param name="sender">The node.</param>
@@ -3022,15 +3150,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Replaces the label nodes at the end of the tree when the labels changed, keeping a selected label selected.
     /// </summary>
+    /// <param name="force">Whether to rebuild the nodes even when the labels look unchanged.</param>
     /// <returns>A task that completes when the label nodes are up to date.</returns>
-    private async Task ReloadLabelsAsync()
+    private async Task ReloadLabelsAsync(bool force = false)
     {
+        if (_labelReorderRunning && !force)
+        {
+            // The order on screen is the newer one; a failed save forces a reload afterwards.
+            return;
+        }
+
         var labels = await _dispatcher.SendAsync(new GetLabelsQuery());
         _labels = labels;
         RebuildLabelChoices();
         var current = _labelSection is null ? [] : LabelTreeBuilder.Labels(_labelSection).ToList();
-        if (_labelSection is not null && current.Select(n => (n.Label.Id, n.Name, n.Color)).OrderBy(t => t.Id)
-            .SequenceEqual(labels.Select(l => (l.Id, l.Name, l.Color)).OrderBy(t => t.Id)))
+        if (!force && _labelSection is not null && current.Select(n => (n.Label.Id, n.Name, n.Color, n.Label.SortOrder)).OrderBy(t => t.Id)
+            .SequenceEqual(labels.Select(l => (l.Id, l.Name, l.Color, l.SortOrder)).OrderBy(t => t.Id)))
         {
             return;
         }

@@ -4,7 +4,7 @@ using Swiftlet.Domain.Labels;
 namespace Swiftlet.Application.Labels;
 
 /// <summary>
-/// Gets all labels ordered by name.
+/// Gets all labels ordered by their sort order, then by name.
 /// </summary>
 public sealed record GetLabelsQuery : IQuery<IReadOnlyList<Label>>;
 

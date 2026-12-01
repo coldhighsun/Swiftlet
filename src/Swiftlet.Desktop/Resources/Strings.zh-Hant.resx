@@ -48,6 +48,7 @@
   <data name="Reader_To" xml:space="preserve"><value>收件人：</value></data>
   <data name="Reader_Time" xml:space="preserve"><value>時間：</value></data>
   <data name="Reader_Labels" xml:space="preserve"><value>標籤：</value></data>
+  <data name="Error_ReorderLabels" xml:space="preserve"><value>調整標籤順序失敗</value></data>
   <data name="Reader_RemoteImagesBlocked" xml:space="preserve"><value>為保護隱私，已阻止載入遠端圖片。</value></data>
   <data name="Preview_Loading" xml:space="preserve"><value>正在載入預覽…</value></data>
   <data name="Preview_NotAvailable" xml:space="preserve"><value>無法預覽此檔案</value></data>

@@ -73,7 +73,7 @@ public class LabelRepositoryTests
     }
 
     /// <summary>
-    /// Verifies labels are returned sorted by name.
+    /// Verifies labels with the same position are returned sorted by name.
     /// </summary>
     [Fact]
     public async Task GetAllAsync_SortedByName()
@@ -84,9 +84,71 @@ public class LabelRepositoryTests
         await repository.AddAsync(Label.Create("Zeta", "#112233"), ct);
         await repository.AddAsync(Label.Create("alpha", "#112233"), ct);
         await repository.AddAsync(Label.Create("Beta", "#112233"), ct);
+        await db.Context.Database.ExecuteSqlRawAsync("UPDATE Labels SET SortOrder = 0", ct);
+        db.Context.ChangeTracker.Clear();
 
         var result = await repository.GetAllAsync(ct);
 
         result.Select(l => l.Name).Should().Equal("alpha", "Beta", "Zeta");
+    }
+
+    /// <summary>
+    /// Verifies a new label is appended after the existing ones, even when its name sorts first.
+    /// </summary>
+    [Fact]
+    public async Task AddAsync_NewLabel_GoesToTheEnd()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var repository = new LabelRepository(db.Context);
+        await repository.AddAsync(Label.Create("Zeta", "#112233"), ct);
+        await repository.AddAsync(Label.Create("Beta", "#112233"), ct);
+
+        await repository.AddAsync(Label.Create("alpha", "#112233"), ct);
+
+        var result = await repository.GetAllAsync(ct);
+        result.Select(l => l.Name).Should().Equal("Zeta", "Beta", "alpha");
+    }
+
+    /// <summary>
+    /// Verifies the stored order wins over the name and unknown identifiers are ignored.
+    /// </summary>
+    [Fact]
+    public async Task ReorderAsync_NewOrder_IsReturnedByGetAll()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var repository = new LabelRepository(db.Context);
+        var a = Label.Create("a", "#112233");
+        var b = Label.Create("b", "#112233");
+        var c = Label.Create("c", "#112233");
+        await repository.AddAsync(a, ct);
+        await repository.AddAsync(b, ct);
+        await repository.AddAsync(c, ct);
+
+        await repository.ReorderAsync([c.Id, Guid.NewGuid(), a.Id, b.Id], ct);
+
+        await using var verify = db.CreateVerifier();
+        var result = await new LabelRepository(verify.Global).GetAllAsync(ct);
+        result.Select(l => l.Name).Should().Equal("c", "a", "b");
+    }
+
+    /// <summary>
+    /// Verifies labels with the same position are ordered by name.
+    /// </summary>
+    [Fact]
+    public async Task GetAllAsync_SameSortOrder_FallsBackToName()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var repository = new LabelRepository(db.Context);
+        await repository.AddAsync(Label.Create("Zeta", "#112233"), ct);
+        await repository.AddAsync(Label.Create("alpha", "#112233"), ct);
+        await db.Context.Database.ExecuteSqlRawAsync("UPDATE Labels SET SortOrder = 0", ct);
+        db.Context.ChangeTracker.Clear();
+
+        var result = await repository.GetAllAsync(ct);
+
+        result.Select(l => l.Name).Should().Equal("alpha", "Zeta");
     }
 }

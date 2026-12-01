@@ -65,7 +65,7 @@ public sealed partial class LabelManagerViewModel : ObservableObject
     public IReadOnlyList<string> ColorOptions { get; } = PresetColors;
 
     /// <summary>
-    /// Gets or sets the top level of the label tree: labels and groups, ordered by name.
+    /// Gets or sets the top level of the label tree: labels and groups, in the saved order.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLabels))]

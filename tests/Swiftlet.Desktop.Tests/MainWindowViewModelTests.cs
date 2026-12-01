@@ -327,7 +327,7 @@ public class MainWindowViewModelTests
     {
         var scenario = new Scenario();
         var other = Label.Create("Other", "#1E88E5");
-        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label> { scenario.Work, other });
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label> { other, scenario.Work });
         scenario.Messages[0].AddLabel(scenario.Work);
         scenario.Messages[1].AddLabel(scenario.Work);
         scenario.Messages[0].AddLabel(other);

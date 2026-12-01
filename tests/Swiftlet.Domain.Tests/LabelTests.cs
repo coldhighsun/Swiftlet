@@ -206,4 +206,31 @@ public class LabelTests
 
         message.Labels.Should().BeEmpty();
     }
+
+    /// <summary>
+    /// Verifies a new label starts at position 0 and can be moved.
+    /// </summary>
+    [Fact]
+    public void MoveTo_Position_ChangesSortOrder()
+    {
+        var label = Label.Create("Work", "#112233");
+        label.SortOrder.Should().Be(0);
+
+        label.MoveTo(4);
+
+        label.SortOrder.Should().Be(4);
+    }
+
+    /// <summary>
+    /// Verifies a negative position is rejected.
+    /// </summary>
+    [Fact]
+    public void MoveTo_Negative_Throws()
+    {
+        var label = Label.Create("Work", "#112233");
+
+        var act = () => label.MoveTo(-1);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
 }

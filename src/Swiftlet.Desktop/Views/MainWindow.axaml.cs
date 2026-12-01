@@ -46,6 +46,13 @@ public partial class MainWindow : Window
         // Only tried on Windows; other systems keep their title bar above the top row.
         MergedTitleBar.Apply(this, OperatingSystem.IsWindows());
         AccountTreeBehavior.Attach(FolderTree, AccountDropLine, (node, index) => (DataContext as MainWindowViewModel)?.MoveAccountAsync(node, index) ?? Task.CompletedTask);
+
+        // After the account behavior: it answers its own drags first, this one every other drag.
+        LabelDragBehavior.Attach(
+            FolderTree,
+            AccountDropLine,
+            node => (DataContext as MainWindowViewModel)?.GetLabelSiblings(node),
+            (node, index) => (DataContext as MainWindowViewModel)?.MoveLabelAsync(node, index) ?? Task.CompletedTask);
         Opened += OnOpenedAsync;
         Closed += OnClosed;
         Activated += OnActivated;

@@ -76,7 +76,8 @@ public static class LabelTreeBuilder
     }
 
     /// <summary>
-    /// Sorts the children of a node by name, then does the same below them, and applies the folded state.
+    /// Sorts the children of a node by their saved order (a group counts as its lowest label), then by name, does the
+    /// same below them, and applies the folded state.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="collapsed">The paths of the folded nodes.</param>
@@ -84,7 +85,8 @@ public static class LabelTreeBuilder
     {
         node.SetExpandedSilently(!collapsed.Contains(node.Path));
         var sorted = node.Children
-            .OrderBy(c => c.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(SortKey)
+            .ThenBy(c => c.DisplayName, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         node.Children.Clear();
         foreach (var child in sorted)
@@ -92,6 +94,17 @@ public static class LabelTreeBuilder
             node.Children.Add(child);
             Arrange(child, collapsed);
         }
+    }
+
+    /// <summary>
+    /// Gets the position used to sort a node among its siblings: the order of a label, or the lowest order of any label
+    /// below a group, which has none of its own.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The sort position.</returns>
+    private static int SortKey(LabelTreeNode node)
+    {
+        return Labels(node).Select(l => l.Label.SortOrder).DefaultIfEmpty(int.MaxValue).Min();
     }
 
     /// <summary>
