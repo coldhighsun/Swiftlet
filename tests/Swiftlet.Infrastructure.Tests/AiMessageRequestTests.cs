@@ -285,13 +285,13 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
         var second = await AddMessageAsync(2, "second-body");
         second.AddLabel(work);
         await _database.CreateMessageRepository().SaveLabelsAsync(second, ct);
-        _model.Reply = _ => """{"labels":["private-work"],"priority":"normal"}""";
+        _model.Reply = _ => """{"labels":["private-work"]}""";
 
         var results = await ClassifyAsync(Reference(_message), Reference(second), new(_message.AccountId, Guid.NewGuid()));
 
         results.Should().HaveCount(3);
         results.Single(r => r.Message == Reference(_message)).Should().Match<MessageClassification>(r =>
-            r.Status == ClassificationStatus.Suggested && r.LabelIds.Single() == work.Id && r.Priority == null);
+            r.Status == ClassificationStatus.Suggested && r.LabelIds.Single() == work.Id);
         results.Where(r => r.Message != Reference(_message))
             .Should().OnlyContain(r => r.Status == ClassificationStatus.NoSuggestion);
         _model.Prompts.Should().HaveCount(2).And.OnlyContain(prompt =>
@@ -310,12 +310,12 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     public async Task Classify_NewLabelProposed_SuggestsNameWithoutCreatingIt()
     {
         var ct = TestContext.Current.CancellationToken;
-        _model.Reply = _ => """{"labels":[],"newLabels":["Invoices"],"priority":"normal"}""";
+        _model.Reply = _ => """{"labels":[],"newLabels":["Invoices"]}""";
 
         var results = await ClassifyAsync(Reference(_message));
 
         results.Should().ContainSingle().Which.Should().Match<MessageClassification>(r =>
-            r.Status == ClassificationStatus.Suggested && r.LabelIds.Count == 0 && r.Priority == null);
+            r.Status == ClassificationStatus.Suggested && r.LabelIds.Count == 0);
         results[0].NewLabelNames.Should().Equal("Invoices");
         (await _database.CreateLabelRepository().GetAllAsync(ct)).Should().BeEmpty("nothing is created by classifying");
         _model.Prompts.Single()[0].Text.Should().Contain("newLabels");
@@ -328,7 +328,7 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     [Fact]
     public async Task Classify_TraditionalChinese_AsksForNamesInThatLanguage()
     {
-        _model.Reply = _ => """{"labels":[],"priority":"normal"}""";
+        _model.Reply = _ => """{"labels":[]}""";
 
         await ClassifyAsync(AiLanguage.TraditionalChinese, Reference(_message));
 
@@ -342,12 +342,12 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     [Fact]
     public async Task Classify_ManyMessages_LimitsCountAndConcurrency()
     {
-        _model.Reply = _ => """{"priority":"low"}""";
+        _model.Reply = _ => """{"labels":[]}""";
 
         var results = await ClassifyAsync([.. Enumerable.Repeat(Reference(_message), 25)]);
 
         results.Should().HaveCount(ClassifyMessagesQuery.MaxMessages)
-            .And.OnlyContain(r => r.Priority == MessagePriority.Low);
+            .And.OnlyContain(r => r.Status == ClassificationStatus.NoSuggestion);
         _model.MostAtOnce.Should().Be(2);
     }
 
@@ -361,13 +361,13 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
         var second = await AddMessageAsync(2, "second-body");
         _model.Reply = content => content.Contains("second-body", StringComparison.Ordinal)
             ? throw new AiException(AiFailure.Rejected)
-            : """{"priority":"high"}""";
+            : """{"newLabels":["Invoices"]}""";
 
         var results = await ClassifyAsync(Reference(_message), Reference(second));
 
         results.Single(r => r.Message == Reference(second)).Should().Match<MessageClassification>(r =>
             r.Status == ClassificationStatus.Failed && r.Failure == AiFailure.Rejected);
-        results.Single(r => r.Message == Reference(_message)).Priority.Should().Be(MessagePriority.High);
+        results.Single(r => r.Message == Reference(_message)).Status.Should().Be(ClassificationStatus.Suggested);
     }
 
     /// <summary>
@@ -383,28 +383,6 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
 
         (await act.Should().ThrowAsync<AiException>()).Which.Failure.Should().Be(AiFailure.Unauthorized);
         _model.Prompts.Count.Should().BeLessThanOrEqualTo(2, "only the requests already running are sent");
-    }
-
-    /// <summary>
-    /// The priority is stored, kept by a repeated read and cleared again.
-    /// </summary>
-    /// <returns>A task that completes when the test finished.</returns>
-    [Fact]
-    public async Task SetMessagePriority_Value_IsStoredAndCleared()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var repository = _database.CreateMessageRepository();
-        var handler = new SetMessagePriorityCommandHandler(repository);
-
-        await handler.Handle(new SetMessagePriorityCommand(_message.AccountId, _message.Id, MessagePriority.High), ct);
-
-        (await repository.GetAsync(_message.AccountId, _message.Id, ct))!.AiPriority.Should().Be(MessagePriority.High);
-        await using var verifier = _database.CreateVerifier();
-        (await verifier.Messages().GetAsync(_message.AccountId, _message.Id, ct))!.AiPriority.Should().Be(MessagePriority.High);
-
-        await handler.Handle(new SetMessagePriorityCommand(_message.AccountId, _message.Id, null), ct);
-        await using var later = _database.CreateVerifier();
-        (await later.Messages().GetAsync(_message.AccountId, _message.Id, ct))!.AiPriority.Should().BeNull();
     }
 
     /// <summary>

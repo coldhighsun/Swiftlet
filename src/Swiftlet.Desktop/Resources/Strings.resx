@@ -495,7 +495,7 @@
   <data name="Ai_Enable" xml:space="preserve"><value>Enable AI features</value></data>
   <data name="Ai_Hint" xml:space="preserve"><value>Off by default. Message content is sent to the service below when you ask for an AI action, and for every new message if you also switch on automatic classification. Attachments are not sent.</value></data>
   <data name="Ai_AutoClassify" xml:space="preserve"><value>Classify new mail automatically</value></data>
-  <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>The content of every new unread inbox message is sent to the service above, and the labels and priority it suggests are applied at once, without asking. Labels and priorities stay on this computer.</value></data>
+  <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>The content of every new unread inbox message is sent to the service above, and the labels it suggests are applied at once, without asking. Labels stay on this computer.</value></data>
   <data name="Ai_AutoCreateLabels" xml:space="preserve"><value>Allow creating new labels</value></data>
   <data name="Ai_Service" xml:space="preserve"><value>Service</value></data>
   <data name="Ai_Provider" xml:space="preserve"><value>Provider</value></data>
@@ -569,16 +569,8 @@
   <data name="Ai_TextChanged" xml:space="preserve"><value>Your text changed since you asked, so it is not replaced. Insert the answer instead, or ask again.</value></data>
   <data name="Ai_ErrorTooLong" xml:space="preserve"><value>Your text is longer than the limit in the AI settings. Nothing was sent.</value></data>
   <data name="Menu_Message_Classify" xml:space="preserve"><value>Classify with AI…</value></data>
-  <data name="Menu_Message_ClearPriority" xml:space="preserve"><value>Clear priority</value></data>
-  <data name="Priority_High" xml:space="preserve"><value>High</value></data>
-  <data name="Priority_Low" xml:space="preserve"><value>Low</value></data>
-  <data name="Priority_Normal" xml:space="preserve"><value>Normal</value></data>
-  <data name="Priority_TreeHeader" xml:space="preserve"><value>Priority</value></data>
-  <data name="Menu_Message_SetPriority" xml:space="preserve"><value>Priority</value></data>
-  <data name="Toolbar_Priority" xml:space="preserve"><value>Priority</value></data>
-  <data name="Error_Priority" xml:space="preserve"><value>Could not change the priority</value></data>
   <data name="Classify_Title" xml:space="preserve"><value>Classify messages</value></data>
-  <data name="Classify_Hint" xml:space="preserve"><value>Ticked suggestions are applied only when you choose Apply. Labels and priorities stay on this computer.</value></data>
+  <data name="Classify_Hint" xml:space="preserve"><value>Ticked suggestions are applied only when you choose Apply. Labels stay on this computer.</value></data>
   <data name="Classify_Limit" xml:space="preserve"><value>Only the first {0} selected messages are classified.</value></data>
   <data name="Classify_Progress" xml:space="preserve"><value>{0} of {1} done</value></data>
   <data name="Classify_Waiting" xml:space="preserve"><value>Waiting…</value></data>
@@ -586,7 +578,6 @@
   <data name="Classify_NoSuggestion" xml:space="preserve"><value>No suggestion</value></data>
   <data name="Classify_Label" xml:space="preserve"><value>Label: {0}</value></data>
   <data name="Classify_NewLabel" xml:space="preserve"><value>New label: {0}</value></data>
-  <data name="Classify_Priority" xml:space="preserve"><value>Priority: {0}</value></data>
   <data name="Classify_Apply" xml:space="preserve"><value>Apply</value></data>
   <data name="Classify_ApplyFailed" xml:space="preserve"><value>Could not apply the suggestions: {0}</value></data>
 </root>

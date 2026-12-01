@@ -495,7 +495,7 @@
   <data name="Ai_Enable" xml:space="preserve"><value>啟用 AI 功能</value></data>
   <data name="Ai_Hint" xml:space="preserve"><value>預設關閉。你使用某個 AI 操作時，郵件內容會傳送到下面的服務；如果同時開啟自動分類，每封新郵件的內容也會傳送。附件不會傳送。</value></data>
   <data name="Ai_AutoClassify" xml:space="preserve"><value>自動分類新郵件</value></data>
-  <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>每封新的未讀收件匣郵件的內容都會傳送到上面的服務，AI 建議的標籤和優先順序會立即套用，不再詢問。標籤和優先順序僅儲存在本機。</value></data>
+  <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>每封新的未讀收件匣郵件的內容都會傳送到上面的服務，AI 建議的標籤會立即套用，不再詢問。標籤僅儲存在本機。</value></data>
   <data name="Ai_AutoCreateLabels" xml:space="preserve"><value>允許自動建立新標籤</value></data>
   <data name="Ai_Service" xml:space="preserve"><value>服務</value></data>
   <data name="Ai_Provider" xml:space="preserve"><value>提供方</value></data>
@@ -569,16 +569,8 @@
   <data name="Ai_TextChanged" xml:space="preserve"><value>提問後你的內容有改動，因此沒有替換。請改用插入，或重新提問。</value></data>
   <data name="Ai_ErrorTooLong" xml:space="preserve"><value>內容超過了 AI 設定中的字元上限，沒有傳送。</value></data>
   <data name="Menu_Message_Classify" xml:space="preserve"><value>AI 分類…</value></data>
-  <data name="Menu_Message_ClearPriority" xml:space="preserve"><value>清除優先順序</value></data>
-  <data name="Priority_High" xml:space="preserve"><value>高</value></data>
-  <data name="Priority_Low" xml:space="preserve"><value>低</value></data>
-  <data name="Priority_Normal" xml:space="preserve"><value>普通</value></data>
-  <data name="Priority_TreeHeader" xml:space="preserve"><value>優先順序</value></data>
-  <data name="Menu_Message_SetPriority" xml:space="preserve"><value>優先順序</value></data>
-  <data name="Toolbar_Priority" xml:space="preserve"><value>優先順序</value></data>
-  <data name="Error_Priority" xml:space="preserve"><value>無法更改優先順序</value></data>
   <data name="Classify_Title" xml:space="preserve"><value>郵件分類</value></data>
-  <data name="Classify_Hint" xml:space="preserve"><value>只有點選“應用”後，勾選的建議才會生效。標籤和優先順序僅儲存在本機。</value></data>
+  <data name="Classify_Hint" xml:space="preserve"><value>只有點選“應用”後，勾選的建議才會生效。標籤僅儲存在本機。</value></data>
   <data name="Classify_Limit" xml:space="preserve"><value>只對選中的前 {0} 封郵件分類。</value></data>
   <data name="Classify_Progress" xml:space="preserve"><value>已完成 {0} / {1}</value></data>
   <data name="Classify_Waiting" xml:space="preserve"><value>等待中…</value></data>
@@ -586,7 +578,6 @@
   <data name="Classify_NoSuggestion" xml:space="preserve"><value>無建議</value></data>
   <data name="Classify_Label" xml:space="preserve"><value>標籤：{0}</value></data>
   <data name="Classify_NewLabel" xml:space="preserve"><value>新標籤：{0}</value></data>
-  <data name="Classify_Priority" xml:space="preserve"><value>優先順序：{0}</value></data>
   <data name="Classify_Apply" xml:space="preserve"><value>應用</value></data>
   <data name="Classify_ApplyFailed" xml:space="preserve"><value>無法應用建議：{0}</value></data>
 </root>

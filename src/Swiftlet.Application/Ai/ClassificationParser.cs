@@ -6,27 +6,32 @@ namespace Swiftlet.Application.Ai;
 
 /// <summary>
 /// Reads the classification a model answered with. Models often wrap the JSON in other text, and what they name is not
-/// trusted: only existing labels, the known priorities and a few well-formed new label names come out.
+/// trusted: only existing labels and a few well-formed new label names come out.
 /// </summary>
 public static class ClassificationParser
 {
     /// <summary>
-    /// The most new label names accepted for one message.
+    /// The most new label names accepted for one message, not counting the preset <see cref="StatusLabel"/> ones a model
+    /// chooses by key in <c>"flags"</c>. A status label with that name in any language is attached when it exists (so a
+    /// change of the interface language does not create a second one), and otherwise its name in the interface language
+    /// is proposed like any new label.
     /// </summary>
-    public const int MaxNewLabels = 2;
+    public const int MaxNewLabels = 1;
 
     /// <summary>
     /// Reads an answer.
     /// </summary>
     /// <param name="answer">The text of the model.</param>
     /// <param name="labels">The existing labels.</param>
+    /// <param name="language">The language of the interface, which names a new "important" label.</param>
     /// <returns>
-    /// The suggested label identifiers, names of labels that do not exist yet, and priority; all empty when the answer
-    /// cannot be read.
+    /// The suggested label identifiers and names of labels that do not exist yet; both empty when the answer cannot be
+    /// read.
     /// </returns>
-    public static (IReadOnlyList<Guid> LabelIds, IReadOnlyList<string> NewLabelNames, MessagePriority? Priority) Parse(
+    public static (IReadOnlyList<Guid> LabelIds, IReadOnlyList<string> NewLabelNames) Parse(
         string answer,
-        IReadOnlyList<Label> labels)
+        IReadOnlyList<Label> labels,
+        AiLanguage language = AiLanguage.English)
     {
         ArgumentNullException.ThrowIfNull(answer);
         ArgumentNullException.ThrowIfNull(labels);
@@ -38,7 +43,7 @@ public static class ClassificationParser
             try
             {
                 using var document = JsonDocument.Parse(answer.AsMemory(start, end - start + 1));
-                return Read(document.RootElement, labels);
+                return Read(document.RootElement, labels, language);
             }
             catch (JsonException)
             {
@@ -46,7 +51,7 @@ public static class ClassificationParser
             }
         }
 
-        return ([], [], null);
+        return ([], []);
     }
 
     /// <summary>
@@ -54,10 +59,12 @@ public static class ClassificationParser
     /// </summary>
     /// <param name="root">The object.</param>
     /// <param name="labels">The existing labels.</param>
+    /// <param name="language">The language of the interface.</param>
     /// <returns>The suggestion.</returns>
-    private static (IReadOnlyList<Guid> LabelIds, IReadOnlyList<string> NewLabelNames, MessagePriority? Priority) Read(
+    private static (IReadOnlyList<Guid> LabelIds, IReadOnlyList<string> NewLabelNames) Read(
         JsonElement root,
-        IReadOnlyList<Label> labels)
+        IReadOnlyList<Label> labels,
+        AiLanguage language)
     {
         var ids = new List<Guid>();
         if (root.TryGetProperty("labels", out var names) && names.ValueKind == JsonValueKind.Array)
@@ -97,19 +104,32 @@ public static class ClassificationParser
             }
         }
 
-        MessagePriority? priority = null;
-        if (root.TryGetProperty("priority", out var value) && value.ValueKind == JsonValueKind.String)
+        if (root.TryGetProperty("flags", out var flags) && flags.ValueKind == JsonValueKind.Array)
         {
-            priority = value.GetString()!.Trim().ToUpperInvariant() switch
+            foreach (var entry in flags.EnumerateArray().Where(f => f.ValueKind == JsonValueKind.String))
             {
-                "HIGH" => MessagePriority.High,
-                "NORMAL" => MessagePriority.Normal,
-                "LOW" => MessagePriority.Low,
-                _ => null,
-            };
+                // Only the keys of the preset labels count; anything else the model made up is ignored.
+                if (StatusLabel.FromKey(entry.GetString()!) is not { } status)
+                {
+                    continue;
+                }
+
+                var known = labels.FirstOrDefault(l => status.HasName(LabelPath.Normalize(l.Name)));
+                if (known is not null)
+                {
+                    if (!ids.Contains(known.Id))
+                    {
+                        ids.Add(known.Id);
+                    }
+                }
+                else if (!newNames.Any(status.HasName))
+                {
+                    newNames.Add(status.NameIn(language));
+                }
+            }
         }
 
-        return (ids, newNames, priority);
+        return (ids, newNames);
     }
 
     /// <summary>

@@ -449,7 +449,7 @@ public class UiSmokeTests
                 var window = new MainWindow { DataContext = scenario.ViewModel };
                 Render(window, "main-window");
 
-                window.GetVisualDescendants().OfType<TreeView>().Single().ItemCount.Should().Be(4, "the unified inbox, the account, the label and the priority section");
+                window.GetVisualDescendants().OfType<TreeView>().Single().ItemCount.Should().Be(3, "the unified inbox, the account and the label section");
                 window.GetVisualDescendants().OfType<ListBox>().Single().ItemCount.Should().Be(2);
                 var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
                 texts.Should().Contain("Hello 2");
@@ -1202,11 +1202,10 @@ public class UiSmokeTests
     /// <param name="language">The UI language.</param>
     /// <param name="unifiedInbox">The expected unified inbox caption.</param>
     /// <param name="delete">The expected delete button caption.</param>
-    /// <param name="priority">The expected caption of the priority section.</param>
     [Theory]
-    [InlineData("zh-Hans", "统一收件箱", "删除", "优先级")]
-    [InlineData("en", "Unified Inbox", "Delete", "Priority")]
-    public async Task MainWindow_WithUnifiedInboxAndLabels_Renders(string language, string unifiedInbox, string delete, string priority)
+    [InlineData("zh-Hans", "统一收件箱", "删除")]
+    [InlineData("en", "Unified Inbox", "Delete")]
+    public async Task MainWindow_WithUnifiedInboxAndLabels_Renders(string language, string unifiedInbox, string delete)
     {
         await DispatchAsync(
             async () =>
@@ -1225,9 +1224,9 @@ public class UiSmokeTests
                 Render(window, $"main-window-labels-{language}", language);
                 UiQueries.ExpandReaderActions(window);
 
-                window.GetVisualDescendants().OfType<TreeView>().Single().ItemCount.Should().Be(4);
+                window.GetVisualDescendants().OfType<TreeView>().Single().ItemCount.Should().Be(3);
                 var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-                texts.Should().Contain(unifiedInbox).And.Contain("Work").And.Contain(priority);
+                texts.Should().Contain(unifiedInbox).And.Contain("Work");
                 UiQueries.ButtonCaptions(window).Should().Contain(delete);
                 window.Close();
             },
@@ -2080,15 +2079,14 @@ public class UiSmokeTests
     }
 
     /// <summary>
-    /// Verifies the classification dialog lists the suggestions and rows show the priority mark, in both themes.
+    /// Verifies the classification dialog lists the suggestions, in both languages.
     /// </summary>
     /// <param name="language">The UI language.</param>
-    /// <param name="priority">The expected priority suggestion.</param>
-    /// <param name="mark">The expected mark of the list row.</param>
+    /// <param name="suggestion">The expected label suggestion.</param>
     [Theory]
-    [InlineData("zh-Hans", "优先级：高", "高")]
-    [InlineData("en", "Priority: High", "High")]
-    public async Task ClassifyWindowAndRows_Suggestions_AreShown(string language, string priority, string mark)
+    [InlineData("zh-Hans", "标签：Work")]
+    [InlineData("en", "Label: Work")]
+    public async Task ClassifyWindow_Suggestions_AreShown(string language, string suggestion)
     {
         await DispatchAsync(
             async () =>
@@ -2096,26 +2094,17 @@ public class UiSmokeTests
                 LocalizationManager.Instance.SetPreference(language);
                 var scenario = new MainWindowViewModelTests.Scenario(withAi: true);
                 scenario.Localizer.SetPreference(language);
-                scenario.Messages[0].SetAiPriority(Swiftlet.Domain.Messages.MessagePriority.High);
-                scenario.Messages[1].SetAiPriority(Swiftlet.Domain.Messages.MessagePriority.Low);
                 scenario.Dispatcher.OnStream<Swiftlet.Application.Ai.ClassifyMessagesQuery, Swiftlet.Application.Ai.MessageClassification>(
                     (query, token) => ClassifyViewModelTests.Results(
                         [
                             new(
                                 query.Messages[0],
                                 Swiftlet.Application.Ai.ClassificationStatus.Suggested,
-                                [scenario.Work.Id],
-                                Swiftlet.Domain.Messages.MessagePriority.High),
+                                [scenario.Work.Id]),
                             new(query.Messages[1], Swiftlet.Application.Ai.ClassificationStatus.NoSuggestion, []),
                         ],
                         token));
                 await scenario.StartAsync();
-                var main = new MainWindow { DataContext = scenario.ViewModel };
-                Render(main, $"main-window-priority-{language}", language);
-                main.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("priority") && b.IsEffectivelyVisible)
-                    .SelectMany(b => b.GetVisualDescendants().OfType<TextBlock>()).Select(t => t.Text)
-                    .Should().HaveCount(2).And.Contain(mark);
-                main.Close();
 
                 var viewModel = new Swiftlet.Desktop.ViewModels.Ai.ClassifyViewModel(
                     scenario.Dispatcher, LocalizationManager.Instance, scenario.Messages, [scenario.Work]);
@@ -2127,7 +2116,7 @@ public class UiSmokeTests
 
                 window.GetVisualDescendants().OfType<CheckBox>()
                     .Select(c => c.GetVisualDescendants().OfType<TextBlock>().First().Text)
-                    .Should().HaveCount(2).And.Contain(priority);
+                    .Should().HaveCount(1).And.Contain(suggestion);
                 window.GetVisualDescendants().OfType<Button>()
                     .Single(b => b.Command == viewModel.ApplyCommand).IsEffectivelyEnabled.Should().BeTrue();
                 window.Close();

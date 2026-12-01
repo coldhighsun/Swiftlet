@@ -73,25 +73,6 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
     }
 
     /// <inheritdoc />
-    public async Task SetPriorityAsync(
-        Guid accountId,
-        Guid messageId,
-        MessagePriority? priority,
-        CancellationToken cancellationToken = default)
-    {
-        var context = await contexts.GetAsync(accountId, cancellationToken);
-        await context.Messages
-            .Where(m => m.Id == messageId)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(m => m.AiPriority, priority), cancellationToken);
-
-        // A message this context already tracks would otherwise keep showing the old value to later reads.
-        if (context.Messages.Local.FirstOrDefault(m => m.Id == messageId) is { } tracked)
-        {
-            await context.Entry(tracked).ReloadAsync(cancellationToken);
-        }
-    }
-
-    /// <inheritdoc />
     public async Task AddRangeAsync(IReadOnlyCollection<MailMessage> messages, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(messages);
@@ -308,67 +289,6 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         var page = candidates.OrderByDescending(m => m.SentAt).Skip(skip).Take(take).ToList();
         await AttachLabelsAsync(page, cancellationToken);
         return page;
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<MailMessage>> GetByPriorityAsync(
-        MessagePriority priority,
-        int skip,
-        int take,
-        CancellationToken cancellationToken = default)
-    {
-        // Every account database returns its newest skip+take matches; the page is cut from the merged list.
-        var candidates = new List<MailMessage>();
-        foreach (var accountId in await GetAccountIdsAsync(cancellationToken))
-        {
-            var context = await contexts.GetAsync(accountId, cancellationToken);
-            candidates.AddRange(await PrioritySource(context, priority)
-                .Include(m => m.Attachments)
-                .OrderByDescending(m => m.SentAt)
-                .Take(skip + take)
-                .ToListAsync(cancellationToken));
-        }
-
-        var page = candidates.OrderByDescending(m => m.SentAt).Skip(skip).Take(take).ToList();
-        await AttachLabelsAsync(page, cancellationToken);
-        return page;
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyDictionary<MessagePriority, int>> CountUnreadByPriorityAsync(CancellationToken cancellationToken = default)
-    {
-        var totals = new Dictionary<MessagePriority, int>();
-        foreach (var accountId in await GetAccountIdsAsync(cancellationToken))
-        {
-            var context = await contexts.GetAsync(accountId, cancellationToken);
-            var counts = await context.Messages
-                .Where(m => m.AiPriority != null
-                    && !m.IsRead
-                    && !m.IsDeletePending
-                    && !context.Folders.Any(f => f.Id == m.FolderId && (f.Role == FolderRole.Trash || f.Role == FolderRole.Junk)))
-                .GroupBy(m => m.AiPriority!.Value)
-                .Select(g => new { Priority = g.Key, Count = g.Count() })
-                .ToListAsync(cancellationToken);
-            foreach (var entry in counts)
-            {
-                totals[entry.Priority] = totals.GetValueOrDefault(entry.Priority) + entry.Count;
-            }
-        }
-
-        return totals;
-    }
-
-    /// <summary>
-    /// Builds the query for the visible messages of an account that carry a priority.
-    /// </summary>
-    /// <param name="context">The account database.</param>
-    /// <param name="priority">The priority.</param>
-    /// <returns>The query, not yet ordered.</returns>
-    private static IQueryable<MailMessage> PrioritySource(AccountDbContext context, MessagePriority priority)
-    {
-        return context.Messages.Where(m => m.AiPriority == priority
-            && !m.IsDeletePending
-            && !context.Folders.Any(f => f.Id == m.FolderId && (f.Role == FolderRole.Trash || f.Role == FolderRole.Junk)));
     }
 
     /// <inheritdoc />

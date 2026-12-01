@@ -88,14 +88,6 @@ public class SchemaInitializerTests
             .SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name IN ('HighestModSeq', 'FlagsReconciledAt')")
             .SingleAsync(ct);
         flagPullColumns.Should().Be(2);
-        var priority = await context.Database
-            .SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Messages') WHERE name = 'AiPriority' AND \"notnull\" = 0")
-            .SingleAsync(ct);
-        priority.Should().Be(1);
-        var priorityIndex = await context.Database
-            .SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM sqlite_master WHERE type = 'index' AND name = 'IX_Messages_Priority'")
-            .SingleAsync(ct);
-        priorityIndex.Should().Be(1);
         (await context.Database.SqlQueryRaw<int>("SELECT IsDeletePending AS Value FROM Messages").SingleAsync(ct)).Should().Be(0);
         var pending = await context.Database
             .SqlQueryRaw<int>("SELECT IsFlagSyncPending AS Value FROM Messages")

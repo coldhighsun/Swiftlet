@@ -247,7 +247,7 @@ public partial class MainWindow : Window
         viewModel?.RefreshMoveTargets();
         viewModel?.RefreshLabelTargets();
         viewModel?.RefreshContactTargets();
-        viewModel?.RefreshPriorityMenu();
+        viewModel?.RefreshAiMenu();
         viewModel?.RefreshReadMenu();
     }
 

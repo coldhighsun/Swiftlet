@@ -124,7 +124,7 @@ public interface IDialogService
     Task<LabelEdit?> ShowEditLabelAsync(string name, string? color);
 
     /// <summary>
-    /// Shows the dialog that suggests labels and priorities for messages and applies what the user keeps ticked.
+    /// Shows the dialog that suggests labels for messages and applies what the user keeps ticked.
     /// </summary>
     /// <param name="messages">The messages.</param>
     /// <param name="labels">The existing labels.</param>

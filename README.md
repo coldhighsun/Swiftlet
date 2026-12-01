@@ -66,7 +66,7 @@ Bring all your IMAP/SMTP accounts into one unified inbox, search years of mail i
 - A contacts book with vCard / CSV import and export, and recipient suggestions.
 
 **Optional AI helpers** (off by default, your own key or a local model)
-- Summarize and translate a message, polish or draft replies, and suggest labels and priorities. Nothing is sent or changed without your click.
+- Summarize and translate a message, polish or draft replies, and suggest labels. Nothing is sent or changed without your click.
 
 **Feels like a native app**
 - Tray icon with an unread indicator, new-mail pop-up with quick actions, optional start at sign-in and hidden start.
