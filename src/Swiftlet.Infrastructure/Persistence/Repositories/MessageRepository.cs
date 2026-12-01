@@ -207,7 +207,7 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
             foreach (var batch in labelsOfMessage.Select(g => g.Key).Chunk(BatchSize))
             {
                 // Only the read flag is read, so no body is touched.
-                var states = await context.Messages
+                var states = await ExcludingTrashAndJunk(context.Messages, context)
                     .Where(m => !m.IsDeletePending && batch.Contains(m.Id))
                     .Select(m => new { m.Id, m.IsRead })
                     .ToListAsync(cancellationToken);
@@ -279,7 +279,7 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
             var context = await contexts.GetAsync(byAccount.Key, cancellationToken);
             foreach (var batch in byAccount.Select(l => l.MessageId).Chunk(BatchSize))
             {
-                candidates.AddRange(await context.Messages
+                candidates.AddRange(await ExcludingTrashAndJunk(context.Messages, context)
                     .Include(m => m.Attachments)
                     .Where(m => !m.IsDeletePending && batch.Contains(m.Id))
                     .ToListAsync(cancellationToken));
@@ -769,6 +769,18 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
     private async Task<List<Guid>> GetAccountIdsAsync(CancellationToken cancellationToken)
     {
         return await global.Accounts.AsNoTracking().Select(a => a.Id).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Leaves out the messages that sit in a Trash or Junk folder. The label views and the label counts share this rule,
+    /// so the list and the badges cannot disagree.
+    /// </summary>
+    /// <param name="source">The messages of one account database.</param>
+    /// <param name="context">The account database the messages belong to.</param>
+    /// <returns>The query without the messages of Trash and Junk folders.</returns>
+    private static IQueryable<MailMessage> ExcludingTrashAndJunk(IQueryable<MailMessage> source, AccountDbContext context)
+    {
+        return source.Where(m => !context.Folders.Any(f => f.Id == m.FolderId && (f.Role == FolderRole.Trash || f.Role == FolderRole.Junk)));
     }
 
     /// <summary>

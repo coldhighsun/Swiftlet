@@ -450,6 +450,35 @@ public class MessageRepositoryTests
     }
 
     /// <summary>
+    /// Verifies the label stats do not count a labelled message that sits in the Trash folder.
+    /// </summary>
+    [Fact]
+    public async Task GetLabelStatsQuery_MessageInTrash_IsNotCounted()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, inbox) = await db.SeedAccountAsync(ct);
+        var trash = MailFolder.Create(account.Id, "Trash", "Trash", FolderRole.Trash);
+        await db.CreateFolderRepository().AddAsync(trash, ct);
+        var label = Label.Create("Work", "#112233");
+        db.Context.Labels.Add(label);
+        await db.Context.SaveChangesAsync(ct);
+        var inInbox = Build(account, inbox, 1, "inbox", "b", DateTimeOffset.UtcNow);
+        var inTrash = Build(account, trash, 1, "trash", "b", DateTimeOffset.UtcNow);
+        inInbox.AddLabel(label);
+        inTrash.AddLabel(label);
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync([inInbox, inTrash], ct);
+        await repository.SaveLabelsAsync(inInbox, ct);
+        await repository.SaveLabelsAsync(inTrash, ct);
+
+        var stats = await new Swiftlet.Application.Queries.GetLabelStatsQueryHandler(repository)
+            .Handle(new Swiftlet.Application.Queries.GetLabelStatsQuery(), ct);
+
+        stats.Count(label.Id).Should().Be(new Swiftlet.Application.Messages.LabelCount(1, 1));
+    }
+
+    /// <summary>
     /// Verifies a message queued for deletion, and a link whose message is not cached, are left out.
     /// </summary>
     [Fact]
@@ -477,6 +506,68 @@ public class MessageRepositoryTests
         var states = await verify.Messages().GetLabeledMessageStatesAsync(ct);
 
         states.Should().ContainSingle().Which.MessageId.Should().Be(kept.Id);
+    }
+
+    /// <summary>
+    /// Verifies labelled messages in a Trash or Junk folder are left out of the label list and the label states.
+    /// </summary>
+    /// <param name="role">The role of the folder holding the second message.</param>
+    [Theory]
+    [InlineData(FolderRole.Trash)]
+    [InlineData(FolderRole.Junk)]
+    public async Task LabelQueries_MessageInTrashOrJunkFolder_IsLeftOut(FolderRole role)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, inbox) = await db.SeedAccountAsync(ct);
+        var discarded = MailFolder.Create(account.Id, "Discarded", "Discarded", role);
+        await db.CreateFolderRepository().AddAsync(discarded, ct);
+        var label = Label.Create("Work", "#112233");
+        db.Context.Labels.Add(label);
+        await db.Context.SaveChangesAsync(ct);
+        var kept = Build(account, inbox, 1, "kept", "b", DateTimeOffset.UtcNow);
+        var gone = Build(account, discarded, 1, "gone", "b", DateTimeOffset.UtcNow);
+        kept.AddLabel(label);
+        gone.AddLabel(label);
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync([kept, gone], ct);
+        await repository.SaveLabelsAsync(kept, ct);
+        await repository.SaveLabelsAsync(gone, ct);
+
+        await using var verify = db.CreateVerifier();
+        var listed = await verify.Messages().GetByLabelAsync(label.Id, 0, 10, ct);
+        var states = await verify.Messages().GetLabeledMessageStatesAsync(ct);
+
+        listed.Should().ContainSingle().Which.Id.Should().Be(kept.Id);
+        states.Should().ContainSingle().Which.MessageId.Should().Be(kept.Id);
+    }
+
+    /// <summary>
+    /// Verifies a message moved out of Trash shows up under its label again, because the link was kept.
+    /// </summary>
+    [Fact]
+    public async Task GetByLabelAsync_MessageMovedBackFromTrash_ReturnsWithLabel()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, inbox) = await db.SeedAccountAsync(ct);
+        var trash = MailFolder.Create(account.Id, "Trash", "Trash", FolderRole.Trash);
+        await db.CreateFolderRepository().AddAsync(trash, ct);
+        var label = Label.Create("Work", "#112233");
+        db.Context.Labels.Add(label);
+        await db.Context.SaveChangesAsync(ct);
+        var message = Build(account, trash, 1, "restored", "b", DateTimeOffset.UtcNow);
+        message.AddLabel(label);
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync([message], ct);
+        await repository.SaveLabelsAsync(message, ct);
+        (await repository.GetByLabelAsync(label.Id, 0, 10, ct)).Should().BeEmpty();
+
+        await repository.MoveToFolderAsync(account.Id, inbox.Id, [(message.Id, 7u)], ct);
+
+        await using var verify = db.CreateVerifier();
+        var listed = await verify.Messages().GetByLabelAsync(label.Id, 0, 10, ct);
+        listed.Should().ContainSingle().Which.Labels.Should().ContainSingle().Which.Name.Should().Be("Work");
     }
 
     /// <summary>
