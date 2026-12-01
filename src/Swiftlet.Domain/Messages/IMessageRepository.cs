@@ -140,7 +140,8 @@ public interface IMessageRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets a page of messages carrying a label, across all accounts, newest first.
+    /// Gets a page of messages carrying a label, across all accounts, newest first. Messages queued for deletion or a
+    /// move and messages in a Trash or Junk folder are left out; their label links stay.
     /// </summary>
     /// <param name="labelId">The label.</param>
     /// <param name="skip">The number of messages to skip.</param>
@@ -171,7 +172,7 @@ public interface IMessageRepository
 
     /// <summary>
     /// Gets every label link of the cached messages of all accounts with the message's read state, leaving out messages
-    /// queued for deletion or a move and links of messages that are not cached.
+    /// queued for deletion or a move, messages in a Trash or Junk folder and links of messages that are not cached.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>One entry per label link, in no particular order.</returns>
