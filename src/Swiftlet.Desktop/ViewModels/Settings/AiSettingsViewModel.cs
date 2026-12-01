@@ -213,6 +213,12 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     public IReadOnlyList<string> ModelSuggestions => Provider == AiProvider.Claude ? AiModels.Claude : [];
 
     /// <summary>
+    /// Gets a value indicating whether the selected provider has suggested models, so the model is picked from a
+    /// drop-down; otherwise it is typed into a plain text box.
+    /// </summary>
+    public bool HasModelSuggestions => Provider == AiProvider.Claude;
+
+    /// <summary>
     /// Gets the text shown in the empty key box.
     /// </summary>
     public string KeyPlaceholder
@@ -292,6 +298,7 @@ public sealed partial class AiSettingsViewModel : ObservableObject
         var saved = _settings.Ai;
         var isSaved = saved.Provider == Provider;
         OnPropertyChanged(nameof(ModelSuggestions));
+        OnPropertyChanged(nameof(HasModelSuggestions));
         OnPropertyChanged(nameof(KeyPlaceholder));
         ApiKey = string.Empty;
         Endpoint = isSaved ? saved.Endpoint : AiEndpoint.DefaultFor(Provider);

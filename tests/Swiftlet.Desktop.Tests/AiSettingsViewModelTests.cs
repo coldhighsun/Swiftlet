@@ -83,6 +83,26 @@ public sealed class AiSettingsViewModelTests
     }
 
     /// <summary>
+    /// Only Claude has suggested models; the compatible provider takes a typed model name, and the change is announced.
+    /// </summary>
+    [Fact]
+    public void HasModelSuggestions_ProviderSwitched_FollowsProvider()
+    {
+        var viewModel = Create();
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        viewModel.HasModelSuggestions.Should().BeTrue();
+
+        viewModel.SelectedProvider = viewModel.ProviderOptions[1];
+
+        viewModel.HasModelSuggestions.Should().BeFalse();
+        changed.Should().Contain(nameof(AiSettingsViewModel.HasModelSuggestions));
+
+        viewModel.SelectedProvider = viewModel.ProviderOptions[0];
+        viewModel.HasModelSuggestions.Should().BeTrue();
+    }
+
+    /// <summary>
     /// Switching on for a new destination asks first and saves nothing when declined.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
