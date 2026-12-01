@@ -10,7 +10,7 @@ using ThrottledLogging;
 namespace Swiftlet.Infrastructure.Ai;
 
 /// <summary>
-/// Background service that classifies new mail as it arrives and applies the labels and priorities the AI service
+/// Background service that classifies new mail as it arrives and applies the labels the AI service
 /// suggests, when the user switched the automatic classification on. The sync only queues the messages: it must never
 /// wait for the AI service.
 /// </summary>
@@ -182,7 +182,7 @@ public sealed class AutoClassifyWorker(
             var changes = results
                 .Where(r => r.Status == ClassificationStatus.Suggested)
                 .Select(r => new ClassificationChange(
-                    r.Message.AccountId, r.Message.MessageId, r.LabelIds, r.NewLabelNames, r.Priority))
+                    r.Message.AccountId, r.Message.MessageId, r.LabelIds, r.NewLabelNames))
                 .ToList();
             var current = settings.Ai;
             if (!current.IsAutoClassifyActive)

@@ -16,29 +16,29 @@ public sealed class ClassificationParserTests
     private static readonly Label[] Labels = [Label.Create("Work", "#E53935"), Label.Create("家庭", "#1E88E5")];
 
     /// <summary>
-    /// The JSON is found inside whatever surrounds it, and only known labels and priorities come out.
+    /// The JSON is found inside whatever surrounds it, and only known labels come out; fields the parser does not
+    /// know (here a <c>priority</c> field, which the application no longer has) are ignored.
     /// </summary>
     /// <param name="answer">The answer.</param>
     /// <param name="labels">The expected label names, separated by commas.</param>
-    /// <param name="priority">The expected priority.</param>
     [Theory]
-    [InlineData("""{"labels":["Work"],"priority":"high"}""", "Work", MessagePriority.High)]
-    [InlineData("""{"labels":[" work ","家庭","Work"],"priority":" LOW "}""", "Work,家庭", MessagePriority.Low)]
-    [InlineData("```json\n{\"labels\": [], \"priority\": \"normal\"}\n```", "", MessagePriority.Normal)]
-    [InlineData("Using {the format}: {\"labels\":[\"家庭\"]}", "家庭", null)]
-    [InlineData("""{"labels":["Invented",5,null],"priority":"urgent"}""", "", null)]
-    [InlineData("""{"labels":"Work","priority":1}""", "", null)]
-    [InlineData("high priority", "", null)]
-    [InlineData("{broken", "", null)]
-    [InlineData("} {", "", null)]
-    [InlineData("", "", null)]
-    public void Parse_Answer_KeepsOnlyKnownValues(string answer, string labels, MessagePriority? priority)
+    [InlineData("""{"labels":["Work"]}""", "Work")]
+    [InlineData("""{"labels":[" work ","家庭","Work"]}""", "Work,家庭")]
+    [InlineData("""{"labels":["Work"],"priority":"high"}""", "Work")]
+    [InlineData("```json\n{\"labels\": [], \"priority\": \"normal\"}\n```", "")]
+    [InlineData("Using {the format}: {\"labels\":[\"家庭\"]}", "家庭")]
+    [InlineData("""{"labels":["Invented",5,null]}""", "")]
+    [InlineData("""{"labels":"Work"}""", "")]
+    [InlineData("labels", "")]
+    [InlineData("{broken", "")]
+    [InlineData("} {", "")]
+    [InlineData("", "")]
+    public void Parse_Answer_KeepsOnlyKnownValues(string answer, string labels)
     {
         var result = ClassificationParser.Parse(answer, Labels);
 
         result.LabelIds.Select(id => Labels.Single(l => l.Id == id).Name).Should().Equal(
             labels.Length == 0 ? [] : labels.Split(','));
-        result.Priority.Should().Be(priority);
     }
 
     /// <summary>
@@ -50,7 +50,15 @@ public sealed class ClassificationParserTests
     [Theory]
     [InlineData("""{"newLabels":["Invoices"]}""", "Invoices", "")]
     [InlineData("""{"newLabels":[" Travel / Flights ","travel/flights"]}""", "Travel/Flights", "")]
-    [InlineData("""{"newLabels":["Invoices","Travel","Receipts"]}""", "Invoices,Travel", "")]
+    [InlineData("""{"newLabels":["Invoices","Travel","Receipts"]}""", "Invoices", "")]
+    [InlineData("""{"newLabels":["Invoices"],"flags":["important"]}""", "Invoices,Important", "")]
+    [InlineData("""{"newLabels":["Invoices"],"flags":[]}""", "Invoices", "")]
+    [InlineData("""{"newLabels":["Invoices"],"flags":["needsReply","needsAction"]}""", "Invoices,Needs Reply,Needs Action", "")]
+    [InlineData("""{"flags":["important"],"newLabels":["important"]}""", "important", "")]
+    [InlineData("""{"flags":["deadline"," DEADLINE ","deadline"]}""", "Has Deadline", "")]
+    [InlineData("""{"flags":"important"}""", "", "")]
+    [InlineData("""{"important":true}""", "", "")]
+    [InlineData("""{"flags":["urgent","Important label",5,null,true]}""", "", "")]
     [InlineData("""{"newLabels":["work","Bills"]}""", "Bills", "Work")]
     [InlineData("""{"labels":["Work"],"newLabels":["WORK"]}""", "", "Work")]
     [InlineData("""{"newLabels":["","  ","/","a\nb",5,null]}""", "", "")]
@@ -62,6 +70,131 @@ public sealed class ClassificationParserTests
         result.NewLabelNames.Should().Equal(newNames.Length == 0 ? [] : newNames.Split(','));
         result.LabelIds.Select(id => Labels.Single(l => l.Id == id).Name).Should().Equal(
             existing.Length == 0 ? [] : existing.Split(','));
+    }
+
+    /// <summary>
+    /// An important message gets the existing "Important" label, without proposing a new one, and only once.
+    /// </summary>
+    [Fact]
+    public void Parse_ImportantWithExistingLabel_AttachesItOnce()
+    {
+        var high = Label.Create("important", "#E53935");
+
+        var result = ClassificationParser.Parse("""{"labels":["Important"],"flags":["important","important"]}""", [high]);
+
+        result.LabelIds.Should().Equal(high.Id);
+        result.NewLabelNames.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A new status label is named in the language of the interface; an existing one in another language is reused.
+    /// </summary>
+    /// <param name="key">The key the model answers with.</param>
+    /// <param name="language">The interface language.</param>
+    /// <param name="existing">The name of an existing label, or empty.</param>
+    /// <param name="expectedNew">The expected new label name, or empty when the existing one is reused.</param>
+    [Theory]
+    [InlineData("important", AiLanguage.English, "", "Important")]
+    [InlineData("important", AiLanguage.SimplifiedChinese, "", "重要")]
+    [InlineData("important", AiLanguage.TraditionalChinese, "", "重要")]
+    [InlineData("important", AiLanguage.SimplifiedChinese, "Important", "")]
+    [InlineData("important", AiLanguage.English, "重要", "")]
+    [InlineData("needsReply", AiLanguage.English, "", "Needs Reply")]
+    [InlineData("needsReply", AiLanguage.SimplifiedChinese, "", "需要回复")]
+    [InlineData("needsReply", AiLanguage.TraditionalChinese, "", "需要回覆")]
+    [InlineData("needsReply", AiLanguage.English, "需要回覆", "")]
+    [InlineData("needsAction", AiLanguage.SimplifiedChinese, "", "需要处理")]
+    [InlineData("needsAction", AiLanguage.TraditionalChinese, "", "需要處理")]
+    [InlineData("needsAction", AiLanguage.English, "needs ACTION", "")]
+    [InlineData("deadline", AiLanguage.English, "", "Has Deadline")]
+    [InlineData("deadline", AiLanguage.TraditionalChinese, "", "有截止日期")]
+    public void Parse_Flag_UsesTheInterfaceLanguageOrTheExistingLabel(
+        string key,
+        AiLanguage language,
+        string existing,
+        string expectedNew)
+    {
+        Label[] labels = existing.Length == 0 ? [] : [Label.Create(existing, "#E53935")];
+
+        var result = ClassificationParser.Parse($$"""{"flags":["{{key}}"]}""", labels, language);
+
+        result.NewLabelNames.Should().Equal(expectedNew.Length == 0 ? [] : [expectedNew]);
+        result.LabelIds.Should().HaveCount(existing.Length == 0 ? 0 : 1);
+    }
+
+    /// <summary>
+    /// The status labels do not use up the allowance for a new label of the model's own.
+    /// </summary>
+    [Fact]
+    public void Parse_FlagsAndNewLabel_KeepsBoth()
+    {
+        var result = ClassificationParser.Parse(
+            """{"newLabels":["Invoices","Travel"],"flags":["important","needsAction","deadline"]}""",
+            [],
+            AiLanguage.English);
+
+        result.NewLabelNames.Should().Equal("Invoices", "Important", "Needs Action", "Has Deadline");
+    }
+
+    /// <summary>
+    /// The catalog has no two labels that a name could belong to, and every name and color is valid for a label.
+    /// </summary>
+    [Fact]
+    public void StatusLabels_Catalog_HasDistinctValidLabels()
+    {
+        var all = StatusLabel.All;
+
+        all.Select(s => s.Key).Should().OnlyHaveUniqueItems();
+        var names = all
+            .SelectMany(s => new[] { s.English, s.SimplifiedChinese, s.TraditionalChinese }.Distinct(StringComparer.OrdinalIgnoreCase))
+            .Select(n => n.ToUpperInvariant())
+            .ToList();
+        names.Should().OnlyHaveUniqueItems();
+        foreach (var status in all)
+        {
+            Label.Create(status.English, status.Color).Name.Should().Be(status.English);
+            Label.Create(status.SimplifiedChinese, status.Color).Name.Should().Be(status.SimplifiedChinese);
+            Label.Create(status.TraditionalChinese, status.Color).Name.Should().Be(status.TraditionalChinese);
+            status.Meaning.Should().NotBeNullOrWhiteSpace();
+        }
+    }
+
+    /// <summary>
+    /// A preset label has its fixed color in every language; other names have none.
+    /// </summary>
+    /// <param name="name">The label name.</param>
+    /// <param name="color">The expected color, or empty.</param>
+    [Theory]
+    [InlineData("Important", "#E53935")]
+    [InlineData("重要", "#E53935")]
+    [InlineData("needs reply", "#1E88E5")]
+    [InlineData("需要處理", "#FB8C00")]
+    [InlineData("有截止日期", "#8E24AA")]
+    [InlineData("Work", "")]
+    [InlineData("Important/Work", "")]
+    public void ColorOf_Name_FindsThePresetColor(string name, string color)
+    {
+        StatusLabel.ColorOf(name).Should().Be(color.Length == 0 ? null : color);
+    }
+
+    /// <summary>
+    /// The instructions list every key with its name in the language of the interface, and the flag format.
+    /// </summary>
+    /// <param name="language">The language of the interface.</param>
+    /// <param name="important">The name of the first preset label in that language.</param>
+    /// <param name="reply">The name of the second preset label in that language.</param>
+    [Theory]
+    [InlineData(AiLanguage.English, "Important", "Needs Reply")]
+    [InlineData(AiLanguage.SimplifiedChinese, "重要", "需要回复")]
+    [InlineData(AiLanguage.TraditionalChinese, "重要", "需要回覆")]
+    public void Classify_Language_ListsTheStatusLabels(AiLanguage language, string important, string reply)
+    {
+        var prompt = AiPrompts.Classify([], "email-x", language);
+
+        prompt.Should().Contain($"- \"important\" (label \"{important}\")")
+            .And.Contain($"- \"needsReply\" (label \"{reply}\")")
+            .And.Contain("\"needsAction\"").And.Contain("\"deadline\"")
+            .And.Contain("\"flags\": [\"...\"]");
     }
 
     /// <summary>

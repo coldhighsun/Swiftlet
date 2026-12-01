@@ -14,13 +14,11 @@ namespace Swiftlet.Application.Ai;
 /// <param name="MessageId">The message identifier.</param>
 /// <param name="LabelIds">The existing labels to attach.</param>
 /// <param name="NewLabelNames">The names of labels to attach that may not exist yet.</param>
-/// <param name="Priority">The priority to set, or <see langword="null"/> to leave it.</param>
 public sealed record ClassificationChange(
     Guid AccountId,
     Guid MessageId,
     IReadOnlyList<Guid> LabelIds,
-    IReadOnlyList<string> NewLabelNames,
-    MessagePriority? Priority);
+    IReadOnlyList<string> NewLabelNames);
 
 /// <summary>
 /// What applying classifications changed.
@@ -37,7 +35,7 @@ public sealed record ApplyClassificationResult(
 
 /// <summary>
 /// Applies classifications without asking: attaches the labels, creates the ones named that do not exist yet when
-/// allowed, and sets the priorities. Used by the automatic classification of new mail; the classification dialog keeps
+/// allowed. Used by the automatic classification of new mail; the classification dialog keeps
 /// asking the user and applies its ticked suggestions one by one.
 /// </summary>
 /// <param name="Changes">What to apply.</param>
@@ -129,12 +127,7 @@ public sealed class ApplyClassificationCommandHandler(
                     await messages.SaveLabelsAsync(message, cancellationToken);
                 }
 
-                if (change.Priority is { } priority)
-                {
-                    await messages.SetPriorityAsync(change.AccountId, change.MessageId, priority, cancellationToken);
-                }
-
-                if (attached || change.Priority is not null)
+                if (attached)
                 {
                     changed++;
                     accounts.Add(change.AccountId);
@@ -164,7 +157,8 @@ public sealed class ApplyClassificationCommandHandler(
         Label label;
         try
         {
-            label = Label.Create(name, LabelPalette.ColorAt(known.Count));
+            // A preset status label keeps its own color; the others take the palette in turn.
+            label = Label.Create(name, StatusLabel.ColorOf(name) ?? LabelPalette.ColorAt(known.Count));
         }
         catch (ArgumentException)
         {

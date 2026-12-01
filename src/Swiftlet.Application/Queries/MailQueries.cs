@@ -200,58 +200,6 @@ public sealed class GetMessagesByLabelQueryHandler(IMessageRepository messages)
 }
 
 /// <summary>
-/// Gets a page of the messages marked with a priority, across all accounts, newest first.
-/// </summary>
-/// <param name="Priority">The priority.</param>
-/// <param name="Skip">The number of messages to skip.</param>
-/// <param name="Take">The maximum number of messages to return.</param>
-public sealed record GetMessagesByPriorityQuery(MessagePriority Priority, int Skip, int Take) : IQuery<IReadOnlyList<MailMessage>>, ILogDetails
-{
-    /// <inheritdoc />
-    public string DescribeForLog(LogNames names)
-    {
-        return $"priority {Priority}, skip {Skip}, take {Take}";
-    }
-}
-
-/// <summary>
-/// Handles <see cref="GetMessagesByPriorityQuery"/>.
-/// </summary>
-/// <param name="messages">The message repository.</param>
-public sealed class GetMessagesByPriorityQueryHandler(IMessageRepository messages)
-    : IQueryHandler<GetMessagesByPriorityQuery, IReadOnlyList<MailMessage>>
-{
-    /// <inheritdoc />
-    public async ValueTask<IReadOnlyList<MailMessage>> Handle(GetMessagesByPriorityQuery query, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-        return await messages.GetByPriorityAsync(query.Priority, query.Skip, query.Take, cancellationToken);
-    }
-}
-
-/// <summary>
-/// Counts the unread messages marked with a priority, across all accounts.
-/// </summary>
-public sealed record GetPriorityUnreadCountsQuery : IQuery<IReadOnlyDictionary<MessagePriority, int>>;
-
-/// <summary>
-/// Handles <see cref="GetPriorityUnreadCountsQuery"/>.
-/// </summary>
-/// <param name="messages">The message repository.</param>
-public sealed class GetPriorityUnreadCountsQueryHandler(IMessageRepository messages)
-    : IQueryHandler<GetPriorityUnreadCountsQuery, IReadOnlyDictionary<MessagePriority, int>>
-{
-    /// <inheritdoc />
-    public async ValueTask<IReadOnlyDictionary<MessagePriority, int>> Handle(
-        GetPriorityUnreadCountsQuery query,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-        return await messages.CountUnreadByPriorityAsync(cancellationToken);
-    }
-}
-
-/// <summary>
 /// Searches cached messages.
 /// </summary>
 /// <param name="Criteria">The search conditions.</param>

@@ -27,6 +27,11 @@ public sealed class ClassifyViewModelTests
     private readonly Label _work = Label.Create("Work", "#E53935");
 
     /// <summary>
+    /// A second label.
+    /// </summary>
+    private readonly Label _home = Label.Create("Home", "#1E88E5");
+
+    /// <summary>
     /// The selected messages.
     /// </summary>
     private readonly List<MailMessage> _messages;
@@ -40,7 +45,6 @@ public sealed class ClassifyViewModelTests
         var inbox = TestData.Folder(account, "INBOX", FolderRole.Inbox);
         _messages = [TestData.Message(account, inbox, 1, "one"), TestData.Message(account, inbox, 2, "two")];
         _dispatcher.On<SetMessageLabelCommand>(_ => Unit.Value);
-        _dispatcher.On<SetMessagePriorityCommand>(_ => Unit.Value);
     }
 
     /// <summary>
@@ -58,12 +62,11 @@ public sealed class ClassifyViewModelTests
 
         viewModel.ProgressText.Should().Be("2 of 2 done");
         viewModel.Items[0].Suggestions.Select(s => (s.Text, s.IsChecked)).Should().Equal(
-            ("Label: Work", true), ("Priority: High", true));
+            ("Label: Work", true), ("Label: Home", true));
         viewModel.Items[0].StatusText.Should().BeNull();
         viewModel.Items[1].StatusText.Should().Be("No suggestion");
         viewModel.ApplyCommand.CanExecute(null).Should().BeTrue();
         _dispatcher.Sent<SetMessageLabelCommand>().Should().BeEmpty();
-        _dispatcher.Sent<SetMessagePriorityCommand>().Should().BeEmpty();
     }
 
     /// <summary>
@@ -83,9 +86,8 @@ public sealed class ClassifyViewModelTests
 
         await viewModel.ApplyCommand.ExecuteAsync(null);
 
-        _dispatcher.Sent<SetMessageLabelCommand>().Should().BeEmpty();
-        _dispatcher.Sent<SetMessagePriorityCommand>().Should().ContainSingle().Which.Should().Be(
-            new SetMessagePriorityCommand(_messages[0].AccountId, _messages[0].Id, MessagePriority.High));
+        _dispatcher.Sent<SetMessageLabelCommand>().Should().ContainSingle().Which.Should().Be(
+            new SetMessageLabelCommand(_messages[0].AccountId, _messages[0].Id, _home.Id, true));
         viewModel.HasChanges.Should().BeTrue();
         closed.Should().BeTrue();
     }
@@ -177,7 +179,8 @@ public sealed class ClassifyViewModelTests
     public async Task ApplyCommand_SecondSaveFails_ShowsItAndKeepsOpen()
     {
         AnswerFirstOnly();
-        _dispatcher.On<SetMessagePriorityCommand>(_ => throw new InvalidOperationException("disk full"));
+        var saves = 0;
+        _dispatcher.On<SetMessageLabelCommand>(_ => ++saves == 2 ? throw new InvalidOperationException("disk full") : Unit.Value);
         var viewModel = Create();
         var closed = false;
         viewModel.CloseRequested += (_, _) => closed = true;
@@ -237,7 +240,7 @@ public sealed class ClassifyViewModelTests
         await scenario.ViewModel.WhenIdleAsync();
         scenario.Dialogs.OnClassify = () =>
         {
-            scenario.Messages.Single(m => m.Id == item.Id).SetAiPriority(MessagePriority.High);
+            scenario.Messages.Single(m => m.Id == item.Id).AddLabel(Label.Create("Work", "#E53935"));
             return true;
         };
 
@@ -246,51 +249,42 @@ public sealed class ClassifyViewModelTests
         var call = scenario.Dialogs.ClassifyCalls.Should().ContainSingle().Subject;
         call.Messages.Should().ContainSingle().Which.Id.Should().Be(item.Id);
         call.Labels.Should().ContainSingle().Which.Name.Should().Be("Work");
-        scenario.ViewModel.Messages.Single(m => m.Id == item.Id).IsHighPriority.Should().BeTrue();
+        scenario.ViewModel.Messages.Single(m => m.Id == item.Id).HasLabels.Should().BeTrue();
     }
 
     /// <summary>
-    /// Without AI there is no classification, while a priority can still be cleared.
+    /// Without AI there is no classification.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task ClearPriorityCommand_WithoutAi_ClearsIt()
+    public async Task ClassifySelectedCommand_WithoutAi_CannotExecute()
     {
         var scenario = new MainWindowViewModelTests.Scenario();
-        scenario.Messages[0].SetAiPriority(MessagePriority.Low);
-        scenario.Dispatcher.On<SetMessagePriorityCommand>(_ => Unit.Value);
         await scenario.StartAsync();
-        var item = scenario.ViewModel.Messages.Single(m => m.PriorityText is not null);
-        scenario.ViewModel.SelectedMessage = item;
+        scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
         await scenario.ViewModel.WhenIdleAsync();
-        scenario.ViewModel.RefreshPriorityMenu();
-        scenario.ViewModel.CanClearPriority.Should().BeTrue();
+
+        scenario.ViewModel.RefreshAiMenu();
+
         scenario.ViewModel.ClassifySelectedCommand.CanExecute(null).Should().BeFalse();
-
-        await scenario.ViewModel.ClearPriorityCommand.ExecuteAsync(null);
-
-        item.PriorityText.Should().BeNull();
-        scenario.Dispatcher.Sent<SetMessagePriorityCommand>().Should().ContainSingle().Which.Priority.Should().BeNull();
-        scenario.ViewModel.RefreshPriorityMenu();
-        scenario.ViewModel.CanClearPriority.Should().BeFalse();
     }
 
     /// <summary>
-    /// A freshly loaded copy of a message updates the mark of its list item.
+    /// A freshly loaded copy of a message updates the labels of its list item.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task Update_FreshCopy_TakesThePriority()
+    public async Task Update_FreshCopy_TakesTheLabels()
     {
         var scenario = new MainWindowViewModelTests.Scenario();
         await scenario.StartAsync();
         var item = scenario.ViewModel.Messages[0];
         var fresh = item.Message.CopyToFolder(item.Message.FolderId, item.Message.Uid, true);
-        fresh.SetAiPriority(MessagePriority.High);
+        fresh.AddLabel(_work);
 
         item.Update(fresh);
 
-        item.PriorityText.Should().Be("高");
+        item.Labels.Should().ContainSingle().Which.Name.Should().Be("Work");
     }
 
     /// <summary>
@@ -300,7 +294,7 @@ public sealed class ClassifyViewModelTests
     {
         _dispatcher.OnStream<ClassifyMessagesQuery, MessageClassification>((query, token) => Results(
             [
-                new(query.Messages[0], ClassificationStatus.Suggested, [_work.Id], MessagePriority.High),
+                new(query.Messages[0], ClassificationStatus.Suggested, [_work.Id, _home.Id]),
                 new(query.Messages[1], ClassificationStatus.NoSuggestion, []),
             ],
             token));
@@ -330,6 +324,6 @@ public sealed class ClassifyViewModelTests
     /// <returns>The view model.</returns>
     private ClassifyViewModel Create()
     {
-        return new ClassifyViewModel(_dispatcher, TestLocalizer.English(), _messages, [_work]);
+        return new ClassifyViewModel(_dispatcher, TestLocalizer.English(), _messages, [_work, _home]);
     }
 }

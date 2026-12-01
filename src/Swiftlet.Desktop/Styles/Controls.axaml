@@ -445,22 +445,6 @@
     <Setter Property="Foreground" Value="{DynamicResource ButtonForegroundDisabled}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorderBrushDisabled}" />
   </Style>
-  <!-- The mark of a message priority in the list; a high one stands out. -->
-  <Style Selector="Border.priority">
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
-  </Style>
-  <Style Selector="Border.priority.high">
-    <Setter Property="Background" Value="{DynamicResource Brush.WarningBg}" />
-  </Style>
-
-  <!-- The dot of a priority view in the tree: high is red, low is gray. -->
-  <Style Selector="Border.priorityDot">
-    <Setter Property="Background" Value="{DynamicResource Brush.TextSecondary}" />
-  </Style>
-  <Style Selector="Border.priorityDot.high">
-    <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
-  </Style>
 
   <!-- A row of color circles to choose from, each item a #RRGGBB string; a ring marks the chosen one. -->
   <Style Selector="ListBox.swatches">

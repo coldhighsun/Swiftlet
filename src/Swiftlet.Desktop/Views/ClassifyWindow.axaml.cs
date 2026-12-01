@@ -3,7 +3,7 @@ using Avalonia.Controls;
 namespace Swiftlet.Desktop.Views;
 
 /// <summary>
-/// The dialog suggesting labels and priorities for messages.
+/// The dialog suggesting labels for messages.
 /// </summary>
 public partial class ClassifyWindow : Window
 {

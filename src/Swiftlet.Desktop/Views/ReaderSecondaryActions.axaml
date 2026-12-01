@@ -1,7 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:main="using:Swiftlet.Desktop.ViewModels.Main"
-             xmlns:msg="using:Swiftlet.Domain.Messages"
              xmlns:loc="using:Swiftlet.Desktop.Localization"
              x:Class="Swiftlet.Desktop.Views.ReaderSecondaryActions"
              x:DataType="main:MainWindowViewModel">
@@ -40,24 +39,6 @@
         </Flyout>
       </Button.Flyout>
       <PathIcon Data="{StaticResource Icon.Tag}" />
-    </Button>
-    <Button x:Name="PriorityButton" Classes="icon compact" ToolTip.Tip="{loc:Loc Toolbar_Priority}" AutomationProperties.Name="{loc:Loc Toolbar_Priority}">
-      <Button.Flyout>
-        <Flyout Placement="BottomEdgeAlignedLeft">
-          <StackPanel Spacing="4" MinWidth="140">
-            <Button Content="{loc:Loc Priority_High}" Click="OnPriorityChosen" Command="{Binding SetPriorityCommand}"
-                    CommandParameter="{x:Static msg:MessagePriority.High}" HorizontalAlignment="Stretch" />
-            <Button Content="{loc:Loc Priority_Normal}" Click="OnPriorityChosen" Command="{Binding SetPriorityCommand}"
-                    CommandParameter="{x:Static msg:MessagePriority.Normal}" HorizontalAlignment="Stretch" />
-            <Button Content="{loc:Loc Priority_Low}" Click="OnPriorityChosen" Command="{Binding SetPriorityCommand}"
-                    CommandParameter="{x:Static msg:MessagePriority.Low}" HorizontalAlignment="Stretch" />
-            <Separator />
-            <Button Content="{loc:Loc Menu_Message_ClearPriority}" Click="OnPriorityChosen" Command="{Binding ClearPriorityCommand}"
-                    HorizontalAlignment="Stretch" />
-          </StackPanel>
-        </Flyout>
-      </Button.Flyout>
-      <PathIcon Data="{StaticResource Icon.Priority}" />
     </Button>
     <!-- Always present, so that no other button moves; enabled only for an HTML message in the dark theme. -->
     <Button x:Name="ColorToggle" Classes="icon compact" Command="{Binding SelectedMessage.ToggleColorsCommand}"

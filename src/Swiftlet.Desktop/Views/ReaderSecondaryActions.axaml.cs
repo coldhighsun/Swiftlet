@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 
 namespace Swiftlet.Desktop.Views;
 
@@ -14,15 +13,5 @@ public partial class ReaderSecondaryActions : UserControl
     public ReaderSecondaryActions()
     {
         InitializeComponent();
-    }
-
-    /// <summary>
-    /// Closes the priority flyout after a choice; the button's own command still runs.
-    /// </summary>
-    /// <param name="sender">The clicked button.</param>
-    /// <param name="e">The event arguments.</param>
-    private void OnPriorityChosen(object? sender, RoutedEventArgs e)
-    {
-        PriorityButton.Flyout?.Hide();
     }
 }

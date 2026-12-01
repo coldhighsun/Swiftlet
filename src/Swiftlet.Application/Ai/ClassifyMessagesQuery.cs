@@ -36,19 +36,16 @@ public enum ClassificationStatus
 }
 
 /// <summary>
-/// The result for one message. Only changes are suggested: labels it lacks, names of labels that do not exist yet and a
-/// priority it does not have.
+/// The result for one message. Only changes are suggested: labels it lacks and names of labels that do not exist yet.
 /// </summary>
 /// <param name="Message">The message.</param>
 /// <param name="Status">How it ended.</param>
 /// <param name="LabelIds">The suggested labels.</param>
-/// <param name="Priority">The suggested priority, if any.</param>
 /// <param name="Failure">Why the request failed.</param>
 public sealed record MessageClassification(
     MessageReference Message,
     ClassificationStatus Status,
     IReadOnlyList<Guid> LabelIds,
-    MessagePriority? Priority = null,
     AiFailure? Failure = null)
 {
     /// <summary>
@@ -58,7 +55,7 @@ public sealed record MessageClassification(
 }
 
 /// <summary>
-/// Asks for labels and a priority for messages, one request per message, so the text of one cannot influence the result
+/// Asks for labels for messages, one request per message, so the text of one cannot influence the result
 /// of another. Nothing is changed.
 /// </summary>
 /// <param name="Messages">The messages; only the first <see cref="MaxMessages"/> are classified.</param>
@@ -198,17 +195,12 @@ public sealed class ClassifyMessagesQueryHandler(
                 answer.Append(part.Text);
             }
 
-            var (ids, newNames, priority) = ClassificationParser.Parse(answer.ToString(), existing);
+            var (ids, newNames) = ClassificationParser.Parse(answer.ToString(), existing, language);
             var added = ids.Where(id => message.Labels.All(l => l.Id != id)).ToList();
-            if (priority == (message.AiPriority ?? MessagePriority.Normal))
-            {
-                priority = null;
-            }
-
-            var status = added.Count > 0 || newNames.Count > 0 || priority is not null
+            var status = added.Count > 0 || newNames.Count > 0
                 ? ClassificationStatus.Suggested
                 : ClassificationStatus.NoSuggestion;
-            return new MessageClassification(reference, status, added, priority) { NewLabelNames = newNames };
+            return new MessageClassification(reference, status, added) { NewLabelNames = newNames };
         }
         catch (AiException ex) when (ex.Failure is AiFailure.Rejected or AiFailure.Timeout or AiFailure.Unavailable or AiFailure.Unknown)
         {

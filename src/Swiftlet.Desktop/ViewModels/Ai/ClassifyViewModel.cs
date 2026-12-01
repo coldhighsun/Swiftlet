@@ -23,13 +23,11 @@ public sealed partial class SuggestionViewModel : ObservableObject
     /// </summary>
     /// <param name="text">The text shown.</param>
     /// <param name="labelId">The label to attach, if this suggests one.</param>
-    /// <param name="priority">The priority to set, if this suggests one.</param>
     /// <param name="newLabelName">The name of a label to create and attach, if this suggests one.</param>
-    public SuggestionViewModel(string text, Guid? labelId, MessagePriority? priority, string? newLabelName = null)
+    public SuggestionViewModel(string text, Guid? labelId, string? newLabelName = null)
     {
         Text = text;
         LabelId = labelId;
-        Priority = priority;
         NewLabelName = newLabelName;
         IsChecked = true;
     }
@@ -48,11 +46,6 @@ public sealed partial class SuggestionViewModel : ObservableObject
     /// Gets the label to attach, if this suggests one.
     /// </summary>
     public Guid? LabelId { get; }
-
-    /// <summary>
-    /// Gets the priority to set, if this suggests one.
-    /// </summary>
-    public MessagePriority? Priority { get; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the change is to be applied.
@@ -96,7 +89,7 @@ public sealed partial class ClassifyItemViewModel(MailMessage message) : Observa
 }
 
 /// <summary>
-/// The view model of the dialog that suggests labels and priorities and applies the ticked ones.
+/// The view model of the dialog that suggests labels and applies the ticked ones.
 /// </summary>
 public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
 {
@@ -268,11 +261,6 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
                     {
                         await _dispatcher.SendAsync(new SetMessageLabelCommand(accountId, messageId, labelId, true));
                     }
-                    else
-                    {
-                        await _dispatcher.SendAsync(
-                            new SetMessagePriorityCommand(accountId, messageId, suggestion.Priority));
-                    }
 
                     HasChanges = true;
                 }
@@ -304,8 +292,8 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
             return known;
         }
 
-        // The colors are handed out in turn, so new labels next to each other differ.
-        var color = LabelPalette.ColorAt(_labels.Count + _createdLabels.Count);
+        // A preset status label keeps its own color; the others take the palette in turn, so neighbours differ.
+        var color = StatusLabel.ColorOf(name) ?? LabelPalette.ColorAt(_labels.Count + _createdLabels.Count);
         var id = await _dispatcher.SendAsync(new CreateLabelCommand(name, color));
         _createdLabels[name] = id;
 
@@ -392,24 +380,13 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
         {
             if (_labels.FirstOrDefault(l => l.Id == labelId) is { } label)
             {
-                suggestions.Add(new SuggestionViewModel(_localizer.Format("Classify_Label", label.Name), labelId, null));
+                suggestions.Add(new SuggestionViewModel(_localizer.Format("Classify_Label", label.Name), labelId));
             }
         }
 
         foreach (var newName in result.NewLabelNames)
         {
-            suggestions.Add(new SuggestionViewModel(_localizer.Format("Classify_NewLabel", newName), null, null, newName));
-        }
-
-        if (result.Priority is { } priority)
-        {
-            var name = priority switch
-            {
-                MessagePriority.High => _localizer["Priority_High"],
-                MessagePriority.Low => _localizer["Priority_Low"],
-                _ => _localizer["Priority_Normal"],
-            };
-            suggestions.Add(new SuggestionViewModel(_localizer.Format("Classify_Priority", name), null, priority));
+            suggestions.Add(new SuggestionViewModel(_localizer.Format("Classify_NewLabel", newName), null, newName));
         }
 
         item.Suggestions = suggestions;

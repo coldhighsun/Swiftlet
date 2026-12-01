@@ -124,30 +124,29 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     public async Task ProcessAsync_AutoClassifyOff_SendsNothing()
     {
         Configure(auto: false, create: true);
-        _model.Reply = _ => """{"priority":"high"}""";
+        _model.Reply = _ => """{"newLabels":["Invoices"]}""";
 
         await _worker.ProcessAsync([Reference(_message)], TestContext.Current.CancellationToken);
 
         _model.Prompts.Should().BeEmpty();
-        (await PriorityOfAsync(_message)).Should().BeNull();
+        (await LabelNamesOfAsync(_message)).Should().BeEmpty();
     }
 
     /// <summary>
-    /// An existing label and a priority are applied at once, without asking.
+    /// An existing label is applied at once, without asking.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task ProcessAsync_ExistingLabelAndPriority_AreApplied()
+    public async Task ProcessAsync_ExistingLabel_IsApplied()
     {
         var ct = TestContext.Current.CancellationToken;
         var work = Label.Create("Work", "#E53935");
         await _database.CreateLabelRepository().AddAsync(work, ct);
-        _model.Reply = _ => """{"labels":["Work"],"priority":"high"}""";
+        _model.Reply = _ => """{"labels":["Work"]}""";
 
         await _worker.ProcessAsync([Reference(_message)], ct);
 
         (await LabelNamesOfAsync(_message)).Should().Equal("Work");
-        (await PriorityOfAsync(_message)).Should().Be(MessagePriority.High);
     }
 
     /// <summary>
@@ -158,7 +157,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     public async Task ProcessAsync_NewLabelAllowed_CreatesAndAttaches()
     {
         var ct = TestContext.Current.CancellationToken;
-        _model.Reply = _ => """{"labels":[],"newLabels":["Finance/Invoices"],"priority":"normal"}""";
+        _model.Reply = _ => """{"labels":[],"newLabels":["Finance/Invoices"]}""";
 
         await _worker.ProcessAsync([Reference(_message)], ct);
 
@@ -173,17 +172,17 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task ProcessAsync_NewLabelNotAllowed_IgnoresNameButSetsPriority()
+    public async Task ProcessAsync_NewLabelNotAllowed_IgnoresNameButAppliesExistingLabel()
     {
         var ct = TestContext.Current.CancellationToken;
         Configure(auto: true, create: false);
-        _model.Reply = _ => """{"newLabels":["Invoices"],"priority":"low"}""";
+        await _database.CreateLabelRepository().AddAsync(Label.Create("Work", "#E53935"), ct);
+        _model.Reply = _ => """{"labels":["Work"],"newLabels":["Invoices"]}""";
 
         await _worker.ProcessAsync([Reference(_message)], ct);
 
-        (await _database.CreateLabelRepository().GetAllAsync(ct)).Should().BeEmpty();
-        (await LabelNamesOfAsync(_message)).Should().BeEmpty();
-        (await PriorityOfAsync(_message)).Should().Be(MessagePriority.Low);
+        (await _database.CreateLabelRepository().GetAllAsync(ct)).Should().ContainSingle().Which.Name.Should().Be("Work");
+        (await LabelNamesOfAsync(_message)).Should().Equal("Work");
     }
 
     /// <summary>
@@ -211,7 +210,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     [Fact]
     public async Task ProcessAsync_SameMessageTwice_AsksOnce()
     {
-        _model.Reply = _ => """{"priority":"high"}""";
+        _model.Reply = _ => """{"newLabels":["Invoices"]}""";
 
         await _worker.ProcessAsync([Reference(_message)], TestContext.Current.CancellationToken);
         await _worker.ProcessAsync([Reference(_message)], TestContext.Current.CancellationToken);
@@ -245,7 +244,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
         _model.Reply = _ => throw new AiException(AiFailure.Unauthorized);
         await _worker.ProcessAsync([Reference(_message)], ct);
         var second = await AddMessageAsync(2);
-        _model.Reply = _ => """{"priority":"high"}""";
+        _model.Reply = _ => """{"newLabels":["Invoices"]}""";
 
         await _worker.ProcessAsync([Reference(second)], ct);
         _model.Prompts.Should().ContainSingle("the service is left alone during the pause");
@@ -254,7 +253,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
         await _worker.ProcessAsync([Reference(second)], ct);
 
         _model.Prompts.Should().HaveCount(2);
-        (await PriorityOfAsync(second)).Should().Be(MessagePriority.High);
+        (await LabelNamesOfAsync(second)).Should().Equal("Invoices");
     }
 
     /// <summary>
@@ -268,16 +267,16 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
         var second = await AddMessageAsync(2);
         _model.Reply = content => content.Contains("body-2", StringComparison.Ordinal)
             ? throw new AiException(AiFailure.Rejected)
-            : """{"priority":"high"}""";
+            : """{"newLabels":["Invoices"]}""";
 
         await _worker.ProcessAsync([Reference(_message), Reference(second)], ct);
 
-        (await PriorityOfAsync(_message)).Should().Be(MessagePriority.High);
-        (await PriorityOfAsync(second)).Should().BeNull();
+        (await LabelNamesOfAsync(_message)).Should().Equal("Invoices");
+        (await LabelNamesOfAsync(second)).Should().BeEmpty();
     }
 
     /// <summary>
-    /// The accounts that changed are announced, so the window shows the labels and priorities.
+    /// The accounts that changed are announced, so the window shows the labels.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
@@ -285,7 +284,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     {
         var announced = new List<(Guid Account, int NewMessages)>();
         _events.AccountSynced += (_, e) => announced.Add((e.AccountId, e.NewMessages));
-        _model.Reply = _ => """{"priority":"high"}""";
+        _model.Reply = _ => """{"newLabels":["Invoices"]}""";
 
         await _worker.ProcessAsync([Reference(_message)], TestContext.Current.CancellationToken);
 
@@ -301,7 +300,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     {
         var announced = 0;
         _events.AccountSynced += (_, _) => announced++;
-        _model.Reply = _ => """{"labels":[],"priority":"normal"}""";
+        _model.Reply = _ => """{"labels":[]}""";
 
         await _worker.ProcessAsync([Reference(_message)], TestContext.Current.CancellationToken);
 
@@ -318,12 +317,12 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
         _model.Reply = _ =>
         {
             Configure(auto: false, create: true);
-            return """{"priority":"high"}""";
+            return """{"newLabels":["Invoices"]}""";
         };
 
         await _worker.ProcessAsync([Reference(_message)], TestContext.Current.CancellationToken);
 
-        (await PriorityOfAsync(_message)).Should().BeNull();
+        (await LabelNamesOfAsync(_message)).Should().BeEmpty();
     }
 
     /// <summary>
@@ -334,7 +333,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     public async Task ExecuteAsync_NewMailAnnounced_ClassifiesAfterTheGatherDelay()
     {
         var ct = TestContext.Current.CancellationToken;
-        _model.Reply = _ => """{"priority":"high"}""";
+        _model.Reply = _ => """{"newLabels":["Invoices"]}""";
         var applied = 0;
         _events.AccountSynced += (_, _) => Interlocked.Increment(ref applied);
         await _worker.StartAsync(ct);
@@ -353,7 +352,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
             // The announcement comes after the result was stored; reading earlier would share the test database
             // context with the worker's writes.
             await WatcherHarness.WaitUntilAsync(() => Volatile.Read(ref applied) == 1, ct);
-            (await PriorityOfAsync(_message)).Should().Be(MessagePriority.High);
+            (await LabelNamesOfAsync(_message)).Should().Equal("Invoices");
         }
         finally
         {
@@ -373,12 +372,12 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         _model.Reply = _ => throw new AiException(AiFailure.Unavailable);
         await _worker.ProcessAsync([Reference(_message)], ct);
-        _model.Reply = _ => """{"priority":"high"}""";
+        _model.Reply = _ => """{"newLabels":["Invoices"]}""";
 
         await _worker.ProcessAsync([Reference(_message)], ct);
 
         _model.Prompts.Should().HaveCount(2);
-        (await PriorityOfAsync(_message)).Should().Be(MessagePriority.High);
+        (await LabelNamesOfAsync(_message)).Should().Equal("Invoices");
     }
 
     /// <summary>
@@ -405,7 +404,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
             await WatcherHarness.WaitUntilAsync(() => _time.PendingTimerCount == 1, ct);
             var second = await AddMessageAsync(2);
             _events.RaiseNewMailArrived(Announce(second));
-            _model.Reply = _ => """{"priority":"high"}""";
+            _model.Reply = _ => """{"newLabels":["Invoices"]}""";
             _model.Prompts.Should().ContainSingle("nothing is asked during the pause");
 
             _time.Advance(AutoClassifyWorker.PauseAfterFailure);
@@ -414,8 +413,8 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
             await WatcherHarness.WaitUntilAsync(() => Volatile.Read(ref applied) == 1, ct);
 
             _model.Prompts.Should().HaveCount(3);
-            (await PriorityOfAsync(_message)).Should().Be(MessagePriority.High);
-            (await PriorityOfAsync(second)).Should().Be(MessagePriority.High);
+            (await LabelNamesOfAsync(_message)).Should().Equal("Invoices");
+            (await LabelNamesOfAsync(second)).Should().Equal("Invoices");
         }
         finally
         {
@@ -432,9 +431,9 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     public async Task ProcessAsync_ManyNewLabels_StaysWithinTheHourlyBudget()
     {
         var ct = TestContext.Current.CancellationToken;
-        _model.Reply = _ => $$"""{"newLabels":["L{{Guid.NewGuid():N}}","L{{Guid.NewGuid():N}}"]}""";
+        _model.Reply = _ => $$"""{"newLabels":["L{{Guid.NewGuid():N}}"]}""";
         List<MessageReference> first = [];
-        for (uint uid = 2; uid < 8; uid++)
+        for (uint uid = 2; uid < 14; uid++)
         {
             first.Add(Reference(await AddMessageAsync(uid)));
         }
@@ -442,14 +441,14 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
         await _worker.ProcessAsync(first, ct);
         (await _database.CreateLabelRepository().GetAllAsync(ct)).Should().HaveCount(AutoClassifyWorker.MaxNewLabelsPerWindow);
 
-        await _worker.ProcessAsync([Reference(await AddMessageAsync(8))], ct);
+        await _worker.ProcessAsync([Reference(await AddMessageAsync(14))], ct);
         (await _database.CreateLabelRepository().GetAllAsync(ct)).Should().HaveCount(
             AutoClassifyWorker.MaxNewLabelsPerWindow, "the budget of the hour is used up");
 
         _time.Advance(AutoClassifyWorker.LabelBudgetWindow + TimeSpan.FromSeconds(1));
-        await _worker.ProcessAsync([Reference(await AddMessageAsync(9))], ct);
+        await _worker.ProcessAsync([Reference(await AddMessageAsync(15))], ct);
         (await _database.CreateLabelRepository().GetAllAsync(ct)).Should().HaveCount(
-            AutoClassifyWorker.MaxNewLabelsPerWindow + 2);
+            AutoClassifyWorker.MaxNewLabelsPerWindow + 1);
     }
 
     /// <summary>
@@ -495,9 +494,9 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
         var second = await AddMessageAsync(2);
         var changes = new List<ClassificationChange>
         {
-            new(_accountId, _message.Id, [work.Id], ["Invoices"], MessagePriority.High),
-            new(_accountId, second.Id, [], [" invoices "], null),
-            new(_accountId, Guid.NewGuid(), [work.Id], [], null),
+            new(_accountId, _message.Id, [work.Id], ["Invoices"]),
+            new(_accountId, second.Id, [], [" invoices "]),
+            new(_accountId, Guid.NewGuid(), [work.Id], []),
         };
 
         await using var scope = _services.CreateAsyncScope();
@@ -511,6 +510,25 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A preset status label is created with its own color, any other new label with one from the palette.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Apply_StatusLabelName_CreatesItWithItsFixedColor()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var changes = new List<ClassificationChange> { new(_accountId, _message.Id, [], ["需要回复", "Invoices"]) };
+
+        await using var scope = _services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ISender>()
+            .Send(new ApplyClassificationCommand(changes, AllowCreateLabels: true), ct);
+
+        var created = await _database.CreateLabelRepository().GetAllAsync(ct);
+        created.Single(l => l.Name == "需要回复").Color.Should().Be("#1E88E5");
+        created.Single(l => l.Name == "Invoices").Color.Should().Be(LabelPalette.ColorAt(1));
+    }
+
+    /// <summary>
     /// A name of an existing label is attached even when creating labels is not allowed, spelling of the levels aside.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
@@ -519,7 +537,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         await _database.CreateLabelRepository().AddAsync(Label.Create("Finance/Invoices", "#E53935"), ct);
-        var changes = new List<ClassificationChange> { new(_accountId, _message.Id, [], ["finance / invoices", "Other"], null) };
+        var changes = new List<ClassificationChange> { new(_accountId, _message.Id, [], ["finance / invoices", "Other"]) };
 
         await using var scope = _services.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<ISender>()
@@ -540,7 +558,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         var work = Label.Create("Work", "#E53935");
         await _database.CreateLabelRepository().AddAsync(work, ct);
-        var changes = new List<ClassificationChange> { new(_accountId, _message.Id, [work.Id], ["First", "Second"], null) };
+        var changes = new List<ClassificationChange> { new(_accountId, _message.Id, [work.Id], ["First", "Second"]) };
 
         await using var scope = _services.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<ISender>()
@@ -559,7 +577,7 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     public async Task Apply_NoBudget_CreatesNothing()
     {
         var ct = TestContext.Current.CancellationToken;
-        var changes = new List<ClassificationChange> { new(_accountId, _message.Id, [], ["First"], MessagePriority.High) };
+        var changes = new List<ClassificationChange> { new(_accountId, _message.Id, [], ["First"]) };
 
         await using var scope = _services.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<ISender>()
@@ -567,11 +585,11 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
 
         result.LabelsCreated.Should().Be(0);
         (await _database.CreateLabelRepository().GetAllAsync(ct)).Should().BeEmpty();
-        (await PriorityOfAsync(_message)).Should().Be(MessagePriority.High);
+        (await LabelNamesOfAsync(_message)).Should().BeEmpty();
     }
 
     /// <summary>
-    /// A name too long for a label is skipped without failing the message's other changes.
+    /// A name too long for a label is skipped without failing the command.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
@@ -580,15 +598,15 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         var changes = new List<ClassificationChange>
         {
-            new(_accountId, _message.Id, [], [new string('x', Label.MaxNameLength + 1)], MessagePriority.Low),
+            new(_accountId, _message.Id, [], [new string('x', Label.MaxNameLength + 1)]),
         };
 
         await using var scope = _services.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<ISender>()
             .Send(new ApplyClassificationCommand(changes, AllowCreateLabels: true), ct);
 
-        (result.MessagesChanged, result.LabelsCreated, result.MessagesSkipped).Should().Be((1, 0, 0));
-        (await PriorityOfAsync(_message)).Should().Be(MessagePriority.Low);
+        (result.MessagesChanged, result.LabelsCreated, result.MessagesSkipped).Should().Be((0, 0, 0));
+        (await LabelNamesOfAsync(_message)).Should().BeEmpty();
     }
 
     /// <summary>
@@ -639,18 +657,6 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
             _accountId, _folderId, uid, "s", "A", "a@example.com", "r", DateTimeOffset.UtcNow, $"body-{uid}");
         await _database.CreateMessageRepository().AddAsync(message, TestContext.Current.CancellationToken);
         return message;
-    }
-
-    /// <summary>
-    /// Reads the stored priority of a message.
-    /// </summary>
-    /// <param name="message">The message.</param>
-    /// <returns>The priority, or <see langword="null"/>.</returns>
-    private async Task<MessagePriority?> PriorityOfAsync(MailMessage message)
-    {
-        var stored = await _database.CreateMessageRepository()
-            .GetAsync(message.AccountId, message.Id, TestContext.Current.CancellationToken);
-        return stored!.AiPriority;
     }
 
     /// <summary>
