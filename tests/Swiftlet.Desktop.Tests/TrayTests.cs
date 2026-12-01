@@ -103,6 +103,7 @@ public class TrayTests
         tray.ToolTipText.Should().Be("Swiftlet");
 
         await scenario.StartAsync();
+        await scenario.ViewModel.WhenIdleAsync();
 
         tray.ToolTipText.Should().Be($"Swiftlet - 2 封未读\n{scenario.Account.EmailAddress}：2");
     }
