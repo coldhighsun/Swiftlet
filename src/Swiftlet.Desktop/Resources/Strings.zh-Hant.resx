@@ -573,6 +573,9 @@
   <data name="Priority_High" xml:space="preserve"><value>高</value></data>
   <data name="Priority_Low" xml:space="preserve"><value>低</value></data>
   <data name="Priority_Normal" xml:space="preserve"><value>普通</value></data>
+  <data name="Priority_TreeHeader" xml:space="preserve"><value>優先順序</value></data>
+  <data name="Menu_Message_SetPriority" xml:space="preserve"><value>優先順序</value></data>
+  <data name="Toolbar_Priority" xml:space="preserve"><value>優先順序</value></data>
   <data name="Error_Priority" xml:space="preserve"><value>無法更改優先順序</value></data>
   <data name="Classify_Title" xml:space="preserve"><value>郵件分類</value></data>
   <data name="Classify_Hint" xml:space="preserve"><value>只有點選“應用”後，勾選的建議才會生效。標籤和優先順序僅儲存在本機。</value></data>

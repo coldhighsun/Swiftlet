@@ -6,6 +6,7 @@ using Swiftlet.Desktop.Localization;
 using Swiftlet.Domain.Accounts;
 using Swiftlet.Domain.Folders;
 using Swiftlet.Domain.Labels;
+using Swiftlet.Domain.Messages;
 
 namespace Swiftlet.Desktop.ViewModels.Main;
 
@@ -384,6 +385,71 @@ public sealed class LabelSectionNodeViewModel(string title) : LabelTreeNode(stri
     /// The text of the node.
     /// </summary>
     private string _title = title;
+
+    /// <summary>
+    /// Gets the text shown in the tree.
+    /// </summary>
+    public override string DisplayName => _title;
+
+    /// <summary>
+    /// Changes the text of the node, for example after the UI language changed.
+    /// </summary>
+    /// <param name="value">The new text.</param>
+    public void SetTitle(string value)
+    {
+        _title = value;
+        OnPropertyChanged(nameof(DisplayName));
+    }
+}
+
+/// <summary>
+/// The "Priority" node that holds the priority views, so they can be folded as one. Selecting it lists nothing.
+/// </summary>
+/// <param name="title">The text of the node.</param>
+public sealed class PrioritySectionNodeViewModel(string title) : LabelTreeNode(string.Empty)
+{
+    /// <summary>
+    /// The text of the node.
+    /// </summary>
+    private string _title = title;
+
+    /// <summary>
+    /// Gets the text shown in the tree.
+    /// </summary>
+    public override string DisplayName => _title;
+
+    /// <summary>
+    /// Changes the text of the node, for example after the UI language changed.
+    /// </summary>
+    /// <param name="value">The new text.</param>
+    public void SetTitle(string value)
+    {
+        _title = value;
+        OnPropertyChanged(nameof(DisplayName));
+    }
+}
+
+/// <summary>
+/// A priority view in the tree; selecting it lists the messages marked with the priority across all accounts.
+/// </summary>
+/// <param name="priority">The priority the node lists.</param>
+/// <param name="title">The text of the node.</param>
+public sealed class PriorityNodeViewModel(MessagePriority priority, string title) : LabelTreeNode(string.Empty)
+{
+    /// <summary>
+    /// The text of the node.
+    /// </summary>
+    private string _title = title;
+
+    /// <summary>
+    /// Gets the priority the node lists.
+    /// </summary>
+    public MessagePriority Priority { get; } = priority;
+
+    /// <summary>
+    /// Gets a value indicating whether the node lists the high priority, which the tree marks in another color.
+    /// </summary>
+    public bool IsHigh => Priority == MessagePriority.High;
 
     /// <summary>
     /// Gets the text shown in the tree.

@@ -397,6 +397,11 @@ public static class SqliteSchemaInitializer
             "SELECT COUNT(*) AS Value FROM pragma_table_info('Messages') WHERE name = 'AiPriority'",
             "ALTER TABLE Messages ADD COLUMN AiPriority INTEGER NULL;",
             cancellationToken);
+
+        // Only the few marked rows are indexed, so the priority views and their unread counts stay cheap.
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE INDEX IF NOT EXISTS IX_Messages_Priority ON Messages (AiPriority) WHERE AiPriority IS NOT NULL;",
+            cancellationToken);
     }
 
     /// <summary>

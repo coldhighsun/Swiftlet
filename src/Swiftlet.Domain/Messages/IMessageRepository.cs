@@ -164,6 +164,29 @@ public interface IMessageRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gets a page of messages marked with a priority, across all accounts, newest first. Messages in Trash and Junk
+    /// folders and messages queued for deletion or a move are left out.
+    /// </summary>
+    /// <param name="priority">The priority.</param>
+    /// <param name="skip">The number of messages to skip.</param>
+    /// <param name="take">The maximum number of messages to return.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The messages.</returns>
+    Task<IReadOnlyList<MailMessage>> GetByPriorityAsync(
+        MessagePriority priority,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Counts the unread messages marked with a priority across all accounts, using the same rules as
+    /// <see cref="GetByPriorityAsync"/>.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The unread count of every priority that has unread messages.</returns>
+    Task<IReadOnlyDictionary<MessagePriority, int>> CountUnreadByPriorityAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Counts the unread cached messages of an account per folder, leaving out those queued for deletion.
     /// </summary>
     /// <param name="accountId">The account.</param>

@@ -61,6 +61,12 @@ public class MainWindowViewModelTests
             Dispatcher.On<GetLabelStatsQuery>(_ => new LabelStats(Messages.SelectMany(m =>
                 m.Labels.Select(l => new LabeledMessageState(l.Id, m.Id, m.IsRead)))));
             Dispatcher.On<GetAccountSyncStatusQuery>(_ => SyncStatus);
+            Dispatcher.On<GetMessagesByPriorityQuery>(q => Messages.Where(m => m.AiPriority == q.Priority).OrderByDescending(m => m.SentAt).ToList());
+            Dispatcher.On<GetPriorityUnreadCountsQuery>(_ => (IReadOnlyDictionary<MessagePriority, int>)Messages
+                .Where(m => m.AiPriority is not null && !m.IsRead)
+                .GroupBy(m => m.AiPriority!.Value)
+                .ToDictionary(g => g.Key, g => g.Count()));
+            Dispatcher.On<SetMessagePriorityCommand>(_ => Unit.Value);
             Dispatcher.On<GetMessagesQuery>(q => q.FolderId == Inbox.Id ? Messages.OrderByDescending(m => m.SentAt).ToList() : []);
             Dispatcher.On<SearchMessagesQuery>(q => Messages.Where(m => m.Subject.Contains(q.Criteria.Text, StringComparison.Ordinal)).ToList());
             Dispatcher.On<SetMessageReadCommand>(_ => Unit.Value);
@@ -249,7 +255,7 @@ public class MainWindowViewModelTests
 
         var section = scenario.ViewModel.LabelSection.Should().NotBeNull().And.Subject.As<LabelSectionNodeViewModel>();
         section.Children.Should().BeEmpty();
-        scenario.ViewModel.TreeRoots.Last().Should().BeSameAs(section);
+        scenario.ViewModel.TreeRoots[^2].Should().BeSameAs(section);
 
         stored.Add(Label.Create("Work", "#E53935"));
         await scenario.ViewModel.RefreshAsync();
@@ -2704,11 +2710,12 @@ public class MainWindowViewModelTests
         await scenario.StartAsync();
 
         var roots = scenario.ViewModel.TreeRoots;
-        roots.Should().HaveCount(3);
+        roots.Should().HaveCount(4);
         roots[0].Should().BeOfType<UnifiedInboxNodeViewModel>().Which.Name.Should().Be("统一收件箱");
         roots[1].Should().BeOfType<AccountNodeViewModel>().Which.Account.Id.Should().Be(scenario.Account.Id);
         roots[2].Should().BeOfType<LabelSectionNodeViewModel>().Which.Children.Should().ContainSingle()
             .Which.Should().BeOfType<LabelNodeViewModel>().Which.Name.Should().Be("Work");
+        roots[3].Should().BeSameAs(scenario.ViewModel.PrioritySection);
         scenario.ViewModel.Accounts.Should().ContainSingle();
     }
 
@@ -2744,6 +2751,144 @@ public class MainWindowViewModelTests
         scenario.Dispatcher.Sent<GetMessagesByLabelQuery>().Should().ContainSingle().Which.LabelId.Should().Be(scenario.Work.Id);
         scenario.ViewModel.Messages.Should().ContainSingle();
         scenario.ViewModel.Messages[0].Labels.Should().ContainSingle().Which.Name.Should().Be("Work");
+    }
+
+    /// <summary>
+    /// Verifies selecting a priority node loads the messages marked with that priority.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task SelectPriorityNode_LoadsMessagesByPriorityQuery()
+    {
+        var scenario = new Scenario();
+        scenario.Messages[0].SetAiPriority(MessagePriority.High);
+        await scenario.StartAsync();
+
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.PrioritySection.Children.OfType<PriorityNodeViewModel>()
+            .Single(n => n.Priority == MessagePriority.High);
+        await scenario.ViewModel.WhenIdleAsync();
+
+        scenario.Dispatcher.Sent<GetMessagesByPriorityQuery>().Should().ContainSingle().Which.Priority.Should().Be(MessagePriority.High);
+        scenario.ViewModel.Messages.Should().ContainSingle().Which.Message.Id.Should().Be(scenario.Messages[0].Id);
+    }
+
+    /// <summary>
+    /// Verifies the priority section is always the last root, also after the labels were rebuilt.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task TreeRoots_PrioritySection_StaysAfterTheLabels()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+
+        scenario.ViewModel.TreeRoots.Last().Should().BeSameAs(scenario.ViewModel.PrioritySection);
+        scenario.ViewModel.TreeRoots.Should().ContainSingle(r => r is LabelSectionNodeViewModel);
+        scenario.ViewModel.TreeRoots.IndexOf(scenario.ViewModel.LabelSection!).Should().BeLessThan(scenario.ViewModel.TreeRoots.Count - 1);
+        scenario.ViewModel.PrioritySection.Children.OfType<PriorityNodeViewModel>().Select(n => n.Priority)
+            .Should().Equal(MessagePriority.High, MessagePriority.Low);
+    }
+
+    /// <summary>
+    /// Verifies a rebuilt label tree is still placed before the priority section, which stays the last root.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task RefreshAsync_LabelsChanged_KeepsThePrioritySectionLast()
+    {
+        var scenario = new Scenario();
+        var stored = new List<Label> { scenario.Work };
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)stored.ToList());
+        await scenario.StartAsync();
+        var firstSection = scenario.ViewModel.LabelSection;
+
+        stored.Add(Label.Create("Later", "#1E88E5"));
+        await scenario.ViewModel.RefreshAsync();
+
+        scenario.ViewModel.LabelSection.Should().NotBeSameAs(firstSection);
+        scenario.ViewModel.TreeRoots.Should().ContainSingle(r => r is LabelSectionNodeViewModel);
+        scenario.ViewModel.TreeRoots[^1].Should().BeSameAs(scenario.ViewModel.PrioritySection);
+        scenario.ViewModel.TreeRoots[^2].Should().BeSameAs(scenario.ViewModel.LabelSection);
+    }
+
+    /// <summary>
+    /// Verifies the priority section and its nodes take the new language when it changes.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task PrioritySection_LanguageChanged_ReadsTheNewTitles()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        scenario.ViewModel.PrioritySection.DisplayName.Should().Be("优先级");
+
+        scenario.Localizer.SetPreference("en");
+
+        scenario.ViewModel.PrioritySection.DisplayName.Should().Be("Priority");
+        scenario.ViewModel.PrioritySection.Children.Select(c => c.DisplayName).Should().Equal("High", "Low");
+    }
+
+    /// <summary>
+    /// Verifies the priority nodes show the number of unread messages marked with their priority.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task PriorityNodes_UnreadMessages_ShowTheirCount()
+    {
+        var scenario = new Scenario();
+        scenario.Messages[0].SetAiPriority(MessagePriority.High);
+        scenario.Messages[1].SetAiPriority(MessagePriority.Low);
+        await scenario.StartAsync();
+        await scenario.ViewModel.WhenIdleAsync();
+
+        var nodes = scenario.ViewModel.PrioritySection.Children.OfType<PriorityNodeViewModel>().ToList();
+        nodes.Single(n => n.Priority == MessagePriority.High).UnreadCount.Should().Be(1);
+        nodes.Single(n => n.Priority == MessagePriority.Low).UnreadCount.Should().Be(1);
+        scenario.ViewModel.PrioritySection.UnreadCount.Should().Be(2);
+    }
+
+    /// <summary>
+    /// Verifies setting a priority by hand sends the command, marks the row and skips a message that already has it.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task SetPriorityCommand_Value_SetsItAndSkipsUnchangedMessages()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        var item = scenario.ViewModel.Messages[0];
+        scenario.ViewModel.SelectedMessage = item;
+        await scenario.ViewModel.WhenIdleAsync();
+
+        await scenario.ViewModel.SetPriorityCommand.ExecuteAsync(MessagePriority.High);
+        await scenario.ViewModel.SetPriorityCommand.ExecuteAsync(MessagePriority.High);
+
+        item.IsHighPriority.Should().BeTrue();
+        var sent = scenario.Dispatcher.Sent<SetMessagePriorityCommand>().Should().ContainSingle().Subject;
+        sent.MessageId.Should().Be(item.Message.Id);
+        sent.Priority.Should().Be(MessagePriority.High);
+    }
+
+    /// <summary>
+    /// Verifies a message that loses the shown priority leaves a priority view.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task SetPriorityCommand_InPriorityView_RemovesTheMessageFromTheList()
+    {
+        var scenario = new Scenario();
+        scenario.Messages[0].SetAiPriority(MessagePriority.High);
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.PrioritySection.Children.OfType<PriorityNodeViewModel>()
+            .Single(n => n.Priority == MessagePriority.High);
+        await scenario.ViewModel.WhenIdleAsync();
+        var item = scenario.ViewModel.Messages.Should().ContainSingle().Subject;
+        scenario.ViewModel.SelectedMessage = item;
+        await scenario.ViewModel.WhenIdleAsync();
+
+        await scenario.ViewModel.SetPriorityCommand.ExecuteAsync(MessagePriority.Normal);
+
+        scenario.ViewModel.Messages.Should().BeEmpty();
     }
 
     /// <summary>
