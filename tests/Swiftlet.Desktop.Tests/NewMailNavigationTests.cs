@@ -54,34 +54,58 @@ public class NewMailNavigationTests
         scenario.ViewModel.SelectedMessage!.Id.Should().Be(scenario.Messages[2].Id);
         scenario.ViewModel.SelectedMessage.IsRead.Should().BeTrue("selecting marks it read");
         scenario.ViewModel.NewMail.Should().NotBeNull();
-        scenario.ViewModel.NewMail!.Count.Should().Be(3, "reading a message does not shrink the set");
+        scenario.ViewModel.NewMail!.Count.Should().Be(3, "the shown message still counts after it was read");
         scenario.ViewModel.NewMail.PositionText.Should().Be("第 1 / 3 封");
     }
 
     /// <summary>
-    /// Verifies next and previous walk through the set from the newest to the oldest and back.
+    /// Verifies next walks to older new mail, leaves the message read on the way out of the set, and that marking it
+    /// unread again brings it back so previous can return to it.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>
     [Fact]
-    public async Task NextAndPrevious_SeveralArrivals_WalkTheSetInOrder()
+    public async Task NextAndPrevious_ReadMessageLeavesTheSet_MarkedUnreadComesBack()
     {
         var scenario = CreateScenario();
         await scenario.StartAsync();
         Announce(scenario, [.. scenario.Messages]);
         await scenario.ViewModel.ShowNewMailAsync();
         var navigator = scenario.ViewModel.NewMail!;
+        var newest = scenario.ViewModel.SelectedMessage!;
 
         navigator.PreviousCommand.CanExecute(null).Should().BeFalse("the newest message is shown");
         navigator.NextCommand.Execute(null);
-        scenario.ViewModel.SelectedMessage!.Id.Should().Be(scenario.Messages[1].Id);
-        navigator.PositionText.Should().Be("第 2 / 3 封");
-        navigator.NextCommand.Execute(null);
-        scenario.ViewModel.SelectedMessage.Id.Should().Be(scenario.Messages[0].Id);
-        navigator.NextCommand.CanExecute(null).Should().BeFalse("the oldest message is shown");
-        navigator.PreviousCommand.Execute(null);
+        await scenario.ViewModel.WhenIdleAsync();
 
-        scenario.ViewModel.SelectedMessage.Id.Should().Be(scenario.Messages[1].Id);
+        scenario.ViewModel.SelectedMessage!.Id.Should().Be(scenario.Messages[1].Id);
+        navigator.Count.Should().Be(2, "the newest message was read and is no longer new");
+        navigator.PositionText.Should().Be("第 1 / 2 封");
+        navigator.PreviousCommand.CanExecute(null).Should().BeFalse("the read message left the set");
+
+        newest.IsRead = false;
+        navigator.Refresh();
+
         scenario.ViewModel.NewMail.Should().BeSameAs(navigator, "stepping stays inside the set");
+        navigator.Count.Should().Be(3);
+        navigator.PreviousCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies the bar goes away once reading leaves fewer than two new messages.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task NextCommand_LastUnreadReached_EndsTheStepper()
+    {
+        var scenario = CreateScenario();
+        await scenario.StartAsync();
+        Announce(scenario, scenario.Messages[1], scenario.Messages[2]);
+        await scenario.ViewModel.ShowNewMailAsync();
+
+        scenario.ViewModel.NewMail!.NextCommand.Execute(null);
+        await scenario.ViewModel.WhenIdleAsync();
+
+        scenario.ViewModel.NewMail.Should().BeNull("only one message is still new");
     }
 
     /// <summary>
@@ -200,14 +224,15 @@ public class NewMailNavigationTests
     public async Task Selection_OutsideTheSet_EndsTheStepper()
     {
         var scenario = CreateScenario();
+        scenario.Messages.Add(TestData.Message(scenario.Account, scenario.Inbox, 4, "Hello 4"));
         await scenario.StartAsync();
-        Announce(scenario, scenario.Messages[1], scenario.Messages[2]);
+        Announce(scenario, scenario.Messages[1], scenario.Messages[2], scenario.Messages[3]);
         await scenario.ViewModel.ShowNewMailAsync();
         var navigator = scenario.ViewModel.NewMail!;
 
-        scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages.Single(m => m.Id == scenario.Messages[1].Id);
+        scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages.Single(m => m.Id == scenario.Messages[2].Id);
         scenario.ViewModel.NewMail.Should().BeSameAs(navigator);
-        navigator.PositionText.Should().Be("第 2 / 2 封");
+        navigator.PositionText.Should().Be("第 1 / 2 封");
 
         scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages.Single(m => m.Id == scenario.Messages[0].Id);
         scenario.ViewModel.NewMail.Should().BeNull();
@@ -240,7 +265,7 @@ public class NewMailNavigationTests
         var ids = new List<Guid> { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
         var available = ids.ToHashSet();
         Guid? shown = null;
-        var navigator = new NewMailNavigator(ids, available.Contains, id => shown = id, TestLocalizer.English());
+        var navigator = new NewMailNavigator(ids, available.Contains, _ => true, id => shown = id, TestLocalizer.English());
         navigator.ShowFirst().Should().BeTrue();
         available.Remove(ids[1]);
         navigator.Refresh();
@@ -258,7 +283,7 @@ public class NewMailNavigationTests
     [Fact]
     public void ShowFirst_NothingAvailable_ReturnsFalse()
     {
-        var navigator = new NewMailNavigator([Guid.NewGuid()], _ => false, _ => { }, TestLocalizer.English());
+        var navigator = new NewMailNavigator([Guid.NewGuid()], _ => false, _ => true, _ => { }, TestLocalizer.English());
 
         navigator.ShowFirst().Should().BeFalse();
     }

@@ -21,6 +21,11 @@ public sealed partial class NewMailNavigator : ObservableObject
     private readonly Func<Guid, bool> _isAvailable;
 
     /// <summary>
+    /// Tells whether a message is still unread; a message that has been read is no longer new mail.
+    /// </summary>
+    private readonly Func<Guid, bool> _isUnread;
+
+    /// <summary>
     /// Shows a message in the reading pane.
     /// </summary>
     private readonly Action<Guid> _show;
@@ -40,21 +45,33 @@ public sealed partial class NewMailNavigator : ObservableObject
     /// </summary>
     /// <param name="ids">The identifiers of the new messages, newest first.</param>
     /// <param name="isAvailable">Tells whether a message can be shown now.</param>
+    /// <param name="isUnread">Tells whether a message is still unread.</param>
     /// <param name="show">Shows a message in the reading pane.</param>
     /// <param name="localizer">The localizer.</param>
-    public NewMailNavigator(IReadOnlyList<Guid> ids, Func<Guid, bool> isAvailable, Action<Guid> show, ILocalizer localizer)
+    public NewMailNavigator(IReadOnlyList<Guid> ids, Func<Guid, bool> isAvailable, Func<Guid, bool> isUnread, Action<Guid> show, ILocalizer localizer)
     {
         ArgumentNullException.ThrowIfNull(ids);
         _ids = ids;
         _isAvailable = isAvailable;
+        _isUnread = isUnread;
         _show = show;
         _localizer = localizer;
     }
 
     /// <summary>
-    /// Gets the number of new messages that can still be shown.
+    /// Gets the number of new messages that can still be shown: the unread ones, and the shown one even after it was read.
     /// </summary>
-    public int Count => _ids.Count(_isAvailable);
+    public int Count => _ids.Count(IsMember);
+
+    /// <summary>
+    /// Tells whether a message of the snapshot still counts as new mail now.
+    /// </summary>
+    /// <param name="id">The message identifier.</param>
+    /// <returns><see langword="true"/> when the message is listed and unread, or is the one being shown.</returns>
+    private bool IsMember(Guid id)
+    {
+        return _isAvailable(id) && (id == _currentId || _isUnread(id));
+    }
 
     /// <summary>
     /// Gets the text that says which new message is shown, for example "2 / 5".
@@ -69,7 +86,7 @@ public sealed partial class NewMailNavigator : ObservableObject
         get
         {
             var position = 0;
-            foreach (var id in _ids.Where(_isAvailable))
+            foreach (var id in _ids.Where(IsMember))
             {
                 position++;
                 if (id == _currentId)
@@ -118,7 +135,7 @@ public sealed partial class NewMailNavigator : ObservableObject
     /// <returns><see langword="true"/> when there was one to show.</returns>
     public bool ShowFirst()
     {
-        var first = _ids.Where(_isAvailable).Cast<Guid?>().FirstOrDefault();
+        var first = _ids.Where(IsMember).Cast<Guid?>().FirstOrDefault();
         if (first is not { } id)
         {
             return false;
@@ -189,7 +206,7 @@ public sealed partial class NewMailNavigator : ObservableObject
 
         for (var i = index + direction; i >= 0 && i < _ids.Count; i += direction)
         {
-            if (_isAvailable(_ids[i]))
+            if (IsMember(_ids[i]))
             {
                 return _ids[i];
             }
