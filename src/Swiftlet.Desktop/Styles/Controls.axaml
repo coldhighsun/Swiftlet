@@ -207,6 +207,13 @@
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
+  <!-- A standalone action button of a page (save, test): the same width whatever the caption. -->
+  <Style Selector="Button.action">
+    <Setter Property="MinWidth" Value="120" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
   <!-- An address in the header of a message: reads as text, and shows that it can be clicked under the pointer. -->
   <Style Selector="Button.address">
     <Setter Property="Padding" Value="4,2" />

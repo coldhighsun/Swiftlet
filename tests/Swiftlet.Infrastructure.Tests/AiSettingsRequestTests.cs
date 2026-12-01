@@ -74,6 +74,25 @@ public sealed class AiSettingsRequestTests
     }
 
     /// <summary>
+    /// Saving only the switches keeps the service settings and the agreed destination, so switching on for a destination
+    /// nobody agreed to leaves AI not ready.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task SetAiOptions_SwitchOnWithoutAgreement_KeepsServiceAndStaysNotReady()
+    {
+        var handler = new SetAiOptionsCommandHandler(_settings);
+
+        await handler.Handle(new SetAiOptionsCommand(true, true, false), TestContext.Current.CancellationToken);
+
+        _settings.Ai.Should().Match<AiConfiguration>(a =>
+            a.IsEnabled && a.AutoClassifyNewMail && !a.AutoCreateLabels
+            && a.Endpoint == AiConfiguration.Default.Endpoint && a.Model == AiConfiguration.Default.Model
+            && a.ConfirmedDestination == null);
+        _settings.Ai.IsReady.Should().BeFalse();
+    }
+
+    /// <summary>
     /// A key entered for one host is not handed out for another.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>

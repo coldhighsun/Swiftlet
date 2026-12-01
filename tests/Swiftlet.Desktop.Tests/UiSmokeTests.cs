@@ -1872,6 +1872,58 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies the service settings of the AI page are greyed out while AI is off, the save and test buttons have the
+    /// same size, and leaving the page with unsaved changes is held back until the user agrees.
+    /// </summary>
+    [Fact]
+    public async Task SettingsWindow_AiPage_GreysServiceAndGuardsUnsavedChanges()
+    {
+        await Session.Dispatch(
+            () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var dialogs = new FakeDialogService();
+                var dispatcher = new FakeDispatcher();
+                dispatcher.On<Swiftlet.Application.Ai.HasAiKeyQuery>(_ => false);
+                dispatcher.On<Swiftlet.Application.Ai.SetAiOptionsCommand>(_ => Mediator.Unit.Value);
+                var ai = new AiSettingsViewModel(
+                    new Swiftlet.Application.Ai.DisabledAiSettings(), dispatcher, dialogs, LocalizationManager.Instance);
+                var viewModel = new SettingsViewModel(
+                    new FakeAppSettings(), LocalizationManager.Instance, new FakeRemoteImageRules(), ai: ai, dialogs: dialogs);
+                var window = new SettingsWindow { DataContext = viewModel };
+                Render(window, "settings-ai-guard", "en");
+                var tabs = window.GetVisualDescendants().OfType<TabControl>().Single();
+                tabs.SelectedIndex = 4;
+                Snapshot(window, "settings-ai-off");
+
+                var service = window.GetVisualDescendants().OfType<Border>()
+                    .Single(b => b.Classes.Contains("card") && b.IsVisible && b.GetVisualDescendants().OfType<ComboBox>().Any());
+                service.IsEnabled.Should().BeFalse("AI is off");
+                var buttons = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("action")).ToList();
+                buttons.Should().HaveCount(2);
+                buttons[0].Bounds.Width.Should().Be(buttons[1].Bounds.Width);
+                buttons[0].Bounds.Height.Should().Be(buttons[1].Bounds.Height);
+
+                ai.IsEnabled = true;
+                service.IsEnabled.Should().BeTrue();
+
+                ai.Endpoint = "https://example.com";
+                dialogs.ConfirmResult = false;
+                tabs.SelectedIndex = 0;
+                tabs.SelectedIndex.Should().Be(4, "declining keeps the user on the AI page");
+                dialogs.Confirmations.Should().ContainSingle();
+
+                dialogs.ConfirmResult = true;
+                tabs.SelectedIndex = 0;
+                tabs.SelectedIndex.Should().Be(0);
+                ai.HasUnsavedChanges.Should().BeFalse();
+                window.Close();
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Shows a page of the settings window and optionally saves a snapshot.
     /// </summary>
     /// <param name="window">The settings window.</param>

@@ -562,6 +562,9 @@
   <data name="Ai_Replace" xml:space="preserve"><value>替换我的内容</value></data>
   <data name="Ai_Insert" xml:space="preserve"><value>插入到上方</value></data>
   <data name="Ai_Discard" xml:space="preserve"><value>丢弃</value></data>
+  <data name="Ai_Unsaved" xml:space="preserve"><value>有未保存的修改</value></data>
+  <data name="Ai_UnsavedTitle" xml:space="preserve"><value>未保存的修改</value></data>
+  <data name="Ai_UnsavedMessage" xml:space="preserve"><value>AI 页中的服务设置尚未保存，确定放弃吗？</value></data>
   <data name="Ai_NothingToRewrite" xml:space="preserve"><value>请先写一些内容；引用的邮件不会被改写。</value></data>
   <data name="Ai_TextChanged" xml:space="preserve"><value>提问后你的内容有改动，因此没有替换。请改用插入，或重新提问。</value></data>
   <data name="Ai_ErrorTooLong" xml:space="preserve"><value>内容超过了 AI 设置中的字符上限，没有发送。</value></data>

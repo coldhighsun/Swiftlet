@@ -38,6 +38,7 @@ public sealed class AiSettingsViewModelTests
     {
         _dispatcher.On<HasAiKeyQuery>(_ => _hasKey);
         _dispatcher.On<SaveAiSettingsCommand>(_ => Unit.Value);
+        _dispatcher.On<SetAiOptionsCommand>(_ => Unit.Value);
         _dispatcher.On<TestAiConnectionCommand>(_ => Unit.Value);
         _dispatcher.On<RemoveAiKeyCommand>(_ =>
         {
@@ -143,19 +144,100 @@ public sealed class AiSettingsViewModelTests
     }
 
     /// <summary>
-    /// Switching off needs neither a valid address nor agreement.
+    /// With AI switched off the service cannot be saved or tested from the page.
     /// </summary>
-    /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task SaveCommand_Disabled_SavesWithoutAsking()
+    public void SaveCommand_Disabled_CannotExecute()
     {
         var viewModel = Create();
         viewModel.Endpoint = "nonsense";
 
-        await viewModel.SaveCommand.ExecuteAsync(null);
+        viewModel.SaveCommand.CanExecute(null).Should().BeFalse();
+        viewModel.TestCommand.CanExecute(null).Should().BeFalse();
+    }
 
-        _dialogs.Confirmations.Should().BeEmpty();
-        _dispatcher.Sent<SaveAiSettingsCommand>().Should().ContainSingle().Which.IsEnabled.Should().BeFalse();
+    /// <summary>
+    /// Two quick changes are saved one after the other, and a failed save puts back only the switch it changed.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task OptionsSave_FirstFails_PutsBackOnlyThatSwitch()
+    {
+        var calls = 0;
+        var release = new TaskCompletionSource();
+        _dispatcher.OnAsync<SetAiOptionsCommand>(async (_, _) =>
+        {
+            if (calls++ == 0)
+            {
+                await release.Task;
+                throw new IOException("disk full");
+            }
+
+            return Unit.Value;
+        });
+        var viewModel = Create();
+
+        viewModel.IsEnabled = true;
+        viewModel.AutoClassifyNewMail = true;
+        calls.Should().Be(1, "the second save waits for the first");
+        release.SetResult();
+        await viewModel.OptionsSave;
+
+        viewModel.IsEnabled.Should().BeFalse();
+        viewModel.AutoClassifyNewMail.Should().BeTrue();
+        _dispatcher.Sent<SetAiOptionsCommand>().Last().Should().Be(new SetAiOptionsCommand(false, true, true));
+    }
+
+    /// <summary>
+    /// Switching AI off cancels a connection test that is still running.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task IsEnabled_SwitchedOffDuringTest_CancelsIt()
+    {
+        _dispatcher.OnAsync<TestAiConnectionCommand>(async (_, token) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            return Unit.Value;
+        });
+        var viewModel = Create();
+        viewModel.IsEnabled = true;
+        viewModel.ApiKey = "key";
+        var running = viewModel.TestCommand.ExecuteAsync(null);
+
+        viewModel.IsEnabled = false;
+        await running;
+
+        viewModel.StatusText.Should().BeNull();
+        viewModel.ErrorText.Should().BeNull();
+    }
+
+    /// <summary>
+    /// While the question about unsaved settings is open, another way out of the page does not ask again; the Close
+    /// button closes only after the user agreed.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task ConfirmLeaveAiAsync_QuestionOpen_DoesNotAskTwice()
+    {
+        var settings = new SettingsViewModel(
+            new FakeAppSettings(), TestLocalizer.English(), new FakeRemoteImageRules(), ai: Create(), dialogs: _dialogs);
+        var closed = 0;
+        settings.CloseRequested += (_, _) => closed++;
+        settings.Ai!.Endpoint = "https://example.com";
+        _dialogs.ConfirmGate = new TaskCompletionSource<bool>();
+
+        var first = settings.ConfirmLeaveAiAsync();
+        (await settings.ConfirmLeaveAiAsync()).Should().BeFalse("a question is already open");
+        await settings.CloseCommand.ExecuteAsync(null);
+        closed.Should().Be(0);
+        _dialogs.Confirmations.Should().ContainSingle();
+
+        _dialogs.ConfirmGate.SetResult(true);
+        (await first).Should().BeTrue();
+        _dialogs.ConfirmGate = null;
+        await settings.CloseCommand.ExecuteAsync(null);
+        closed.Should().Be(1);
     }
 
     /// <summary>
@@ -250,6 +332,8 @@ public sealed class AiSettingsViewModelTests
         _hasKey = true;
         var viewModel = Create();
         await viewModel.KeyCheck;
+        viewModel.RemoveKeyCommand.CanExecute(null).Should().BeFalse("AI is switched off");
+        viewModel.IsEnabled = true;
         viewModel.RemoveKeyCommand.CanExecute(null).Should().BeTrue();
 
         await viewModel.RemoveKeyCommand.ExecuteAsync(null);
@@ -386,6 +470,110 @@ public sealed class AiSettingsViewModelTests
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary>
+    /// Ticking a switch saves it at once, without the service settings, and the constructor saves nothing.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task IsEnabled_Changed_SavesTheSwitchesAtOnce()
+    {
+        var viewModel = Create();
+        _dispatcher.Sent<SetAiOptionsCommand>().Should().BeEmpty();
+
+        viewModel.IsEnabled = true;
+        await viewModel.OptionsSave;
+        viewModel.AutoClassifyNewMail = true;
+        await viewModel.OptionsSave;
+
+        _dispatcher.Sent<SetAiOptionsCommand>().Should().HaveCount(2);
+        _dispatcher.Sent<SetAiOptionsCommand>().Last().Should().Be(new SetAiOptionsCommand(true, true, true));
+        _dispatcher.Sent<SaveAiSettingsCommand>().Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A switch whose save failed goes back to the stored value and the problem is shown.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task IsEnabled_SaveFails_PutsTheSwitchBack()
+    {
+        _dispatcher.On<SetAiOptionsCommand>(_ => throw new IOException("disk full"));
+        var viewModel = Create();
+
+        viewModel.IsEnabled = true;
+        await viewModel.OptionsSave;
+
+        viewModel.IsEnabled.Should().BeFalse();
+        viewModel.ErrorText.Should().Contain("disk full");
+        _dispatcher.Sent<SetAiOptionsCommand>().Should().ContainSingle("putting the switch back is not a new change");
+    }
+
+    /// <summary>
+    /// The service settings and their buttons are available only while AI is switched on.
+    /// </summary>
+    [Fact]
+    public void CanEditService_FollowsIsEnabled()
+    {
+        var viewModel = Create();
+        viewModel.CanEditService.Should().BeFalse();
+        viewModel.SaveCommand.CanExecute(null).Should().BeFalse();
+        viewModel.TestCommand.CanExecute(null).Should().BeFalse();
+
+        viewModel.IsEnabled = true;
+
+        viewModel.CanEditService.Should().BeTrue();
+        viewModel.SaveCommand.CanExecute(null).Should().BeTrue();
+        viewModel.TestCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Editing a service value is an unsaved change; saving or discarding clears it.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task HasUnsavedChanges_EditSaveDiscard_Follows()
+    {
+        _dialogs.ConfirmResult = true;
+        var viewModel = Create();
+        viewModel.HasUnsavedChanges.Should().BeFalse("nothing was edited");
+        viewModel.IsEnabled = true;
+        viewModel.HasUnsavedChanges.Should().BeFalse("the switches are saved on their own");
+
+        viewModel.Endpoint = "https://example.com";
+        viewModel.HasUnsavedChanges.Should().BeTrue();
+        viewModel.DiscardChanges();
+        viewModel.HasUnsavedChanges.Should().BeFalse();
+        viewModel.Endpoint.Should().Be("https://api.anthropic.com");
+
+        viewModel.ApiKey = "key";
+        viewModel.HasUnsavedChanges.Should().BeTrue();
+        await viewModel.SaveCommand.ExecuteAsync(null);
+        viewModel.HasUnsavedChanges.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Leaving the AI page asks only while service settings are unsaved; agreeing drops them, declining keeps them.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task ConfirmLeaveAiAsync_UnsavedChanges_AsksAndDiscardsOnlyWhenAgreed()
+    {
+        var settings = new SettingsViewModel(
+            new FakeAppSettings(), TestLocalizer.English(), new FakeRemoteImageRules(), ai: Create(), dialogs: _dialogs);
+        (await settings.ConfirmLeaveAiAsync()).Should().BeTrue("nothing is unsaved");
+        _dialogs.Confirmations.Should().BeEmpty();
+
+        settings.Ai!.Endpoint = "https://example.com";
+        _dialogs.ConfirmResult = false;
+        (await settings.ConfirmLeaveAiAsync()).Should().BeFalse();
+        settings.Ai.Endpoint.Should().Be("https://example.com");
+
+        _dialogs.ConfirmResult = true;
+        (await settings.ConfirmLeaveAiAsync()).Should().BeTrue();
+        settings.Ai.Endpoint.Should().Be("https://api.anthropic.com");
+        _dialogs.Confirmations.Should().HaveCount(2);
     }
 
     /// <summary>
