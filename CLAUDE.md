@@ -46,7 +46,7 @@ The program is `Swiftlet` (`Swiftlet.exe` on Windows; `AssemblyName` of the Desk
 
 The macOS app is only ad-hoc signed and not notarized: the user has to allow it on the first start (System Settings, Privacy & Security). macOS and Linux have no in-app installation of updates; they link to the release page.
 
-To build the installer locally:
+To build the installer locally, run `installer\build-installer.ps1` (publishes, finds Inno Setup 7 and compiles; `-Version 1.2.3` sets the version, default is the latest tag plus `-dev.<timestamp>`; `-SkipPublish` only repackages `artifacts/installer-input`; use `powershell -ExecutionPolicy Bypass -File` if scripts are blocked). The manual steps it performs:
 
 ```powershell
 dotnet publish src/Swiftlet.Desktop -c Release -r win-x64 --self-contained -o artifacts/installer-input
