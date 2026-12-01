@@ -573,6 +573,9 @@
   <data name="Priority_High" xml:space="preserve"><value>High</value></data>
   <data name="Priority_Low" xml:space="preserve"><value>Low</value></data>
   <data name="Priority_Normal" xml:space="preserve"><value>Normal</value></data>
+  <data name="Priority_TreeHeader" xml:space="preserve"><value>Priority</value></data>
+  <data name="Menu_Message_SetPriority" xml:space="preserve"><value>Priority</value></data>
+  <data name="Toolbar_Priority" xml:space="preserve"><value>Priority</value></data>
   <data name="Error_Priority" xml:space="preserve"><value>Could not change the priority</value></data>
   <data name="Classify_Title" xml:space="preserve"><value>Classify messages</value></data>
   <data name="Classify_Hint" xml:space="preserve"><value>Ticked suggestions are applied only when you choose Apply. Labels and priorities stay on this computer.</value></data>

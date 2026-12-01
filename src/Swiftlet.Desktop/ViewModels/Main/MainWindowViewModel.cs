@@ -75,6 +75,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly object _labelStatsGate = new();
 
     /// <summary>
+    /// Counts the reads of the priority counts started so far; only the answer of the latest one is shown.
+    /// </summary>
+    private int _priorityCountVersion;
+
+    /// <summary>
     /// The clock that spaces out folder checks.
     /// </summary>
     private readonly TimeProvider _timeProvider;
@@ -292,6 +297,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StatusText = string.Empty;
         UnifiedInbox = new UnifiedInboxNodeViewModel(localizer);
         TreeRoots.Add(UnifiedInbox);
+        PrioritySection = new PrioritySectionNodeViewModel(localizer["Priority_TreeHeader"]);
+        PrioritySection.Children.Add(new PriorityNodeViewModel(MessagePriority.High, localizer["Priority_High"]));
+        PrioritySection.Children.Add(new PriorityNodeViewModel(MessagePriority.Low, localizer["Priority_Low"]));
+        TreeRoots.Add(PrioritySection);
         localizer.LanguageChanged += (_, _) => RefreshLanguage();
         _syncEvents.AccountSynced += OnAccountSynced;
         _syncEvents.BackfillProgressed += OnBackfillProgressed;
@@ -631,7 +640,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public UnifiedInboxNodeViewModel UnifiedInbox { get; }
 
     /// <summary>
-    /// Gets the top-level tree nodes: the unified inbox, then the account nodes, then the label nodes.
+    /// Gets the "Priority" section of the tree, which holds the views of the high and the low priority messages.
+    /// </summary>
+    public PrioritySectionNodeViewModel PrioritySection { get; }
+
+    /// <summary>
+    /// Gets the top-level tree nodes: the unified inbox, then the account nodes, then the label nodes, then the "Priority" section.
     /// </summary>
     public ObservableCollection<object> TreeRoots { get; } = [];
 
@@ -1435,19 +1449,52 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     /// <returns>A task that completes when the priorities are removed or the failure is reported.</returns>
     [RelayCommand]
-    private async Task ClearPriorityAsync()
+    private Task ClearPriorityAsync()
     {
-        var targets = ActionTargets().Where(t => t.Message.AiPriority is not null).ToList();
+        return ApplyPriorityAsync(null);
+    }
+
+    /// <summary>
+    /// Sets the priority of the selected messages by hand; a message that already has it is left alone.
+    /// </summary>
+    /// <param name="priority">The priority to set.</param>
+    /// <returns>A task that completes when the priorities are set or the failure is reported.</returns>
+    [RelayCommand]
+    private Task SetPriorityAsync(MessagePriority priority)
+    {
+        return ApplyPriorityAsync(priority);
+    }
+
+    /// <summary>
+    /// Sets or clears the priority of the selected messages, then brings the counts and a shown priority view up to date.
+    /// </summary>
+    /// <param name="priority">The priority, or <see langword="null"/> to clear it.</param>
+    /// <returns>A task that completes when the priorities are changed or the failure is reported.</returns>
+    private async Task ApplyPriorityAsync(MessagePriority? priority)
+    {
+        var targets = ActionTargets().Where(t => t.Message.AiPriority != priority).ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
         await GuardedAsync("Error_Priority", async () =>
         {
             foreach (var target in targets)
             {
                 await _dispatcher.SendAsync(
-                    new SetMessagePriorityCommand(target.Message.AccountId, target.Message.Id, null));
-                target.Message.SetAiPriority(null);
+                    new SetMessagePriorityCommand(target.Message.AccountId, target.Message.Id, priority));
+                target.Message.SetAiPriority(priority);
                 target.RefreshPriority();
             }
         });
+
+        StartLabelStatsRefresh();
+        if (SelectedNode is PriorityNodeViewModel)
+        {
+            // A message that no longer has the shown priority leaves the list.
+            await ReloadViewAsync();
+        }
     }
 
     /// <summary>
@@ -2209,6 +2256,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         UnifiedInbox.RefreshLanguage();
         _labelSection?.SetTitle(_localizer["Labels_TreeHeader"]);
+        PrioritySection.SetTitle(_localizer["Priority_TreeHeader"]);
+        foreach (var priorityNode in PrioritySection.Children.OfType<PriorityNodeViewModel>())
+        {
+            priorityNode.SetTitle(_localizer[priorityNode.Priority == MessagePriority.High ? "Priority_High" : "Priority_Low"]);
+        }
+
         foreach (var folder in Accounts.SelectMany(a => a.Folders))
         {
             folder.RefreshLanguage();
@@ -2827,7 +2880,41 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     private void StartLabelStatsRefresh()
     {
-        _unreadTask = Task.WhenAll(_unreadTask, RefreshLabelStatsAsync());
+        // The priority counts change with the same events (read, delete, move, sync), so they are read alongside.
+        _unreadTask = Task.WhenAll(_unreadTask, RefreshLabelStatsAsync(), RefreshPriorityCountsAsync());
+    }
+
+    /// <summary>
+    /// Re-reads the unread counts of the priority views and shows them on the nodes of the "Priority" section. A newer
+    /// request makes an older answer that arrives late be dropped.
+    /// </summary>
+    /// <returns>A task that completes when the counts are shown or the failure is logged.</returns>
+    private async Task RefreshPriorityCountsAsync()
+    {
+        var version = Interlocked.Increment(ref _priorityCountVersion);
+        try
+        {
+            // Database calls complete synchronously, so they are moved off the UI thread.
+            var counts = await Task.Run(() => _dispatcher.SendAsync(new GetPriorityUnreadCountsQuery()));
+            if (Volatile.Read(ref _priorityCountVersion) != version)
+            {
+                return;
+            }
+
+            var total = 0;
+            foreach (var node in PrioritySection.Children.OfType<PriorityNodeViewModel>())
+            {
+                node.UnreadCount = counts.GetValueOrDefault(node.Priority);
+                total += node.UnreadCount;
+            }
+
+            PrioritySection.UnreadCount = total;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The badges are a hint; the old ones stay, and the next reload tries again.
+            _logger.LogWarning(ex, "Counting the unread messages of the priorities failed");
+        }
     }
 
     /// <summary>
@@ -3035,7 +3122,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var section = LabelTreeBuilder.Build(labels, _localizer["Labels_TreeHeader"], _labelTreeState?.CollapsedLabelGroups ?? new HashSet<string>());
         SubscribeLabelExpansion(section);
         _labelSection = section;
-        TreeRoots.Add(section);
+
+        // The labels stay above the "Priority" section, which is always last.
+        TreeRoots.Insert(TreeRoots.IndexOf(PrioritySection), section);
 
         if (selectedLabelId is { } id)
         {
@@ -3114,7 +3203,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             LabelsPage = null;
         }
 
-        if (node is not (FolderNodeViewModel or UnifiedInboxNodeViewModel or LabelNodeViewModel))
+        if (node is not (FolderNodeViewModel or UnifiedInboxNodeViewModel or LabelNodeViewModel or PriorityNodeViewModel))
         {
             _hasMore = false;
             ReplaceMessages([]);
@@ -3273,6 +3362,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             UnifiedInboxNodeViewModel => await _dispatcher.SendAsync(new GetUnifiedInboxQuery(skip, take)),
             LabelNodeViewModel label => await _dispatcher.SendAsync(new GetMessagesByLabelQuery(label.Label.Id, skip, take)),
+            PriorityNodeViewModel priority => await _dispatcher.SendAsync(new GetMessagesByPriorityQuery(priority.Priority, skip, take)),
             FolderNodeViewModel folder => await _dispatcher.SendAsync(new GetMessagesQuery(folder.Folder.AccountId, folder.Folder.Id, skip, take)),
             _ => [],
         };
@@ -3308,7 +3398,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var mixed = _shownSearch is { } search
             ? search.AccountId is null && search.FolderId is null
-            : SelectedNode is UnifiedInboxNodeViewModel or LabelNodeViewModel;
+            : SelectedNode is UnifiedInboxNodeViewModel or LabelNodeViewModel or PriorityNodeViewModel;
         item.ShowAccount(mixed && _accounts.Count > 1
             ? _accounts.FirstOrDefault(a => a.Id == item.Message.AccountId)
             : null);
@@ -3429,6 +3519,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             AccountNodeViewModel => "account",
             UnifiedInboxNodeViewModel => "all inboxes",
             LabelNodeViewModel selected => $"label {selected.Label.Name}",
+            PriorityNodeViewModel selected => $"priority {selected.Priority}",
             _ => "nothing",
         };
         using var logScope = _logger.BeginMailScope(account, folder);

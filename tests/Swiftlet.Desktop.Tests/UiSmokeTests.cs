@@ -449,7 +449,7 @@ public class UiSmokeTests
                 var window = new MainWindow { DataContext = scenario.ViewModel };
                 Render(window, "main-window");
 
-                window.GetVisualDescendants().OfType<TreeView>().Single().ItemCount.Should().Be(3, "the unified inbox, the account and the label");
+                window.GetVisualDescendants().OfType<TreeView>().Single().ItemCount.Should().Be(4, "the unified inbox, the account, the label and the priority section");
                 window.GetVisualDescendants().OfType<ListBox>().Single().ItemCount.Should().Be(2);
                 var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
                 texts.Should().Contain("Hello 2");
@@ -1202,10 +1202,11 @@ public class UiSmokeTests
     /// <param name="language">The UI language.</param>
     /// <param name="unifiedInbox">The expected unified inbox caption.</param>
     /// <param name="delete">The expected delete button caption.</param>
+    /// <param name="priority">The expected caption of the priority section.</param>
     [Theory]
-    [InlineData("zh-Hans", "统一收件箱", "删除")]
-    [InlineData("en", "Unified Inbox", "Delete")]
-    public async Task MainWindow_WithUnifiedInboxAndLabels_Renders(string language, string unifiedInbox, string delete)
+    [InlineData("zh-Hans", "统一收件箱", "删除", "优先级")]
+    [InlineData("en", "Unified Inbox", "Delete", "Priority")]
+    public async Task MainWindow_WithUnifiedInboxAndLabels_Renders(string language, string unifiedInbox, string delete, string priority)
     {
         await DispatchAsync(
             async () =>
@@ -1224,9 +1225,9 @@ public class UiSmokeTests
                 Render(window, $"main-window-labels-{language}", language);
                 UiQueries.ExpandReaderActions(window);
 
-                window.GetVisualDescendants().OfType<TreeView>().Single().ItemCount.Should().Be(3);
+                window.GetVisualDescendants().OfType<TreeView>().Single().ItemCount.Should().Be(4);
                 var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-                texts.Should().Contain(unifiedInbox).And.Contain("Work");
+                texts.Should().Contain(unifiedInbox).And.Contain("Work").And.Contain(priority);
                 UiQueries.ButtonCaptions(window).Should().Contain(delete);
                 window.Close();
             },

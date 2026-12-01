@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:main="using:Swiftlet.Desktop.ViewModels.Main"
+        xmlns:msg="using:Swiftlet.Domain.Messages"
         xmlns:views="using:Swiftlet.Desktop.Views"
         xmlns:loc="using:Swiftlet.Desktop.Localization"
         xmlns:ctl="using:Swiftlet.Desktop.Controls"
@@ -248,6 +249,27 @@
                   </DockPanel>
                 </Grid>
               </TreeDataTemplate>
+              <TreeDataTemplate DataType="main:PrioritySectionNodeViewModel" ItemsSource="{Binding Children}">
+                <Grid Classes="node" ColumnDefinitions="22,*" Background="Transparent">
+                  <PathIcon Data="{StaticResource Icon.Priority}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <DockPanel Grid.Column="1" HorizontalAlignment="Left">
+                    <TextBlock DockPanel.Dock="Right" Classes="caption badge" ctl:Entrance.Effect="Pop" Text="{Binding UnreadText}" IsVisible="{Binding HasUnread}"
+                               Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding DisplayName}" Classes.unread="{Binding HasUnread}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
+                </Grid>
+              </TreeDataTemplate>
+              <TreeDataTemplate DataType="main:PriorityNodeViewModel" ItemsSource="{Binding Children}">
+                <Grid Classes="node" ColumnDefinitions="Auto,*" Background="Transparent">
+                  <Border Width="10" Height="10" Margin="3,0" CornerRadius="5" VerticalAlignment="Center"
+                          Classes="priorityDot" Classes.high="{Binding IsHigh}" />
+                  <DockPanel Grid.Column="1" HorizontalAlignment="Left">
+                    <TextBlock DockPanel.Dock="Right" Classes="caption badge" ctl:Entrance.Effect="Pop" Text="{Binding UnreadText}" IsVisible="{Binding HasUnread}"
+                               Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding DisplayName}" Classes.unread="{Binding HasUnread}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
+                </Grid>
+              </TreeDataTemplate>
               <TreeDataTemplate DataType="main:LabelNodeViewModel" ItemsSource="{Binding Children}">
                 <Grid Classes="node" ColumnDefinitions="Auto,*" Background="Transparent" ToolTip.Tip="{Binding Path}">
                   <Grid.ContextMenu>
@@ -395,8 +417,17 @@
                   <!-- Present only while AI is switched on and set up. -->
                   <MenuItem Header="{loc:Loc Menu_Message_Classify}" Command="{Binding ClassifySelectedCommand}"
                             IsVisible="{Binding AiAssist.IsAvailable, FallbackValue=False}" />
-                  <MenuItem Header="{loc:Loc Menu_Message_ClearPriority}" Command="{Binding ClearPriorityCommand}"
-                            IsVisible="{Binding CanClearPriority}" />
+                  <MenuItem Header="{loc:Loc Menu_Message_SetPriority}">
+                    <MenuItem Header="{loc:Loc Priority_High}" Command="{Binding SetPriorityCommand}"
+                              CommandParameter="{x:Static msg:MessagePriority.High}" />
+                    <MenuItem Header="{loc:Loc Priority_Normal}" Command="{Binding SetPriorityCommand}"
+                              CommandParameter="{x:Static msg:MessagePriority.Normal}" />
+                    <MenuItem Header="{loc:Loc Priority_Low}" Command="{Binding SetPriorityCommand}"
+                              CommandParameter="{x:Static msg:MessagePriority.Low}" />
+                    <Separator />
+                    <MenuItem Header="{loc:Loc Menu_Message_ClearPriority}" Command="{Binding ClearPriorityCommand}"
+                              IsEnabled="{Binding CanClearPriority}" />
+                  </MenuItem>
                   <MenuItem Header="{loc:Loc Menu_Message_MarkUnread}" Command="{Binding MarkSelectedUnreadCommand}" />
                   <MenuItem Header="{loc:Loc Toolbar_Archive}" Command="{Binding ArchiveSelectedCommand}" />
                   <MenuItem Header="{loc:Loc Toolbar_Delete}" Command="{Binding DeleteSelectedCommand}" />
