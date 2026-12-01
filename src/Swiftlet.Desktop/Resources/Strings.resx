@@ -562,6 +562,9 @@
   <data name="Ai_Replace" xml:space="preserve"><value>Replace my text</value></data>
   <data name="Ai_Insert" xml:space="preserve"><value>Insert above</value></data>
   <data name="Ai_Discard" xml:space="preserve"><value>Discard</value></data>
+  <data name="Ai_Unsaved" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="Ai_UnsavedTitle" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="Ai_UnsavedMessage" xml:space="preserve"><value>The service settings on the AI page have not been saved. Discard them?</value></data>
   <data name="Ai_NothingToRewrite" xml:space="preserve"><value>Write some text first; quoted mail is not rewritten.</value></data>
   <data name="Ai_TextChanged" xml:space="preserve"><value>Your text changed since you asked, so it is not replaced. Insert the answer instead, or ask again.</value></data>
   <data name="Ai_ErrorTooLong" xml:space="preserve"><value>Your text is longer than the limit in the AI settings. Nothing was sent.</value></data>

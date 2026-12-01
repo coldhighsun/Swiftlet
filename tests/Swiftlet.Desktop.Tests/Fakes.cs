@@ -241,8 +241,13 @@ internal sealed class FakeDialogService : IDialogService
     public Task<bool> ConfirmAsync(string title, string message, string okText)
     {
         Confirmations.Add((title, message, okText));
-        return Task.FromResult(ConfirmResult);
+        return ConfirmGate?.Task ?? Task.FromResult(ConfirmResult);
     }
+
+    /// <summary>
+    /// Gets or sets a source that keeps a confirmation open until its result is set; <see langword="null"/> answers at once.
+    /// </summary>
+    public TaskCompletionSource<bool>? ConfirmGate { get; set; }
 
     /// <summary>
     /// Gets the number of times the update dialog was shown.

@@ -34,6 +34,21 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     private readonly ILocalizer _localizer;
 
     /// <summary>
+    /// Whether values are being put in place by this view model itself, so that they are not saved as a user's change.
+    /// </summary>
+    private bool _loading = true;
+
+    /// <summary>
+    /// The three switches as they were last saved.
+    /// </summary>
+    private (bool Enabled, bool AutoClassify, bool AutoCreateLabels) _savedOptions;
+
+    /// <summary>
+    /// The service values as they were last saved or loaded; what the form is compared with.
+    /// </summary>
+    private (string Provider, string Endpoint, string Model, decimal Limit) _baseline;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="AiSettingsViewModel"/> class with the saved settings.
     /// </summary>
     /// <param name="settings">The settings store.</param>
@@ -67,6 +82,9 @@ public sealed partial class AiSettingsViewModel : ObservableObject
         Endpoint = saved.Endpoint;
         Model = saved.Model;
         MaxInputCharacters = saved.MaxInputCharacters;
+        _savedOptions = (saved.IsEnabled, saved.AutoClassifyNewMail, saved.AutoCreateLabels);
+        _baseline = (saved.Provider.ToString(), saved.Endpoint.Trim(), saved.Model.Trim(), saved.MaxInputCharacters);
+        _loading = false;
         KeyCheck = RefreshStoredKeyAsync();
     }
 
@@ -81,6 +99,11 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChooseAutoClassify))]
     [NotifyPropertyChangedFor(nameof(CanChooseAutoCreateLabels))]
+    [NotifyPropertyChangedFor(nameof(CanEditService))]
+    [NotifyPropertyChangedFor(nameof(CanRemoveKey))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(TestCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveKeyCommand))]
     public partial bool IsEnabled { get; set; }
 
     /// <summary>
@@ -108,33 +131,59 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     public bool CanChooseAutoCreateLabels => IsEnabled && AutoClassifyNewMail;
 
     /// <summary>
+    /// Gets a value indicating whether the service settings can be edited, saved and tested: they need AI to be on.
+    /// </summary>
+    public bool CanEditService => IsEnabled;
+
+    /// <summary>
+    /// Gets a value indicating whether the stored key can be removed.
+    /// </summary>
+    public bool CanRemoveKey => IsEnabled && HasStoredKey;
+
+    /// <summary>
+    /// Gets a value indicating whether the service settings shown differ from the saved ones.
+    /// </summary>
+    public bool HasUnsavedChanges =>
+        SelectedProvider is { } provider
+        && (provider.Code != _baseline.Provider
+            || Endpoint.Trim() != _baseline.Endpoint
+            || (Model?.Trim() ?? string.Empty) != _baseline.Model
+            || MaxInputCharacters != _baseline.Limit
+            || !string.IsNullOrWhiteSpace(ApiKey));
+
+    /// <summary>
     /// Gets or sets the selected provider.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnsavedChanges))]
     public partial ChoiceOptionViewModel SelectedProvider { get; set; }
 
     /// <summary>
     /// Gets or sets the service address.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnsavedChanges))]
     public partial string Endpoint { get; set; } = string.Empty;
 
     /// <summary>
     /// Gets or sets the model identifier.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnsavedChanges))]
     public partial string? Model { get; set; }
 
     /// <summary>
     /// Gets or sets the input limit; <see langword="null"/> while the box is empty.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnsavedChanges))]
     public partial decimal? MaxInputCharacters { get; set; }
 
     /// <summary>
     /// Gets or sets the newly typed API key.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnsavedChanges))]
     public partial string ApiKey { get; set; } = string.Empty;
 
     /// <summary>
@@ -142,6 +191,7 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(KeyPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(CanRemoveKey))]
     [NotifyCanExecuteChangedFor(nameof(RemoveKeyCommand))]
     public partial bool HasStoredKey { get; set; }
 
@@ -182,6 +232,24 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     /// Gets the latest check for a stored key, so tests can wait for it.
     /// </summary>
     internal Task KeyCheck { get; private set; }
+
+    /// <summary>
+    /// Gets the latest save of the switches, so tests can wait for it.
+    /// </summary>
+    internal Task OptionsSave { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Puts the service settings back to what was saved, dropping what was typed.
+    /// </summary>
+    public void DiscardChanges()
+    {
+        SelectedProvider = ProviderOptions.First(o => o.Code == _baseline.Provider);
+        Endpoint = _baseline.Endpoint;
+        Model = _baseline.Model;
+        MaxInputCharacters = _baseline.Limit;
+        ApiKey = string.Empty;
+        ClearOutcome();
+    }
 
     /// <summary>
     /// Gets the selected provider.
@@ -241,10 +309,102 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Saves the switches at once.
+    /// </summary>
+    /// <param name="value">The new value.</param>
+    partial void OnIsEnabledChanged(bool value)
+    {
+        if (!value)
+        {
+            // The buttons are disabled now; a test still running would only report into a greyed-out page.
+            TestCommand.Cancel();
+        }
+
+        SaveOptionsIfChosen();
+    }
+
+    /// <summary>
+    /// Saves the switches at once.
+    /// </summary>
+    /// <param name="value">The new value.</param>
+    partial void OnAutoClassifyNewMailChanged(bool value)
+    {
+        SaveOptionsIfChosen();
+    }
+
+    /// <summary>
+    /// Saves the switches at once.
+    /// </summary>
+    /// <param name="value">The new value.</param>
+    partial void OnAutoCreateLabelsChanged(bool value)
+    {
+        SaveOptionsIfChosen();
+    }
+
+    /// <summary>
+    /// Starts saving the switches unless the change was made by this view model itself.
+    /// </summary>
+    private void SaveOptionsIfChosen()
+    {
+        if (!_loading)
+        {
+            OptionsSave = SaveOptionsAsync(OptionsSave);
+        }
+    }
+
+    /// <summary>
+    /// Saves the switches after the previous save has finished, so saves never overlap; when that fails, the switches
+    /// this save changed go back to what is stored and the problem is shown.
+    /// </summary>
+    /// <param name="previous">The save that must finish first; it never fails, because it shows its own problems.</param>
+    /// <returns>A task that completes when the switches are saved or put back.</returns>
+    private async Task SaveOptionsAsync(Task previous)
+    {
+        await previous;
+        ErrorText = null;
+
+        // Read after the wait: an earlier save that failed has put its switch back by now.
+        var options = (IsEnabled, AutoClassifyNewMail, AutoCreateLabels);
+        try
+        {
+            await _dispatcher.SendAsync(new SetAiOptionsCommand(options.IsEnabled, options.AutoClassifyNewMail, options.AutoCreateLabels));
+            _savedOptions = options;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // This is the UI boundary: show the failure and put the switches this save changed back, so they match what
+            // is stored. A switch the user has changed again since is left alone; its own save follows.
+            ErrorText = _localizer.Format("Error_Format", _localizer["Settings_SaveFailed"], ex.Message);
+            _loading = true;
+            try
+            {
+                if (IsEnabled == options.IsEnabled)
+                {
+                    IsEnabled = _savedOptions.Enabled;
+                }
+
+                if (AutoClassifyNewMail == options.AutoClassifyNewMail)
+                {
+                    AutoClassifyNewMail = _savedOptions.AutoClassify;
+                }
+
+                if (AutoCreateLabels == options.AutoCreateLabels)
+                {
+                    AutoCreateLabels = _savedOptions.AutoCreateLabels;
+                }
+            }
+            finally
+            {
+                _loading = false;
+            }
+        }
+    }
+
+    /// <summary>
     /// Validates the values, asks before content could reach a new destination, and saves.
     /// </summary>
     /// <returns>A task that completes when the settings are saved or the problem is shown.</returns>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEditService))]
     private async Task SaveAsync()
     {
         ClearOutcome();
@@ -280,6 +440,8 @@ public sealed partial class AiSettingsViewModel : ObservableObject
                 enabled, provider, address, model, limit, key, AutoClassifyNewMail, AutoCreateLabels));
             MaxInputCharacters = limit;
             ApiKey = string.Empty;
+            _baseline = (provider.ToString(), address.Trim(), model, limit);
+            OnPropertyChanged(nameof(HasUnsavedChanges));
             await RefreshStoredKeyAsync();
             StatusText = _localizer["Ai_Saved"];
         }
@@ -295,7 +457,7 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     /// </summary>
     /// <param name="cancellationToken">Cancelled when the window closes.</param>
     /// <returns>A task that completes when the outcome is shown.</returns>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEditService))]
     private async Task TestAsync(CancellationToken cancellationToken)
     {
         ClearOutcome();
@@ -337,7 +499,7 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     /// Removes the stored key of the shown provider.
     /// </summary>
     /// <returns>A task that completes when the key is removed or the problem is shown.</returns>
-    [RelayCommand(CanExecute = nameof(HasStoredKey))]
+    [RelayCommand(CanExecute = nameof(CanRemoveKey))]
     private async Task RemoveKeyAsync()
     {
         ClearOutcome();

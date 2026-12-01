@@ -92,6 +92,44 @@ public sealed class SaveAiSettingsCommandHandler(IAiSettings settings, AiKeyStor
 }
 
 /// <summary>
+/// Saves the three switches of the AI settings and leaves the service settings and the agreed destination as they were.
+/// Switching on here sends nothing: the features stay unavailable until the service was saved with the user's agreement
+/// (see <see cref="AiConfiguration.IsReady"/>).
+/// </summary>
+/// <param name="IsEnabled">Whether the AI features are switched on.</param>
+/// <param name="AutoClassifyNewMail">Whether new mail is classified and labelled automatically.</param>
+/// <param name="AutoCreateLabels">Whether the automatic classification may create labels.</param>
+public sealed record SetAiOptionsCommand(bool IsEnabled, bool AutoClassifyNewMail, bool AutoCreateLabels)
+    : ICommand<Unit>, ILogDetails
+{
+    /// <inheritdoc />
+    public string DescribeForLog(LogNames names)
+    {
+        return $"enabled {IsEnabled}, auto classify {AutoClassifyNewMail}, auto create labels {AutoCreateLabels}";
+    }
+}
+
+/// <summary>
+/// Handles <see cref="SetAiOptionsCommand"/>.
+/// </summary>
+/// <param name="settings">The settings store.</param>
+public sealed class SetAiOptionsCommandHandler(IAiSettings settings) : ICommandHandler<SetAiOptionsCommand, Unit>
+{
+    /// <inheritdoc />
+    public ValueTask<Unit> Handle(SetAiOptionsCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        settings.SetAi(settings.Ai with
+        {
+            IsEnabled = command.IsEnabled,
+            AutoClassifyNewMail = command.AutoClassifyNewMail,
+            AutoCreateLabels = command.AutoCreateLabels,
+        });
+        return ValueTask.FromResult(Unit.Value);
+    }
+}
+
+/// <summary>
 /// Removes the stored API key of a provider.
 /// </summary>
 /// <param name="Provider">The provider.</param>
