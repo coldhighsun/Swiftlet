@@ -21,7 +21,8 @@ public sealed record AiMailContent(string Text, string Tag, bool IsTruncated);
 public sealed record AiDelimitedText(string Text, string Tag);
 
 /// <summary>
-/// Puts together what is sent: for a message its subject, sender, date and plain-text body, nothing else.
+/// Puts together what is sent: for a message its subject, sender, date and plain-text body (without quoted earlier
+/// messages and invisible padding characters), nothing else.
 /// </summary>
 public static partial class AiContentBuilder
 {
@@ -52,7 +53,9 @@ public static partial class AiContentBuilder
     public static AiMailContent Build(MailMessage message, int maxBodyCharacters)
     {
         ArgumentNullException.ThrowIfNull(message);
-        var body = BlankLines().Replace(message.BodyText.ReplaceLineEndings("\n"), "\n\n").Trim();
+        var cleaned = AiBodyCleaner.Clean(
+            message.BodyText.ReplaceLineEndings("\n"), AiBodyCleaner.IsForwardSubject(message.Subject));
+        var body = BlankLines().Replace(cleaned, "\n\n").Trim();
         var truncated = body.Length > maxBodyCharacters;
         if (truncated)
         {
