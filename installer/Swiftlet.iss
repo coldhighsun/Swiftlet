@@ -1,4 +1,4 @@
-; Swiftlet Inno Setup script (per-user install, no elevation).
+﻿; Swiftlet Inno Setup script (per-user install, no elevation).
 ;
 ; Build from the repository root after publishing the application:
 ;   dotnet publish src/Swiftlet.Desktop -c Release -r win-x64 --self-contained -o artifacts/installer-input
@@ -38,12 +38,9 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 AppMutex={#AppMutexName}
-; A running Swiftlet is closed through the Restart Manager after the user is asked (silent runs close it without
-; asking). The application ends normally for this request, close-to-tray does not swallow it. If it cannot be
-; closed, AppMutex still makes Setup ask the user to quit it.
-CloseApplications=yes
-CloseApplicationsFilter={#AppExeName}
-; The [Run] entry below starts the application again.
+; A running Swiftlet is closed by the [Code] section below after the user is asked, so the Restart Manager is
+; switched off (the application did not react to it). AppMutex stays as the last safety net.
+CloseApplications=no
 RestartApplications=no
 SetupIconFile=..\src\Swiftlet.Desktop\Assets\swiftlet.ico
 UninstallDisplayIcon={app}\{#AppExeName}
@@ -90,26 +87,92 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupA
 ; No "skipifsilent": a silent run is the application updating itself, and it must start again.
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,Swiftlet}"; Flags: nowait postinstall
 
+[CustomMessages]
+english.CloseRunningPrompt=Swiftlet is running. Setup has to close it before it can continue.%n%nUnsent message windows will be lost. Close Swiftlet now?
+english.CloseRunningFailed=Swiftlet could not be closed. Please quit it yourself and run Setup again.
+chinesesimplified.CloseRunningPrompt=Swiftlet 正在运行。安装程序需要先关闭它才能继续。%n%n尚未发送的写信窗口内容会丢失。现在关闭 Swiftlet 吗？
+chinesesimplified.CloseRunningFailed=无法关闭 Swiftlet。请手动退出后重新运行安装程序。
+
 [Code]
 const
-  ExitTimeoutMs = 10000;
-  ExitPollIntervalMs = 500;
+  // The key Setup wrote for an earlier installation: the AppId above plus "_is1".
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C4A1F6D2-7B93-4E58-A0D6-3F2B9E815C74}_is1';
+  // A silent run is started by the application just before it quits, so it is given a short time to do so.
+  SilentExitTimeoutMs = 10000;
+  // How long the application may take to end after it was asked to quit, and after it was terminated.
+  QuitTimeoutMs = 8000;
+  KillTimeoutMs = 5000;
+  PollIntervalMs = 250;
 
-// A silent run is started by the application just before it quits, so it is given a short time to do so.
-// Runs before Setup closes applications (Restart Manager) and checks AppMutex, which handle one that is
-// still running (an interactive run asks the user at once).
-function InitializeSetup(): Boolean;
+// Whether the application runs: it holds the mutex for as long as it lives.
+function IsAppRunning(): Boolean;
+begin
+  Result := CheckForMutexes('{#AppMutexName}');
+end;
+
+// Waits until the application has ended; False when it still runs after the timeout.
+function WaitForExit(TimeoutMs: Integer): Boolean;
 var
   Elapsed: Integer;
 begin
+  Elapsed := 0;
+  while IsAppRunning() and (Elapsed < TimeoutMs) do
+  begin
+    Sleep(PollIntervalMs);
+    Elapsed := Elapsed + PollIntervalMs;
+  end;
+  Result := not IsAppRunning();
+end;
+
+// Closes the running application. First the way "Quit" in the tray does: the installed program is started with
+// --quit and asks the running one through its pipe. Only when that does not end it (an older version does not know
+// the argument) is the process terminated.
+function CloseApplication(): Boolean;
+var
+  InstallDir: String;
+  ExePath: String;
+  ResultCode: Integer;
+begin
+  if RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', InstallDir) then
+  begin
+    ExePath := AddBackslash(InstallDir) + '{#AppExeName}';
+    if FileExists(ExePath) then
+      Exec(ExePath, '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+
+  Result := WaitForExit(QuitTimeoutMs);
+  if not Result then
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Result := WaitForExit(KillTimeoutMs);
+  end;
+end;
+
+// Runs before Setup checks AppMutex. An interactive run asks the user and then closes the application; a silent
+// run (the application updating itself) waits a moment for it to end and closes it when it has not.
+function InitializeSetup(): Boolean;
+begin
   Result := True;
-  if not WizardSilent() then
+
+  if WizardSilent() and WaitForExit(SilentExitTimeoutMs) then
     exit;
 
-  Elapsed := 0;
-  while CheckForMutexes('{#AppMutexName}') and (Elapsed < ExitTimeoutMs) do
+  if not IsAppRunning() then
+    exit;
+
+  if not WizardSilent() then
   begin
-    Sleep(ExitPollIntervalMs);
-    Elapsed := Elapsed + ExitPollIntervalMs;
+    if MsgBox(CustomMessage('CloseRunningPrompt'), mbConfirmation, MB_YESNO or MB_DEFBUTTON1) <> IDYES then
+    begin
+      Result := False;
+      exit;
+    end;
+  end;
+
+  if not CloseApplication() then
+  begin
+    if not WizardSilent() then
+      MsgBox(CustomMessage('CloseRunningFailed'), mbError, MB_OK);
+    Result := False;
   end;
 end;

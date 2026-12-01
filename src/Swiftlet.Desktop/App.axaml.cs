@@ -254,6 +254,10 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
     {
         services.GetService<SingleInstance>()?.SetActivationHandler(
             () => Dispatcher.UIThread.Post(() => _activator?.BringToFront()));
+
+        // The installer asks the running instance to end before it replaces the files, the same way as "Quit" in the tray.
+        services.GetService<SingleInstance>()?.SetQuitHandler(
+            () => Dispatcher.UIThread.Post(() => (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown()));
         if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
         {
             activatable.Activated += (_, e) =>

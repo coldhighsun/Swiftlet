@@ -29,8 +29,24 @@ public enum SingleInstanceOutcome
 }
 
 /// <summary>
+/// What a later instance asks the running one to do.
+/// </summary>
+public enum SingleInstanceRequest
+{
+    /// <summary>
+    /// Show the window.
+    /// </summary>
+    Activate,
+
+    /// <summary>
+    /// Quit the application, as the Windows installer asks before it replaces the files.
+    /// </summary>
+    Quit,
+}
+
+/// <summary>
 /// Keeps a data directory to one running instance. The first instance holds a lock file and listens on a named pipe;
-/// a later one asks it through the pipe to show its window.
+/// a later one asks it through the pipe to show its window, or to quit.
 /// </summary>
 public sealed class SingleInstance : IDisposable
 {
@@ -43,6 +59,11 @@ public sealed class SingleInstance : IDisposable
     /// The byte that asks for the window and confirms the request.
     /// </summary>
     private const byte ActivateMessage = 1;
+
+    /// <summary>
+    /// The byte that asks the application to quit and confirms the request.
+    /// </summary>
+    private const byte QuitMessage = 2;
 
     /// <summary>
     /// How long one exchange over the pipe may take.
@@ -85,6 +106,16 @@ public sealed class SingleInstance : IDisposable
     private bool _pending;
 
     /// <summary>
+    /// Quits the application; <see langword="null"/> until the application is ready for requests.
+    /// </summary>
+    private Action? _quitHandler;
+
+    /// <summary>
+    /// Whether a quit request arrived before there was a quit handler.
+    /// </summary>
+    private bool _quitPending;
+
+    /// <summary>
     /// Whether the instance was disposed.
     /// </summary>
     private bool _disposed;
@@ -114,11 +145,29 @@ public sealed class SingleInstance : IDisposable
     /// <param name="timeout">How long to keep trying.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The outcome, and the held instance when this process is the only one.</returns>
-    public static async Task<(SingleInstanceOutcome Outcome, SingleInstance? Instance)> AcquireAsync(
+    public static Task<(SingleInstanceOutcome Outcome, SingleInstance? Instance)> AcquireAsync(
         string dataDirectory,
         TimeSpan timeout,
         CancellationToken cancellationToken = default)
     {
+        return AcquireAsync(dataDirectory, timeout, SingleInstanceRequest.Activate, cancellationToken);
+    }
+
+    /// <summary>
+    /// Becomes the only instance of a data directory, or sends a request to the instance that already is.
+    /// </summary>
+    /// <param name="dataDirectory">The application data directory; created when missing.</param>
+    /// <param name="timeout">How long to keep trying.</param>
+    /// <param name="request">What to ask the running instance for.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The outcome, and the held instance when this process is the only one.</returns>
+    public static async Task<(SingleInstanceOutcome Outcome, SingleInstance? Instance)> AcquireAsync(
+        string dataDirectory,
+        TimeSpan timeout,
+        SingleInstanceRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var message = request == SingleInstanceRequest.Quit ? QuitMessage : ActivateMessage;
         Directory.CreateDirectory(dataDirectory);
         var lockPath = Path.Combine(dataDirectory, LockFileName);
         var pipeName = PipeName(dataDirectory);
@@ -130,7 +179,7 @@ public sealed class SingleInstance : IDisposable
                 return (SingleInstanceOutcome.Primary, new SingleInstance(lockFile, pipeName));
             }
 
-            if (await TrySignalAsync(pipeName, cancellationToken))
+            if (await TrySignalAsync(pipeName, message, cancellationToken))
             {
                 return (SingleInstanceOutcome.Forwarded, null);
             }
@@ -157,6 +206,27 @@ public sealed class SingleInstance : IDisposable
             _handler = handler;
             pending = _pending;
             _pending = false;
+        }
+
+        if (pending)
+        {
+            handler();
+        }
+    }
+
+    /// <summary>
+    /// Sets what quits the application. A request that arrived earlier is delivered at once.
+    /// </summary>
+    /// <param name="handler">Quits the application; may be called on any thread.</param>
+    public void SetQuitHandler(Action handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        bool pending;
+        lock (_gate)
+        {
+            _quitHandler = handler;
+            pending = _quitPending;
+            _quitPending = false;
         }
 
         if (pending)
@@ -232,12 +302,13 @@ public sealed class SingleInstance : IDisposable
     }
 
     /// <summary>
-    /// Asks the listening instance to show its window.
+    /// Asks the listening instance to show its window or to quit.
     /// </summary>
     /// <param name="pipeName">The name of the pipe.</param>
+    /// <param name="message">The request byte.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Whether the instance confirmed the request.</returns>
-    private static async Task<bool> TrySignalAsync(string pipeName, CancellationToken cancellationToken)
+    private static async Task<bool> TrySignalAsync(string pipeName, byte message, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(ExchangeTimeout);
@@ -256,10 +327,10 @@ public sealed class SingleInstance : IDisposable
                 _ = AllowSetForegroundWindow(BitConverter.ToInt32(processId));
             }
 
-            await pipe.WriteAsync(new[] { ActivateMessage }, timeout.Token);
+            await pipe.WriteAsync(new[] { message }, timeout.Token);
             var answer = new byte[1];
             await pipe.ReadExactlyAsync(answer, timeout.Token);
-            return answer[0] == ActivateMessage;
+            return answer[0] == message;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException
             || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -327,18 +398,40 @@ public sealed class SingleInstance : IDisposable
         await pipe.WriteAsync(BitConverter.GetBytes(Environment.ProcessId), timeout.Token);
         var request = new byte[1];
         await pipe.ReadExactlyAsync(request, timeout.Token);
-        if (request[0] != ActivateMessage)
+        switch (request[0])
         {
-            return;
+            case ActivateMessage:
+                Logger?.LogInformation("Another instance was started; showing the window");
+                Activate();
+                break;
+            case QuitMessage:
+                Logger?.LogInformation("Another instance asked this one to quit");
+                RequestQuit();
+                break;
+            default:
+                return;
         }
 
-        Logger?.LogInformation("Another instance was started; showing the window");
-        Activate();
         await pipe.WriteAsync(request, timeout.Token);
 
         // Closing the pipe at once could drop the answer before the caller has read it.
         var end = new byte[1];
         _ = await pipe.ReadAsync(end, timeout.Token);
+    }
+
+    /// <summary>
+    /// Quits the application, or remembers the request until there is a handler.
+    /// </summary>
+    private void RequestQuit()
+    {
+        Action? handler;
+        lock (_gate)
+        {
+            handler = _quitHandler;
+            _quitPending = handler is null;
+        }
+
+        handler?.Invoke();
     }
 
     /// <summary>

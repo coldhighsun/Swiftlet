@@ -36,6 +36,16 @@ internal static class Program
     private static readonly TimeSpan InstanceTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// How long <c>--quit</c> keeps trying to reach the running instance.
+    /// </summary>
+    private static readonly TimeSpan QuitTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// The command-line argument that asks the running instance to quit.
+    /// </summary>
+    private const string QuitArgument = "--quit";
+
+    /// <summary>
     /// Starts the host (database, background sync) and then the desktop application.
     /// </summary>
     /// <param name="args">The command-line arguments.</param>
@@ -50,9 +60,14 @@ internal static class Program
             : Path.GetFullPath(dataOverride);
 
         // Only one instance may use the data, so this comes before anything else touches it.
-        var (outcome, instance) = SingleInstance.AcquireAsync(dataDirectory, InstanceTimeout).GetAwaiter().GetResult();
+        // "--quit" (used by the installer) only asks a running instance to quit and never starts the application.
+        var quit = args.Contains(QuitArgument, StringComparer.OrdinalIgnoreCase);
+        var (outcome, instance) = SingleInstance.AcquireAsync(
+            dataDirectory,
+            quit ? QuitTimeout : InstanceTimeout,
+            quit ? SingleInstanceRequest.Quit : SingleInstanceRequest.Activate).GetAwaiter().GetResult();
         using var singleInstance = instance;
-        if (singleInstance is null)
+        if (singleInstance is null || quit)
         {
             ReportSecondInstance(dataDirectory, outcome);
             return;

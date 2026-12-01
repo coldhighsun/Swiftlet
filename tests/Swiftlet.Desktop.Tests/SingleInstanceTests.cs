@@ -65,6 +65,47 @@ public class SingleInstanceTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies a quit request reaches the first instance, and neither shows its window nor starts a second one.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task AcquireAsync_QuitRequest_QuitsTheFirst()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (_, first) = await SingleInstance.AcquireAsync(_directory, Patience, token);
+        using var held = first!;
+        var quits = 0;
+        var activations = 0;
+        held.SetQuitHandler(() => Interlocked.Increment(ref quits));
+        held.SetActivationHandler(() => Interlocked.Increment(ref activations));
+
+        var second = await SingleInstance.AcquireAsync(_directory, Patience, SingleInstanceRequest.Quit, token);
+
+        second.Should().Be((SingleInstanceOutcome.Forwarded, (SingleInstance?)null));
+        quits.Should().Be(1);
+        activations.Should().Be(0);
+    }
+
+    /// <summary>
+    /// Verifies a quit request that arrives while the first instance is still starting is delivered once.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SetQuitHandler_EarlierRequest_IsDeliveredOnce()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (_, first) = await SingleInstance.AcquireAsync(_directory, Patience, token);
+        using var held = first!;
+        await SingleInstance.AcquireAsync(_directory, Patience, SingleInstanceRequest.Quit, token);
+        var quits = 0;
+
+        held.SetQuitHandler(() => quits++);
+        held.SetQuitHandler(() => quits++);
+
+        quits.Should().Be(1);
+    }
+
+    /// <summary>
     /// Verifies a request that arrives while the first instance is still starting is not lost.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>
