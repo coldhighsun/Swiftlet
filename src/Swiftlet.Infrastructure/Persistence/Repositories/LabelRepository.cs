@@ -14,6 +14,9 @@ internal sealed class LabelRepository(GlobalDbContext context, LogNames? names =
     /// <inheritdoc />
     public async Task AddAsync(Label label, CancellationToken cancellationToken = default)
     {
+        // A new label goes to the end of its level.
+        var last = await context.Labels.MaxAsync(l => (int?)l.SortOrder, cancellationToken);
+        label.MoveTo(last is { } value ? value + 1 : 0);
         context.Labels.Add(label);
         await context.SaveChangesAsync(cancellationToken);
         names?.RememberLabel(label.Id, label.Name);
@@ -41,7 +44,26 @@ internal sealed class LabelRepository(GlobalDbContext context, LogNames? names =
         }
 
         // Sorted in memory because SQLite's default collation is case-sensitive and ASCII-only.
-        return labels.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return labels.OrderBy(l => l.SortOrder).ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task ReorderAsync(IReadOnlyList<Guid> orderedIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(orderedIds);
+
+        // One transaction so a failure part-way never leaves a half-numbered list. Column-only updates keep tracked
+        // label entities of this context untouched.
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        for (var i = 0; i < orderedIds.Count; i++)
+        {
+            var id = orderedIds[i];
+            var order = i;
+            await context.Labels.Where(l => l.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(l => l.SortOrder, order), cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     /// <inheritdoc />

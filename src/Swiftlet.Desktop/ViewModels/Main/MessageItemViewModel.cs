@@ -236,7 +236,10 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <returns>The chips.</returns>
     private static LabelChipViewModel[] BuildChips(MailMessage message)
     {
-        return [.. message.Labels.Select(l => new LabelChipViewModel(l.Name, l.Color))];
+        return [.. message.Labels
+            .OrderBy(l => l.SortOrder)
+            .ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(l => new LabelChipViewModel(l.Name, l.Color))];
     }
 
     /// <summary>

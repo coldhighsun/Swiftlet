@@ -426,4 +426,38 @@ public class SchemaInitializerTests
             .SingleAsync(ct);
         collapsed.Should().Be(0);
     }
+
+    /// <summary>
+    /// Verifies a Labels table of an earlier version gets the order column, with every label at 0, and that a second run
+    /// keeps the stored values.
+    /// </summary>
+    [Fact]
+    public async Task InitializeGlobal_LabelsWithoutSortOrder_AddsColumnOnce()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync(ct);
+        await using (var setup = connection.CreateCommand())
+        {
+            setup.CommandText = """
+                CREATE TABLE Accounts (Id TEXT NOT NULL PRIMARY KEY, DisplayName TEXT, EmailAddress TEXT, AuthMethod INTEGER, CreatedAt INTEGER);
+                CREATE TABLE Labels (Id TEXT NOT NULL PRIMARY KEY, Name TEXT NOT NULL, Color TEXT NOT NULL);
+                INSERT INTO Labels VALUES ('a', 'A', '#112233');
+                INSERT INTO Labels VALUES ('b', 'B', '#112233');
+                """;
+            await setup.ExecuteNonQueryAsync(ct);
+        }
+
+        var options = new DbContextOptionsBuilder<GlobalDbContext>().UseSqlite(connection).Options;
+        await using var context = new GlobalDbContext(options);
+
+        await SqliteSchemaInitializer.InitializeGlobalAsync(context, ct);
+        await context.Database.ExecuteSqlRawAsync("UPDATE Labels SET SortOrder = 7 WHERE Id = 'b'", ct);
+        await SqliteSchemaInitializer.InitializeGlobalAsync(context, ct);
+
+        var orders = await context.Database
+            .SqlQueryRaw<int>("SELECT SortOrder AS Value FROM Labels ORDER BY Id")
+            .ToListAsync(ct);
+        orders.Should().Equal(0, 7);
+    }
 }

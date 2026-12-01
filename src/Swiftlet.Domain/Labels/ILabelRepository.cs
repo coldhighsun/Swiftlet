@@ -22,7 +22,7 @@ public interface ILabelRepository
     Task<Label?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets all labels ordered by name.
+    /// Gets all labels ordered by their sort order, then by name.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The labels.</returns>
@@ -44,6 +44,14 @@ public interface ILabelRepository
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task that completes when the label is removed.</returns>
     Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Numbers the labels in the given order; unknown identifiers are ignored.
+    /// </summary>
+    /// <param name="orderedIds">The label identifiers in their new order.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the order is saved.</returns>
+    Task ReorderAsync(IReadOnlyList<Guid> orderedIds, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Saves pending changes.

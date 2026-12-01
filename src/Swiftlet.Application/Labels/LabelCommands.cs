@@ -257,3 +257,32 @@ public sealed class SetMessageLabelCommandHandler(IMessageRepository messages, I
         return Unit.Value;
     }
 }
+
+/// <summary>
+/// Stores the order of the labels in the tree.
+/// </summary>
+/// <param name="LabelIds">The label identifiers in the wanted order.</param>
+public sealed record ReorderLabelsCommand(IReadOnlyList<Guid> LabelIds) : ICommand<Unit>, ILogDetails
+{
+    /// <inheritdoc />
+    public string DescribeForLog(LogNames names)
+    {
+        return $"count={LabelIds.Count}";
+    }
+}
+
+/// <summary>
+/// Handles <see cref="ReorderLabelsCommand"/>.
+/// </summary>
+/// <param name="labels">The label repository.</param>
+public sealed class ReorderLabelsCommandHandler(ILabelRepository labels) : ICommandHandler<ReorderLabelsCommand, Unit>
+{
+    /// <inheritdoc />
+    public async ValueTask<Unit> Handle(ReorderLabelsCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        await labels.ReorderAsync(command.LabelIds, cancellationToken);
+        return Unit.Value;
+    }
+}

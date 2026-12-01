@@ -110,6 +110,32 @@ public static class SqliteSchemaInitializer
         await EnsureExpandedColumnAsync(context, cancellationToken);
         await EnsureColorColumnAsync(context, cancellationToken);
         await EnsureTrashRetentionColumnsAsync(context, cancellationToken);
+        await EnsureLabelSortOrderColumnAsync(context, cancellationToken);
+    }
+
+    /// <summary>
+    /// Adds the <c>SortOrder</c> column to a Labels table created by an earlier version; does nothing when it exists.
+    /// Existing labels all get 0, so they stay ordered by name until the user drags one.
+    /// </summary>
+    /// <param name="context">The global database context.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the column exists.</returns>
+    private static async Task EnsureLabelSortOrderColumnAsync(GlobalDbContext context, CancellationToken cancellationToken)
+    {
+        // A store without a Labels table has nothing to upgrade.
+        var hasTable = await context.Database
+            .SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Labels')")
+            .SingleAsync(cancellationToken);
+        if (hasTable == 0)
+        {
+            return;
+        }
+
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Labels') WHERE name = 'SortOrder'",
+            "ALTER TABLE Labels ADD COLUMN SortOrder INTEGER NOT NULL DEFAULT 0;",
+            cancellationToken);
     }
 
     /// <summary>
