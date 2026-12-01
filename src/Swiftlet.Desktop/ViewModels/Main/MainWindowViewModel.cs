@@ -886,6 +886,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var navigator = new NewMailNavigator(
             ids,
             id => Messages.Any(m => m.Id == id),
+            id => Messages.Any(m => m.Id == id && m.IsUnread),
             id => SelectedMessage = Messages.FirstOrDefault(m => m.Id == id),
             _localizer);
         if (ids.Count > 1 && navigator.Count > 1)
@@ -1141,6 +1142,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             item.IsRead = false;
         }
 
+        RefreshNewMailBar();
         var saved = 0;
         await GuardedAsync("Error_MarkUnread", async () =>
         {
@@ -1157,6 +1159,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             item.IsRead = true;
         }
 
+        RefreshNewMailBar();
         MarkSelectedUnreadCommand.NotifyCanExecuteChanged();
         foreach (var accountId in targets.Select(t => t.Message.AccountId).Distinct())
         {
@@ -2272,6 +2275,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _selectionTask = Task.WhenAll(sideEffects);
         }
+
+        // The message just shown was marked read above, so the one shown before it no longer counts as new.
+        RefreshNewMailBar();
     }
 
     /// <summary>
@@ -2368,6 +2374,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             // Roll back the optimistic update; the message simply stays unread.
             item.IsRead = false;
+            RefreshNewMailBar();
             StatusText = _localizer.Format("Error_Format", _localizer["Error_MarkRead"], ex.Message);
             return;
         }
@@ -3389,17 +3396,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        // Stepping needs at least two of the new messages to be listed; fewer (deleted, moved, searched away) ends it.
-        if (NewMail is { } navigator)
+        RefreshNewMailBar();
+    }
+
+    /// <summary>
+    /// Updates the new mail bar after the list or a read state changed: messages that were read, deleted, moved or
+    /// searched away no longer count, and stepping needs at least two new messages, so fewer end it.
+    /// </summary>
+    private void RefreshNewMailBar()
+    {
+        if (NewMail is not { } navigator)
         {
-            if (navigator.Count < 2)
-            {
-                NewMail = null;
-            }
-            else
-            {
-                navigator.Refresh();
-            }
+            return;
+        }
+
+        if (navigator.Count < 2)
+        {
+            NewMail = null;
+        }
+        else
+        {
+            navigator.Refresh();
         }
     }
 
