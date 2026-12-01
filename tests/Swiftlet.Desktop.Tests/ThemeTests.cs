@@ -414,13 +414,17 @@ public class ThemeTests
                 block.Height.Should().Be(26);
                 (window.ClientSize.Width - block.Right).Should().BeApproximately(close ? 8 : 2, 0.5);
 
-                // Hit testing reads the last rendered frame.
+                // Hit testing reads the last rendered frame; render twice so the composition scene is settled on a slow
+                // machine, and probe one pixel inside the edges so rounding at the window border cannot decide the result.
+                Dispatcher.UIThread.RunJobs();
+                Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window);
+                Dispatcher.UIThread.RunJobs();
                 Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window);
 
                 // The corners of the button, outside the block, still belong to it.
                 var origin = Avalonia.VisualExtensions.TranslatePoint(button, default, window)!.Value;
                 foreach (var point in (Avalonia.Point[])
-                    [new(0.5, 0.5), new(button.Bounds.Width - 0.5, 0.5), new(button.Bounds.Width - 0.5, button.Bounds.Height - 0.5)])
+                    [new(1, 1), new(button.Bounds.Width - 1, 1), new(button.Bounds.Width - 1, button.Bounds.Height - 1)])
                 {
                     var hit = Avalonia.Input.InputExtensions.InputHitTest(window, origin + point) as Avalonia.Visual;
                     hit.Should().NotBeNull();
