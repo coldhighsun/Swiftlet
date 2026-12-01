@@ -38,6 +38,13 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 AppMutex={#AppMutexName}
+; A running Swiftlet is closed through the Restart Manager after the user is asked (silent runs close it without
+; asking). The application ends normally for this request, close-to-tray does not swallow it. If it cannot be
+; closed, AppMutex still makes Setup ask the user to quit it.
+CloseApplications=yes
+CloseApplicationsFilter={#AppExeName}
+; The [Run] entry below starts the application again.
+RestartApplications=no
 SetupIconFile=..\src\Swiftlet.Desktop\Assets\swiftlet.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 LicenseFile=..\LICENSE
@@ -85,12 +92,12 @@ Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,Swiftlet}"; Fla
 
 [Code]
 const
-  ExitTimeoutMs = 30000;
+  ExitTimeoutMs = 10000;
   ExitPollIntervalMs = 500;
 
-// A silent run is started by the application just before it quits, so it is given time to do so.
-// Runs before Setup's own AppMutex check, which then handles an application that is still running
-// (in an interactive run it asks the user to close it at once).
+// A silent run is started by the application just before it quits, so it is given a short time to do so.
+// Runs before Setup closes applications (Restart Manager) and checks AppMutex, which handle one that is
+// still running (an interactive run asks the user at once).
 function InitializeSetup(): Boolean;
 var
   Elapsed: Integer;
