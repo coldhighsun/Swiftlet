@@ -512,6 +512,7 @@
   <data name="Ai_KeyOptional" xml:space="preserve"><value>本地服务可不填</value></data>
   <data name="Ai_RemoveKey" xml:space="preserve"><value>删除已保存的密钥</value></data>
   <data name="Ai_MaxInput" xml:space="preserve"><value>单次最多发送的正文字符数</value></data>
+  <data name="Ai_MaxInputHint" xml:space="preserve"><value>按字符数计算，不是 token，也不是模型的上下文窗口；超出的正文会被截断。大致换算：1 个 token 约等于 4 个英文字符，或 1 到 2 个汉字，提示词和回答也要占用空间。推荐值：12,000（默认）；本地小模型（Ollama、LM Studio，上下文常只有 4K 到 8K token，超出部分会被悄悄丢弃）设 4,000 到 8,000；128K token 的云端模型可设 30,000 到 100,000，但更慢也更贵。</value></data>
   <data name="Ai_Save" xml:space="preserve"><value>保存</value></data>
   <data name="Ai_Test" xml:space="preserve"><value>测试连接</value></data>
   <data name="Ai_Testing" xml:space="preserve"><value>正在测试连接…</value></data>
