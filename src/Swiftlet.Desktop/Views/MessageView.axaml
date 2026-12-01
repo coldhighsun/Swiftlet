@@ -64,14 +64,15 @@
           <TextBlock Text="{Binding SenderInitial}" Foreground="White" FontSize="16" HorizontalAlignment="Center"
                      VerticalAlignment="Center" />
         </Border>
-        <Grid x:Name="HeaderInfo" Grid.Column="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="2">
+        <Grid x:Name="HeaderInfo" Grid.Column="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="0">
+          <!-- No row spacing: a hidden labels row would still add it. The 2 px gaps are margins of the rows below the first. -->
           <TextBlock Grid.Row="0" Classes="secondary" VerticalAlignment="Center" Text="{loc:Loc Reader_From}" />
           <!-- The negative margins cancel the button padding, so the addresses line up with the time. -->
           <ContentControl Grid.Row="0" Grid.Column="1" Margin="-4,0,0,0" Content="{Binding SenderAddress}"
                           HorizontalAlignment="Left" />
-          <TextBlock Grid.Row="1" Classes="caption" Margin="0,3,0,0" VerticalAlignment="Top" Text="{loc:Loc Reader_To}" />
+          <TextBlock Grid.Row="1" Classes="caption" Margin="0,5,0,0" VerticalAlignment="Top" Text="{loc:Loc Reader_To}" />
           <!-- A mail to very many people scrolls instead of pushing the body out of sight. -->
-          <ScrollViewer Grid.Row="1" Grid.Column="1" Margin="-4,0,0,0" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
+          <ScrollViewer Grid.Row="1" Grid.Column="1" Margin="-4,2,0,0" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl x:Name="RecipientList" Classes="recipients" ItemsSource="{Binding RecipientAddresses}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -80,8 +81,31 @@
               </ItemsControl.ItemsPanel>
             </ItemsControl>
           </ScrollViewer>
-          <TextBlock Grid.Row="2" Classes="caption" Text="{loc:Loc Reader_Time}" />
-          <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption mono" Text="{Binding SentAtText}" />
+          <TextBlock Grid.Row="2" Classes="caption" Margin="0,2,0,0" Text="{loc:Loc Reader_Time}" />
+          <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption mono" Margin="0,2,0,0" Text="{Binding SentAtText}" />
+          <TextBlock Grid.Row="3" Classes="caption" Margin="0,5,0,0" VerticalAlignment="Top" IsVisible="{Binding HasLabels}"
+                     Text="{loc:Loc Reader_Labels}" />
+          <!-- Capped, so many labels scroll instead of pushing the body (and the web view) down. -->
+          <ScrollViewer Grid.Row="3" Grid.Column="1" Margin="0,2,0,0" MaxHeight="56" HorizontalScrollBarVisibility="Disabled"
+                        IsVisible="{Binding HasLabels}">
+            <ItemsControl x:Name="LabelChips" ItemsSource="{Binding Labels}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="main:LabelChipViewModel">
+                  <Border Classes="chip" Background="{Binding TintBrush}" CornerRadius="4" Padding="6,1" Margin="0,0,4,2">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <Border Width="6" Height="6" CornerRadius="3" Background="{Binding Brush}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding Name}" FontSize="12" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
         </Grid>
         <ContentControl x:Name="HeaderActions" VerticalAlignment="Top" Content="{Binding $parent[views:MessageView].Actions}" />
       </Grid>
