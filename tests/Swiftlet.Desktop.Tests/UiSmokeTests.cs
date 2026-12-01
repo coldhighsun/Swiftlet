@@ -3156,6 +3156,46 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies the labels of a message are shown in its header, and that a message without labels leaves no gap there.
+    /// </summary>
+    [Fact]
+    public async Task MessageView_Labels_ShownInHeaderWithoutGapWhenNone()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                scenario.Messages[0].AddLabel(scenario.Work);
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1900, Height = 900 };
+                Render(window, "main-window-header-labels", "en");
+
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages.Single(m => m.Id == scenario.Messages[0].Id);
+                await scenario.ViewModel.WhenIdleAsync();
+                Dispatcher.UIThread.RunJobs();
+                var chips = window.GetVisualDescendants().OfType<ItemsControl>().Single(c => c.Name == "LabelChips");
+                chips.IsEffectivelyVisible.Should().BeTrue();
+                chips.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Should().Contain(scenario.Work.Name);
+                Snapshot(window, "main-window-header-labels-shown");
+
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages.First(m => m.Id != scenario.Messages[0].Id);
+                await scenario.ViewModel.WhenIdleAsync();
+                Dispatcher.UIThread.RunJobs();
+                chips = window.GetVisualDescendants().OfType<ItemsControl>().Single(c => c.Name == "LabelChips");
+                chips.IsEffectivelyVisible.Should().BeFalse();
+
+                // The hidden row adds nothing below the time line, so the body does not move for unlabelled mail.
+                var info = window.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "HeaderInfo");
+                var timeBottom = info.Children.OfType<Control>().Where(c => Grid.GetRow(c) == 2).Max(c => c.Bounds.Bottom);
+                (info.Bounds.Height - timeBottom).Should().BeLessThan(1);
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies the HTML body sits in a rounded white frame that keeps the native web view away from its corners.
     /// </summary>
     [Fact]
