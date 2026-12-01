@@ -2939,10 +2939,42 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SelectLabelNode(LabelNodeViewModel? node)
     {
-        if (node is not null)
+        if (node is null)
         {
-            SelectedNode = node;
+            return;
         }
+
+        if (LabelSection is { } section)
+        {
+            ExpandAncestors(section, node);
+        }
+
+        SelectedNode = node;
+    }
+
+    /// <summary>
+    /// Expands every folded node on the way from a root of the label tree to a target, so the target is visible.
+    /// </summary>
+    /// <param name="root">The node to start from, expanded too when the target is below it.</param>
+    /// <param name="target">The node that must become visible.</param>
+    /// <returns><see langword="true"/> when the target is at or below the root.</returns>
+    private static bool ExpandAncestors(LabelTreeNode root, LabelTreeNode target)
+    {
+        if (root == target)
+        {
+            return true;
+        }
+
+        foreach (var child in root.Children)
+        {
+            if (ExpandAncestors(child, target))
+            {
+                root.IsExpanded = true;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

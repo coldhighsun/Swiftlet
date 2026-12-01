@@ -275,6 +275,32 @@ public class LabelsPageTests
     }
 
     /// <summary>
+    /// Choosing a row while the "Labels" section and the label's group are folded unfolds them, so the label is visible.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task LabelsPage_SelectRowInFoldedTree_ExpandsAncestors()
+    {
+        var (scenario, _, _, _) = CreateScenario();
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelSection;
+        await scenario.ViewModel.WhenIdleAsync();
+        var page = scenario.ViewModel.LabelsPage!;
+        var row = page.Rows.Single(r => r.Node.Path == "Work/B");
+        var section = scenario.ViewModel.LabelSection!;
+        var group = section.Children.Single(c => c.Path == "Work");
+        section.IsExpanded = false;
+        group.IsExpanded = false;
+
+        page.SelectCommand.Execute(row.Node);
+        await scenario.ViewModel.WhenIdleAsync();
+
+        section.IsExpanded.Should().BeTrue();
+        group.IsExpanded.Should().BeTrue();
+        scenario.ViewModel.SelectedNode.Should().BeSameAs(row.Node);
+    }
+
+    /// <summary>
     /// When the labels change while the overview is shown, the page stays and follows the new tree.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>
