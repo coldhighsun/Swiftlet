@@ -21,6 +21,7 @@ namespace Swiftlet.Application.Accounts;
 /// <param name="ArchiveFolderName">The full name of the archive folder; omitted or blank to pick it automatically.</param>
 /// <param name="Color">The new color as <c>#RRGGBB</c>; omitted to keep the current one.</param>
 /// <param name="TrashRetentionDays">After how many days messages in Trash are deleted permanently; omitted to keep them.</param>
+/// <param name="JunkRetentionDays">After how many days messages in Junk are deleted permanently; omitted to keep them.</param>
 public sealed record UpdateAccountCommand(
     Guid AccountId,
     string DisplayName,
@@ -30,12 +31,14 @@ public sealed record UpdateAccountCommand(
     string? Password = null,
     string? ArchiveFolderName = null,
     string? Color = null,
-    int? TrashRetentionDays = null) : ICommand<UpdateAccountResult>, IAccountRequest, ILogDetails
+    int? TrashRetentionDays = null,
+    int? JunkRetentionDays = null) : ICommand<UpdateAccountResult>, IAccountRequest, ILogDetails
 {
     /// <inheritdoc />
     public string DescribeForLog(LogNames names)
     {
-        return $"trash retention days={TrashRetentionDays?.ToString(CultureInfo.InvariantCulture) ?? "off"}";
+        return $"trash retention days={TrashRetentionDays?.ToString(CultureInfo.InvariantCulture) ?? "off"}, "
+            + $"junk retention days={JunkRetentionDays?.ToString(CultureInfo.InvariantCulture) ?? "off"}";
     }
 }
 
@@ -84,7 +87,9 @@ public sealed class UpdateAccountCommandHandler(
         account.ChangeDisplayName(command.DisplayName);
         account.ChangeSyncInterval(command.SyncInterval);
         account.ChangeArchiveFolder(command.ArchiveFolderName);
-        account.ChangeTrashRetention(command.TrashRetentionDays, (timeProvider ?? TimeProvider.System).GetUtcNow());
+        var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
+        account.ChangeTrashRetention(command.TrashRetentionDays, now);
+        account.ChangeJunkRetention(command.JunkRetentionDays, now);
         if (command.Color is { } color)
         {
             account.ChangeColor(color);

@@ -157,6 +157,16 @@ public static class SqliteSchemaInitializer
             "SELECT COUNT(*) AS Value FROM pragma_table_info('Accounts') WHERE name = 'TrashCleanupEnabledAt'",
             "ALTER TABLE Accounts ADD COLUMN TrashCleanupEnabledAt INTEGER NULL;",
             cancellationToken);
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Accounts') WHERE name = 'JunkRetentionDays'",
+            "ALTER TABLE Accounts ADD COLUMN JunkRetentionDays INTEGER NULL;",
+            cancellationToken);
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Accounts') WHERE name = 'JunkCleanupEnabledAt'",
+            "ALTER TABLE Accounts ADD COLUMN JunkCleanupEnabledAt INTEGER NULL;",
+            cancellationToken);
     }
 
     /// <summary>
@@ -306,6 +316,11 @@ public static class SqliteSchemaInitializer
             context,
             "SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name = 'TrashCheckpoints'",
             "ALTER TABLE Folders ADD COLUMN TrashCheckpoints TEXT NOT NULL DEFAULT '[]';",
+            cancellationToken);
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name = 'JunkCheckpoints'",
+            "ALTER TABLE Folders ADD COLUMN JunkCheckpoints TEXT NOT NULL DEFAULT '[]';",
             cancellationToken);
 
         // Same name EF gives the index, so a new database (created by EnsureCreated above) is unaffected.

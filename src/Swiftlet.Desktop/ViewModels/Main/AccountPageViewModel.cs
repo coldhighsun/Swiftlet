@@ -210,6 +210,25 @@ public sealed class AccountPageViewModel(
         : localizer["TrashRetention_Never"];
 
     /// <summary>
+    /// Gets how long mail stays in Junk, or says that the account has no Junk folder to clean up.
+    /// </summary>
+    public string JunkRetentionText
+    {
+        get
+        {
+            // Without a usable Junk folder nothing is cleaned up, whatever the stored setting is.
+            if (!Node.Folders.Any(f => f.Folder.Role == Domain.Folders.FolderRole.Junk && !f.Folder.IsDeletedOnServer))
+            {
+                return localizer["EditAccount_JunkRetentionNoJunk"];
+            }
+
+            return Node.Account.JunkRetentionDays is { } days
+                ? Formatting.TrashRetentionText.Format(localizer, days)
+                : localizer["TrashRetention_Never"];
+        }
+    }
+
+    /// <summary>
     /// Gets when the account was added.
     /// </summary>
     public string AddedAtText => FormatTime(Node.Account.CreatedAt);

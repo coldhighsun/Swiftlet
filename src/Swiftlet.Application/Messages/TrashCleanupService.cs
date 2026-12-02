@@ -6,16 +6,16 @@ using Swiftlet.Domain.Messages;
 namespace Swiftlet.Application.Messages;
 
 /// <summary>
-/// What one batch of the automatic Trash cleanup did.
+/// What one batch of the automatic Trash or Junk cleanup did.
 /// </summary>
-/// <param name="FolderName">The full name of the Trash folder.</param>
+/// <param name="FolderName">The full name of the cleaned folder.</param>
 /// <param name="Deleted">The number of messages deleted on the server.</param>
 /// <param name="Remaining">How many expired messages are still waiting.</param>
 public sealed record TrashCleanupResult(string FolderName, int Deleted, int Remaining);
 
 /// <summary>
-/// Permanently deletes the messages that have been in an account's Trash folder longer than the account keeps them,
-/// including ones that were never downloaded.
+/// Permanently deletes the messages that have been in an account's Trash or Junk folder longer than the account keeps
+/// them, including ones that were never downloaded.
 /// </summary>
 /// <param name="folders">The folder repository.</param>
 /// <param name="messages">The message repository.</param>
@@ -34,26 +34,38 @@ public sealed class TrashCleanupService(IFolderRepository folders, IMessageRepos
     /// </summary>
     /// <param name="session">The IMAP session.</param>
     /// <param name="account">The account.</param>
+    /// <param name="role">The role of the folder to clean, <see cref="FolderRole.Trash"/> or <see cref="FolderRole.Junk"/>.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The batch result, or <see langword="null"/> when nothing was deleted.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The role is neither Trash nor Junk.</exception>
     /// <exception cref="MailOperationRejectedException">The server refused the operation.</exception>
     /// <exception cref="NotSupportedException">The server lacks a feature needed to delete safely.</exception>
     public async Task<TrashCleanupResult?> ProcessBatchAsync(
         IImapSession session,
         MailAccount account,
+        FolderRole role,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(account);
 
-        if (account.TrashRetentionDays is not { } days || account.TrashCleanupEnabledAt is not { } enabledAt)
+        var isJunk = role switch
+        {
+            FolderRole.Trash => false,
+            FolderRole.Junk => true,
+            _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Only Trash and Junk are cleaned up."),
+        };
+        var (retentionDays, cleanupEnabledAt) = isJunk
+            ? (account.JunkRetentionDays, account.JunkCleanupEnabledAt)
+            : (account.TrashRetentionDays, account.TrashCleanupEnabledAt);
+        if (retentionDays is not { } days || cleanupEnabledAt is not { } enabledAt)
         {
             return null;
         }
 
-        // The same folder a deletion moves messages to.
+        // For Trash the same folder a deletion moves messages to.
         var trash = (await folders.GetByAccountAsync(account.Id, cancellationToken))
-            .FirstOrDefault(f => f.Role == FolderRole.Trash && !f.IsDeletedOnServer);
+            .FirstOrDefault(f => f.Role == role && !f.IsDeletedOnServer);
 
         // UIDs are only meaningful within one UIDVALIDITY epoch; after a change the next sync resets the folder first.
         if (trash?.UidValidity is not { } cachedValidity
@@ -63,11 +75,12 @@ public sealed class TrashCleanupService(IFolderRepository folders, IMessageRepos
         }
 
         var onServer = await session.ListUidsBetweenAsync(trash.FullName, 0, uint.MaxValue, cancellationToken);
-        var through = trash.ObserveTrash(
-            onServer.Count == 0 ? 0 : onServer[^1],
-            timeProvider.GetUtcNow(),
-            enabledAt,
-            TimeSpan.FromDays(days));
+        var highestUid = onServer.Count == 0 ? 0 : onServer[^1];
+        var now = timeProvider.GetUtcNow();
+        var retention = TimeSpan.FromDays(days);
+        var through = isJunk
+            ? trash.ObserveJunk(highestUid, now, enabledAt, retention)
+            : trash.ObserveTrash(highestUid, now, enabledAt, retention);
         await folders.SaveChangesAsync(cancellationToken);
 
         // A message the user is restoring or deleting is left to the background deletion.

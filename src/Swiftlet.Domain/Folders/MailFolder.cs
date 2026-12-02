@@ -64,6 +64,12 @@ public sealed class MailFolder
     public IReadOnlyList<UidCheckpoint> TrashCheckpoints { get; private set; } = [];
 
     /// <summary>
+    /// Gets what was recorded about when messages were first seen in this folder, oldest first. Only the automatic
+    /// cleanup of the Junk folder records any.
+    /// </summary>
+    public IReadOnlyList<UidCheckpoint> JunkCheckpoints { get; private set; } = [];
+
+    /// <summary>
     /// Gets a value indicating whether the server no longer lists the folder. Such a folder keeps its cached messages, which
     /// are read-only, and is left out of every synchronization until the server lists it again or the user removes it.
     /// </summary>
@@ -151,6 +157,7 @@ public sealed class MailFolder
             // The boundary names UIDs of the old epoch; applying it to the new one could delete unrelated mail.
             EmptyThroughUid = null;
             TrashCheckpoints = [];
+            JunkCheckpoints = [];
 
             // Mod-sequences belong to the old epoch as well; the next pull has to read every flag again.
             HighestModSeq = null;
@@ -234,7 +241,44 @@ public sealed class MailFolder
     /// <returns>The highest expired UID, or 0 when nothing has expired.</returns>
     public uint ObserveTrash(uint highestUid, DateTimeOffset now, DateTimeOffset enabledAt, TimeSpan retention)
     {
-        var checkpoints = TrashCheckpoints.Where(c => c.ObservedAt >= enabledAt).ToList();
+        var (checkpoints, expiredUid) = Observe(TrashCheckpoints, highestUid, now, enabledAt, retention);
+        TrashCheckpoints = checkpoints;
+        return expiredUid;
+    }
+
+    /// <summary>
+    /// Records what the Junk folder holds now and tells which messages have been in it for the whole retention. A message
+    /// never expires earlier than that; it may expire up to about a day later.
+    /// </summary>
+    /// <param name="highestUid">The highest UID the server holds in the folder, or 0 when it is empty.</param>
+    /// <param name="now">The current time.</param>
+    /// <param name="enabledAt">When cleaning up was switched on; older records are dropped.</param>
+    /// <param name="retention">How long messages are kept.</param>
+    /// <returns>The highest expired UID, or 0 when nothing has expired.</returns>
+    public uint ObserveJunk(uint highestUid, DateTimeOffset now, DateTimeOffset enabledAt, TimeSpan retention)
+    {
+        var (checkpoints, expiredUid) = Observe(JunkCheckpoints, highestUid, now, enabledAt, retention);
+        JunkCheckpoints = checkpoints;
+        return expiredUid;
+    }
+
+    /// <summary>
+    /// Applies the checkpoint rules shared by the Trash and Junk cleanup to one list of checkpoints.
+    /// </summary>
+    /// <param name="current">The checkpoints recorded so far.</param>
+    /// <param name="highestUid">The highest UID the server holds in the folder, or 0 when it is empty.</param>
+    /// <param name="now">The current time.</param>
+    /// <param name="enabledAt">When cleaning up was switched on; older records are dropped.</param>
+    /// <param name="retention">How long messages are kept.</param>
+    /// <returns>The new checkpoints and the highest expired UID, or 0 when nothing has expired.</returns>
+    private static (List<UidCheckpoint> Checkpoints, uint ExpiredUid) Observe(
+        IReadOnlyList<UidCheckpoint> current,
+        uint highestUid,
+        DateTimeOffset now,
+        DateTimeOffset enabledAt,
+        TimeSpan retention)
+    {
+        var checkpoints = current.Where(c => c.ObservedAt >= enabledAt).ToList();
         if (highestUid > 0
             && (checkpoints.Count == 0
                 || (highestUid > checkpoints[^1].Uid && now - checkpoints[^1].ObservedAt >= CheckpointSpacing)))
@@ -249,7 +293,6 @@ public sealed class MailFolder
             checkpoints.RemoveRange(0, expired);
         }
 
-        TrashCheckpoints = checkpoints;
-        return expired < 0 ? 0 : checkpoints[0].Uid;
+        return (checkpoints, expired < 0 ? 0 : checkpoints[0].Uid);
     }
 }

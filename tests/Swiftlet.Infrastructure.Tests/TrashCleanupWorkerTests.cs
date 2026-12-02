@@ -56,6 +56,65 @@ public sealed class TrashCleanupWorkerTests
     }
 
     [Fact]
+    public async Task RunPass_OnlyJunkCleanupOn_DeletesExpiredJunkAndLeavesTrash()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = await Harness.CreateAsync(null, 3, ct, junkRetentionDays: 7, junkCount: 4);
+        await h.Worker.RunPassAsync(ct);
+        h.Time.Advance(TimeSpan.FromDays(7));
+
+        // Act
+        await h.Worker.RunPassAsync(ct);
+
+        // Assert
+        h.Factory.Session.Messages["Junk"].Should().BeEmpty();
+        h.Factory.Session.Messages["Trash"].Should().HaveCount(3);
+        var report = h.Progress.Should().ContainSingle().Which;
+        (report.Deleted, report.Finished, report.Error).Should().Be((4, true, null));
+    }
+
+    [Fact]
+    public async Task RunPass_TrashAndJunkBothOn_CleansBothOnOneConnectionAndReportsOnce()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = await Harness.CreateAsync(7, 3, ct, junkRetentionDays: 7, junkCount: 4);
+        await h.Worker.RunPassAsync(ct);
+        h.Time.Advance(TimeSpan.FromDays(7));
+
+        // Act
+        await h.Worker.RunPassAsync(ct);
+
+        // Assert
+        h.Factory.ConnectCount.Should().Be(2);
+        h.Factory.Session.Messages["Trash"].Should().BeEmpty();
+        h.Factory.Session.Messages["Junk"].Should().BeEmpty();
+        var report = h.Progress.Should().ContainSingle().Which;
+        report.Deleted.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task RunPass_TrashFailsWithLostConnection_StillCleansJunk()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = await Harness.CreateAsync(7, 1, ct, junkRetentionDays: 7, junkCount: 2);
+        await h.Worker.RunPassAsync(ct);
+        h.Time.Advance(TimeSpan.FromDays(7));
+        h.Factory.Session.DeleteFailures.Enqueue(new IOException("reset"));
+
+        // Act
+        await h.Worker.RunPassAsync(ct);
+
+        // Assert
+        h.Factory.Session.Messages["Trash"].Should().HaveCount(1);
+        h.Factory.Session.Messages["Junk"].Should().BeEmpty();
+        var report = h.Progress.Should().ContainSingle().Which;
+        (report.Deleted, report.Error).Should().Be((2, null));
+    }
+
+    [Fact]
     public async Task RunPass_ServerRefuses_ReportsTheError()
     {
         // Arrange
@@ -242,7 +301,12 @@ public sealed class TrashCleanupWorkerTests
         /// <param name="count">The number of messages in Trash.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The harness.</returns>
-        public static async Task<Harness> CreateAsync(int? retentionDays, int count, CancellationToken cancellationToken)
+        public static async Task<Harness> CreateAsync(
+            int? retentionDays,
+            int count,
+            CancellationToken cancellationToken,
+            int? junkRetentionDays = null,
+            int junkCount = 0)
         {
             var connection = new SqliteConnection("DataSource=:memory:");
             await connection.OpenAsync(cancellationToken);
@@ -271,16 +335,24 @@ public sealed class TrashCleanupWorkerTests
             account.ChangeTrashRetention(retentionDays, time.GetUtcNow());
             var trash = MailFolder.Create(account.Id, "Trash", "Trash", FolderRole.Trash);
             trash.UpdateUidValidity(1);
+
+            // Switching off first makes the cleanup count from the test clock.
+            account.ChangeJunkRetention(null, time.GetUtcNow());
+            account.ChangeJunkRetention(junkRetentionDays, time.GetUtcNow());
+            var junk = MailFolder.Create(account.Id, "Junk", "Junk", FolderRole.Junk);
+            junk.UpdateUidValidity(1);
             await using (var scope = provider.CreateAsyncScope())
             {
                 await SqliteSchemaInitializer.InitializeGlobalAsync(scope.ServiceProvider.GetRequiredService<GlobalDbContext>(), cancellationToken);
                 await scope.ServiceProvider.GetRequiredService<IAccountRepository>().AddAsync(account, cancellationToken);
                 var folders = scope.ServiceProvider.GetRequiredService<IFolderRepository>();
                 await folders.AddAsync(trash, cancellationToken);
+                await folders.AddAsync(junk, cancellationToken);
                 await folders.SaveChangesAsync(cancellationToken);
             }
 
             factory.Session.Messages["Trash"] = [.. Enumerable.Range(1, count).Select(i => TestData.Remote((uint)i))];
+            factory.Session.Messages["Junk"] = [.. Enumerable.Range(1, junkCount).Select(i => TestData.Remote((uint)i))];
             return new Harness(connection, provider, account.Id);
         }
 

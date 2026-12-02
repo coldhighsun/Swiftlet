@@ -27,7 +27,7 @@ public sealed record SyncIntervalOption(TimeSpan Interval, string Text);
 public sealed record ArchiveFolderOption(string? FullName, string Text);
 
 /// <summary>
-/// A selectable time after which mail in Trash is deleted permanently.
+/// A selectable time after which mail in Trash or Junk is deleted permanently.
 /// </summary>
 /// <param name="Days">The number of days, or <see langword="null"/> to keep the mail.</param>
 /// <param name="Text">The text shown in the list.</param>
@@ -57,6 +57,11 @@ public sealed partial class EditAccountViewModel : ObservableObject
     /// The Trash retention the account had when the dialog opened.
     /// </summary>
     private int? _loadedRetention;
+
+    /// <summary>
+    /// The Junk retention the account had when the dialog opened.
+    /// </summary>
+    private int? _loadedJunkRetention;
 
     /// <summary>
     /// The request dispatcher.
@@ -101,6 +106,8 @@ public sealed partial class EditAccountViewModel : ObservableObject
         ArchiveFolderOptions = [];
         TrashRetentionOptions = [];
         TrashRetentionHint = string.Empty;
+        JunkRetentionOptions = [];
+        JunkRetentionHint = string.Empty;
         Password = string.Empty;
         ImapHost = string.Empty;
         ImapPort = string.Empty;
@@ -179,6 +186,30 @@ public sealed partial class EditAccountViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial string TrashRetentionHint { get; set; }
+
+    /// <summary>
+    /// Gets or sets the selectable Junk retention periods; the first entry keeps the mail.
+    /// </summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<TrashRetentionOption> JunkRetentionOptions { get; set; }
+
+    /// <summary>
+    /// Gets or sets the selected Junk retention period.
+    /// </summary>
+    [ObservableProperty]
+    public partial TrashRetentionOption? SelectedJunkRetention { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the account has a Junk folder, without which nothing can be cleaned up.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool HasJunkFolder { get; set; }
+
+    /// <summary>
+    /// Gets or sets the explanation shown below the Junk retention list.
+    /// </summary>
+    [ObservableProperty]
+    public partial string JunkRetentionHint { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the account signs in with a password, so password and servers can be changed.
@@ -292,6 +323,19 @@ public sealed partial class EditAccountViewModel : ObservableObject
             ? _localizer["EditAccount_TrashRetentionHint"]
             : _localizer["EditAccount_TrashRetentionNoTrash"];
 
+        _loadedJunkRetention = account.JunkRetentionDays;
+        var junkPeriods = RetentionDays.Concat(_loadedJunkRetention is { } storedJunk ? [storedJunk] : []).Distinct().Order();
+        JunkRetentionOptions =
+        [
+            new TrashRetentionOption(null, _localizer["TrashRetention_Never"]),
+            .. junkPeriods.Select(d => new TrashRetentionOption(d, TrashRetentionText.Format(_localizer, d))),
+        ];
+        SelectedJunkRetention = JunkRetentionOptions.First(o => o.Days == _loadedJunkRetention);
+        HasJunkFolder = folders.Any(f => f.Role == FolderRole.Junk && !f.IsDeletedOnServer);
+        JunkRetentionHint = HasJunkFolder
+            ? _localizer["EditAccount_JunkRetentionHint"]
+            : _localizer["EditAccount_JunkRetentionNoJunk"];
+
         IsPasswordAccount = account.AuthMethod == AuthMethod.Password;
         ImapHost = account.Imap.Host;
         ImapPort = account.Imap.Port.ToString(CultureInfo.InvariantCulture);
@@ -343,6 +387,17 @@ public sealed partial class EditAccountViewModel : ObservableObject
             return;
         }
 
+        var junkRetention = SelectedJunkRetention?.Days;
+        if (junkRetention is { } junkDays
+            && (_loadedJunkRetention is not { } previousJunk || junkDays < previousJunk)
+            && !await _dialogs.ConfirmAsync(
+                _localizer["Confirm_JunkRetention_Title"],
+                _localizer.Format("Confirm_JunkRetention_Message", Email, junkDays),
+                _localizer["Confirm_JunkRetention_Ok"]))
+        {
+            return;
+        }
+
         var command = new UpdateAccountCommand(
             _accountId,
             DisplayName.Trim(),
@@ -352,7 +407,8 @@ public sealed partial class EditAccountViewModel : ObservableObject
             IsPasswordAccount && Password.Length > 0 ? Password : null,
             SelectedArchiveFolder?.FullName,
             Color == _loadedColor ? null : Color,
-            retention);
+            retention,
+            junkRetention);
         IsBusy = true;
         using var cancellation = new CancellationTokenSource();
         _saveCancellation = cancellation;
