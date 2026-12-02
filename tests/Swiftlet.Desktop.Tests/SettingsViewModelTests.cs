@@ -531,6 +531,36 @@ public class SettingsViewModelTests
     }
 
     /// <summary>
+    /// Verifies switching mail off from following the theme saves the choice.
+    /// </summary>
+    [Fact]
+    public void MailFollowsTheme_Toggle_SavesValue()
+    {
+        var settings = new FakeAppSettings();
+        var viewModel = new SettingsViewModel(settings, TestLocalizer.English(), new FakeRemoteImageRules());
+        viewModel.MailFollowsTheme.Should().BeTrue();
+
+        viewModel.MailFollowsTheme = false;
+
+        settings.MailFollowsTheme.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a failed save of the choice is reported and the checkbox returns to the stored value.
+    /// </summary>
+    [Fact]
+    public void MailFollowsTheme_SaveFails_ShowsErrorAndRevertsValue()
+    {
+        var settings = new FakeAppSettings { Failure = new IOException("disk full") };
+        var viewModel = new SettingsViewModel(settings, TestLocalizer.English(), new FakeRemoteImageRules());
+
+        viewModel.MailFollowsTheme = false;
+
+        viewModel.MailFollowsTheme.Should().BeTrue();
+        viewModel.ErrorText.Should().Contain("disk full");
+    }
+
+    /// <summary>
     /// Verifies turning the animations off saves the inverted choice.
     /// </summary>
     [Fact]

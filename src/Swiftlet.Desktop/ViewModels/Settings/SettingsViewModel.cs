@@ -102,6 +102,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         UseSoftwareRendering = !settings.UseHardwareRendering;
         ReleaseWebViewWhenHidden = settings.ReleaseWebViewWhenHidden;
         DisableAnimations = !settings.EnableAnimations;
+        MailFollowsTheme = settings.MailFollowsTheme;
         RefreshRemoteImageRules();
         _protection = protection;
         _themeApplier = themeApplier;
@@ -433,6 +434,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool ReleaseWebViewWhenHidden { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether HTML mail is drawn dark while the application theme is dark.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool MailFollowsTheme { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the user interface stays still. It is the inverse of the stored choice,
     /// so that every checkbox on the page saves resources when checked.
     /// </summary>
@@ -658,6 +665,30 @@ public sealed partial class SettingsViewModel : ObservableObject
             // The file could not be written; show it and put the checkbox back so it matches what is stored.
             ErrorText = _localizer.Format("Error_Format", _localizer["Settings_SaveFailed"], ex.Message);
             ReleaseWebViewWhenHidden = _settings.ReleaseWebViewWhenHidden;
+        }
+    }
+
+    /// <summary>
+    /// Saves the new value as soon as the checkbox changes.
+    /// </summary>
+    /// <param name="value">The new value.</param>
+    partial void OnMailFollowsThemeChanged(bool value)
+    {
+        if (value == _settings.MailFollowsTheme)
+        {
+            return;
+        }
+
+        ErrorText = null;
+        try
+        {
+            _settings.SetMailFollowsTheme(value);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The file could not be written; show it and put the checkbox back so it matches what is stored.
+            ErrorText = _localizer.Format("Error_Format", _localizer["Settings_SaveFailed"], ex.Message);
+            MailFollowsTheme = _settings.MailFollowsTheme;
         }
     }
 

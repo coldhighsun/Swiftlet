@@ -1659,11 +1659,11 @@ public class UiSmokeTests
                         viewModel.SelectedContactNameOrder,
                         viewModel.SelectedTrayUnreadStyle);
                 var generalBoxes = window.GetVisualDescendants().OfType<CheckBox>().ToList();
-                generalBoxes.Should().HaveCount(4);
+                generalBoxes.Should().HaveCount(5);
                 generalBoxes.Take(2).Should().OnlyContain(
                     b => b.IsChecked == false && b.IsEffectivelyVisible,
                     "the start at sign-in and the hidden start are off by default");
-                generalBoxes.Skip(2).Should().OnlyContain(b => b.IsChecked == true, "the tray and notification settings are on by default");
+                generalBoxes.Skip(2).Should().OnlyContain(b => b.IsChecked == true, "the tray, notification and mail theme settings are on by default");
                 window.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).Should().Contain(close);
 
                 SelectSettingsPage(window, 3, $"settings-performance-{language}");
@@ -3015,7 +3015,7 @@ public class UiSmokeTests
                 LocalizationManager.Instance.SetPreference("en");
                 var scenario = new MainWindowViewModelTests.Scenario(withAi: true);
                 scenario.Localizer.SetPreference("en");
-                scenario.ColorMode.IsDark = true;
+                scenario.ColorMode.IsHtmlMailDark = true;
                 scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
@@ -3335,7 +3335,7 @@ public class UiSmokeTests
                 LocalizationManager.Instance.SetPreference("en");
                 var scenario = new MainWindowViewModelTests.Scenario();
                 scenario.Localizer.SetPreference("en");
-                scenario.ColorMode.IsDark = true;
+                scenario.ColorMode.IsHtmlMailDark = true;
                 scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
@@ -3455,7 +3455,7 @@ public class UiSmokeTests
                 LocalizationManager.Instance.SetPreference("en");
                 var scenario = new MainWindowViewModelTests.Scenario();
                 scenario.Localizer.SetPreference("en");
-                scenario.ColorMode.IsDark = true;
+                scenario.ColorMode.IsHtmlMailDark = true;
                 scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
@@ -3512,7 +3512,7 @@ public class UiSmokeTests
             async () =>
             {
                 var scenario = new MainWindowViewModelTests.Scenario();
-                scenario.ColorMode.IsDark = dark;
+                scenario.ColorMode.IsHtmlMailDark = dark;
                 scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: html ? "<p>rich</p>" : null);
                 await scenario.StartAsync();
                 scenario.ViewModel.OpenMessageWindow(scenario.ViewModel.Messages[0]);
@@ -3546,8 +3546,8 @@ public class UiSmokeTests
                     application.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
                     var source = new Swiftlet.Desktop.Services.AvaloniaColorModeSource();
                     var seen = new List<bool>();
-                    source.Changed += (_, _) => seen.Add(source.IsDark);
-                    source.IsDark.Should().BeFalse();
+                    source.Changed += (_, _) => seen.Add(source.IsHtmlMailDark);
+                    source.IsHtmlMailDark.Should().BeFalse();
 
                     application.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
                     application.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
@@ -3560,6 +3560,84 @@ public class UiSmokeTests
                 }
 
                 return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies a dark theme is not reported while mail is set not to follow it, and that changing the setting is announced.
+    /// </summary>
+    [Fact]
+    public async Task AvaloniaColorModeSource_MailNotFollowingTheme_ReportsLight()
+    {
+        await DispatchAsync(
+            () =>
+            {
+                var application = Avalonia.Application.Current!;
+                var previous = application.RequestedThemeVariant;
+                try
+                {
+                    application.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+                    var settings = new FakeAppSettings();
+                    var source = new Swiftlet.Desktop.Services.AvaloniaColorModeSource(settings);
+                    var seen = new List<bool>();
+                    source.Changed += (_, _) => seen.Add(source.IsHtmlMailDark);
+                    source.IsHtmlMailDark.Should().BeTrue();
+
+                    settings.SetMailFollowsTheme(false);
+                    settings.SetMailFollowsTheme(true);
+
+                    seen.Should().Equal(false, true);
+                }
+                finally
+                {
+                    application.RequestedThemeVariant = previous;
+                }
+
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the setting reaches listed messages through the real color source: in a dark theme, switching mail off
+    /// from following it shows the original colors and disables the color button, and switching it on brings them back.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_MailFollowsThemeSwitched_ListedMessagesFollow()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var application = Avalonia.Application.Current!;
+                var previous = application.RequestedThemeVariant;
+                try
+                {
+                    application.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+                    var settings = new FakeAppSettings();
+                    var source = new Swiftlet.Desktop.Services.AvaloniaColorModeSource(settings);
+                    var scenario = new MainWindowViewModelTests.Scenario(colorModeSource: source);
+                    scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
+                    await scenario.StartAsync();
+                    var item = scenario.ViewModel.Messages[0];
+                    item.IsDarkBody.Should().BeTrue();
+                    item.ToggleColorsCommand.CanExecute(null).Should().BeTrue();
+
+                    settings.SetMailFollowsTheme(false);
+
+                    item.IsDarkBody.Should().BeFalse();
+                    item.HtmlDocument.Should().Be(Swiftlet.Desktop.Html.HtmlMailDocument.Build("<p>rich</p>"));
+                    item.ToggleColorsCommand.CanExecute(null).Should().BeFalse();
+
+                    settings.SetMailFollowsTheme(true);
+
+                    item.IsDarkBody.Should().BeTrue();
+                    item.ToggleColorsCommand.CanExecute(null).Should().BeTrue();
+                }
+                finally
+                {
+                    application.RequestedThemeVariant = previous;
+                }
             },
             TestContext.Current.CancellationToken);
     }
@@ -3582,7 +3660,7 @@ public class UiSmokeTests
 
                 foreach (var dark in (bool[])[false, true])
                 {
-                    scenario.ColorMode.IsDark = dark;
+                    scenario.ColorMode.IsHtmlMailDark = dark;
                     foreach (var message in scenario.ViewModel.Messages)
                     {
                         scenario.ViewModel.SelectedMessage = message;
@@ -3791,7 +3869,7 @@ public class UiSmokeTests
                 var longAccount = TestData.Account($"{new string('a', 68)}@example.com");
                 scenario.Dispatcher.On<Swiftlet.Application.Queries.GetAccountsQuery>(
                     _ => new List<Swiftlet.Domain.Accounts.MailAccount> { scenario.Account, longAccount });
-                scenario.ColorMode.IsDark = true;
+                scenario.ColorMode.IsHtmlMailDark = true;
                 scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
                 await scenario.StartAsync();
                 scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];

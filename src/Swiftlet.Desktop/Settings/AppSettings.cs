@@ -84,6 +84,22 @@ public interface IAppSettings : ISyncSettings
     void SetEnableAnimations(bool value);
 
     /// <summary>
+    /// Gets a value indicating whether HTML mail is drawn in dark colors while the application theme is dark.
+    /// </summary>
+    bool MailFollowsTheme { get; }
+
+    /// <summary>
+    /// Raised after a changed <see cref="MailFollowsTheme"/> was saved, so shown mail can follow at once.
+    /// </summary>
+    event EventHandler? MailFollowsThemeChanged;
+
+    /// <summary>
+    /// Changes whether HTML mail follows a dark application theme, and saves the choice.
+    /// </summary>
+    /// <param name="value">The new value.</param>
+    void SetMailFollowsTheme(bool value);
+
+    /// <summary>
     /// Gets a value indicating whether newly arrived mail is announced with a pop-up.
     /// </summary>
     bool ShowNewMailNotifications { get; }
@@ -246,6 +262,11 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     private volatile bool _enableAnimations;
 
     /// <summary>
+    /// The in-memory value, read whenever mail is drawn and when it changes.
+    /// </summary>
+    private volatile bool _mailFollowsTheme;
+
+    /// <summary>
     /// The in-memory language preference, guarded by <see cref="_gate"/>; kept so a corrupt file never resets it.
     /// </summary>
     private string? _language;
@@ -307,6 +328,7 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
         _useHardwareRendering = file.UseHardwareRendering ?? true;
         _releaseWebViewWhenHidden = file.ReleaseWebViewWhenHidden ?? false;
         _enableAnimations = file.EnableAnimations ?? true;
+        _mailFollowsTheme = file.MailFollowsTheme ?? true;
         _theme = ThemePreference.Normalize(
             file.Theme is { ValueKind: JsonValueKind.String } theme ? theme.GetString() : null);
         _colorScheme = Settings.ColorScheme.Normalize(
@@ -390,6 +412,7 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     /// <param name="EnableAnimations">Whether the user interface is animated.</param>
     /// <param name="ColorScheme">The color scheme; raw JSON for the same reason as the theme.</param>
     /// <param name="CollapsedLabelGroups">The paths of the folded label groups; raw JSON for the same reason as the theme.</param>
+    /// <param name="MailFollowsTheme">Whether HTML mail is drawn dark while the application theme is dark.</param>
     private sealed record SettingsFile(
         string? Language,
         bool? SyncServerDeletions,
@@ -408,7 +431,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
         bool? ReleaseWebViewWhenHidden = null,
         bool? EnableAnimations = null,
         JsonElement? ColorScheme = null,
-        JsonElement? CollapsedLabelGroups = null);
+        JsonElement? CollapsedLabelGroups = null,
+        bool? MailFollowsTheme = null);
 
     /// <inheritdoc />
     public bool RemoveServerDeletedMessages => _removeServerDeletedMessages;
@@ -442,6 +466,12 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
 
     /// <inheritdoc />
     public event EventHandler? EnableAnimationsChanged;
+
+    /// <inheritdoc />
+    public bool MailFollowsTheme => _mailFollowsTheme;
+
+    /// <inheritdoc />
+    public event EventHandler? MailFollowsThemeChanged;
 
     /// <inheritdoc />
     public string TrayUnreadStyle => _trayUnreadStyle;
@@ -630,6 +660,19 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     }
 
     /// <inheritdoc />
+    public void SetMailFollowsTheme(bool value)
+    {
+        lock (_gate)
+        {
+            Write(Snapshot() with { MailFollowsTheme = value });
+            _mailFollowsTheme = value;
+        }
+
+        // Outside the lock, so a listener may read the settings from any thread.
+        MailFollowsThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <inheritdoc />
     public void SetTrayUnreadStyle(string value)
     {
         var style = Settings.TrayUnreadStyle.Normalize(value);
@@ -703,7 +746,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
             _releaseWebViewWhenHidden,
             _enableAnimations,
             JsonSerializer.SerializeToElement(_colorScheme),
-            JsonSerializer.SerializeToElement(_collapsedLabelGroups.Order(StringComparer.Ordinal)));
+            JsonSerializer.SerializeToElement(_collapsedLabelGroups.Order(StringComparer.Ordinal)),
+            _mailFollowsTheme);
     }
 
     /// <summary>

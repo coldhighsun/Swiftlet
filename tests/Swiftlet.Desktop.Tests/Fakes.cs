@@ -734,6 +734,24 @@ internal sealed class FakeAppSettings : IAppSettings
     }
 
     /// <inheritdoc />
+    public bool MailFollowsTheme { get; set; } = true;
+
+    /// <inheritdoc />
+    public event EventHandler? MailFollowsThemeChanged;
+
+    /// <inheritdoc />
+    public void SetMailFollowsTheme(bool value)
+    {
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        MailFollowsTheme = value;
+        MailFollowsThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <inheritdoc />
     public string TrayUnreadStyle { get; set; } = Swiftlet.Desktop.Settings.TrayUnreadStyle.Dot;
 
     /// <inheritdoc />
@@ -1149,20 +1167,20 @@ internal sealed class FakeUiThread : IUiThread
 internal sealed class FakeColorModeSource : IColorModeSource
 {
     /// <summary>
-    /// Whether the theme is dark.
+    /// Whether mail is drawn dark.
     /// </summary>
-    private bool _isDark;
+    private bool _isHtmlMailDark;
 
     /// <inheritdoc />
     public event EventHandler? Changed;
 
     /// <inheritdoc />
-    public bool IsDark
+    public bool IsHtmlMailDark
     {
-        get => _isDark;
+        get => _isHtmlMailDark;
         set
         {
-            _isDark = value;
+            _isHtmlMailDark = value;
             Changed?.Invoke(this, EventArgs.Empty);
         }
     }
