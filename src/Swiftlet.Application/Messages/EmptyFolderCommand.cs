@@ -35,6 +35,12 @@ public sealed class EmptyFolderCommandHandler(IFolderRepository folders, IMessag
             throw new InvalidOperationException($"Folder '{folder.FullName}' holds all mail of the account and cannot be emptied.");
         }
 
+        if (folder.IsDeletedOnServer)
+        {
+            // Nothing can be deleted on a server that no longer has the folder.
+            return false;
+        }
+
         // The newest message the user has seen bounds the request, so mail arriving afterwards is never deleted.
         var newest = await messages.GetMaxUidAsync(command.AccountId, folder.Id, cancellationToken);
         if (newest == 0)

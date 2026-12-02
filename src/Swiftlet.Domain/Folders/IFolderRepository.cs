@@ -31,6 +31,15 @@ public interface IFolderRepository
     Task<IReadOnlyList<MailFolder>> GetByAccountAsync(Guid accountId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Removes a folder row. The caller removes the folder's messages first.
+    /// </summary>
+    /// <param name="accountId">The owning account.</param>
+    /// <param name="id">The folder identifier.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the folder is removed; nothing happens if it does not exist.</returns>
+    Task DeleteAsync(Guid accountId, Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Saves changes made to a tracked folder.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>

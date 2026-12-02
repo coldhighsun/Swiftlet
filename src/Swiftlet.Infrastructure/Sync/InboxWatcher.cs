@@ -237,7 +237,7 @@ public sealed class InboxWatcher(
 
                 account = found;
                 var folders = await scope.ServiceProvider.GetRequiredService<IFolderRepository>().GetByAccountAsync(accountId, cancellationToken);
-                inbox = folders.FirstOrDefault(f => f.Role == FolderRole.Inbox);
+                inbox = folders.FirstOrDefault(f => f.Role == FolderRole.Inbox && !f.IsDeletedOnServer);
             }
 
             if (inbox is not null)

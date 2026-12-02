@@ -382,4 +382,41 @@ public class MailMessageAndFolderTests
         kept.Should().Be(20u);
         folder.EmptyThroughUid.Should().BeNull();
     }
+
+    /// <summary>
+    /// Verifies marking a folder as deleted on the server drops its delete-all request and reports the change once.
+    /// </summary>
+    [Fact]
+    public void MarkDeletedOnServer_UnmarkedFolder_MarksOnceAndDropsEmptyRequest()
+    {
+        var folder = Swiftlet.Domain.Folders.MailFolder.Create(Guid.NewGuid(), "[Gmail]/Important", "Important", Swiftlet.Domain.Folders.FolderRole.Other);
+        folder.RequestEmpty(20);
+
+        var first = folder.MarkDeletedOnServer();
+        var second = folder.MarkDeletedOnServer();
+
+        first.Should().BeTrue();
+        second.Should().BeFalse();
+        folder.IsDeletedOnServer.Should().BeTrue();
+        folder.EmptyThroughUid.Should().BeNull();
+    }
+
+    /// <summary>
+    /// Verifies the mark is removed once, and that unmarking a folder that is not marked changes nothing.
+    /// </summary>
+    [Fact]
+    public void ClearDeletedOnServer_MarkedFolder_ClearsOnce()
+    {
+        var folder = Swiftlet.Domain.Folders.MailFolder.Create(Guid.NewGuid(), "[Gmail]/Important", "Important", Swiftlet.Domain.Folders.FolderRole.Other);
+        var unmarked = folder.ClearDeletedOnServer();
+        folder.MarkDeletedOnServer();
+
+        var first = folder.ClearDeletedOnServer();
+        var second = folder.ClearDeletedOnServer();
+
+        unmarked.Should().BeFalse();
+        first.Should().BeTrue();
+        second.Should().BeFalse();
+        folder.IsDeletedOnServer.Should().BeFalse();
+    }
 }

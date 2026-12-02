@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Swiftlet.Application.Logging;
 using Swiftlet.Domain.Folders;
+using Swiftlet.Domain.Messages;
 
 namespace Swiftlet.Infrastructure.Persistence.Repositories;
 
@@ -50,6 +51,26 @@ internal sealed class FolderRepository(AccountContextProvider contexts, LogNames
         }
 
         return folders;
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(Guid accountId, Guid id, CancellationToken cancellationToken = default)
+    {
+        var context = await contexts.GetAsync(accountId, cancellationToken);
+
+        // Entities tracked earlier in this scope are forgotten first: removing a tracked folder would cascade to tracked messages
+        // whose rows the caller already deleted, and the resulting DELETE statements would find nothing to delete.
+        foreach (var entry in context.ChangeTracker.Entries().Where(e => e.Entity is MailMessage m && m.FolderId == id).ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+
+        foreach (var entry in context.ChangeTracker.Entries<MailFolder>().Where(e => e.Entity.Id == id).ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+
+        await context.Folders.Where(f => f.Id == id).ExecuteDeleteAsync(cancellationToken);
     }
 
     /// <inheritdoc />

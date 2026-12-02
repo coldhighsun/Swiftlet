@@ -93,6 +93,12 @@ public sealed class PendingDeletionService(
         using var logScope = logger.BeginMailScope(_names.Account(accountId), folder.FullName);
         try
         {
+            // A folder the server no longer lists cannot be written to, so the messages come back into view.
+            if (folder.IsDeletedOnServer)
+            {
+                throw new MailOperationRejectedException($"Folder '{folder.FullName}' no longer exists on the server.");
+            }
+
             // UIDs are only meaningful within one UIDVALIDITY epoch; a stale UID could delete a different message.
             if (folder.UidValidity is { } cachedValidity
                 && await session.GetUidValidityAsync(folder.FullName, cancellationToken) != cachedValidity)
@@ -104,13 +110,18 @@ public sealed class PendingDeletionService(
             MailFolder? destination;
             if (targetId is { } id)
             {
-                destination = all.FirstOrDefault(f => f.Id == id)
+                destination = all.FirstOrDefault(f => f.Id == id && !f.IsDeletedOnServer)
                     ?? throw new MailOperationRejectedException("The folder the messages were to be moved to no longer exists.");
             }
             else
             {
-                // Deleting from Trash, or from an account without Trash, is permanent.
+                // Deleting from Trash, or from an account without Trash, is permanent. A Trash the server no longer lists is
+                // not "no Trash": deleting for good because of it would be a surprise, so the request is refused instead.
                 destination = folder.Role == FolderRole.Trash ? null : all.FirstOrDefault(f => f.Role == FolderRole.Trash);
+                if (destination is { IsDeletedOnServer: true })
+                {
+                    throw new MailOperationRejectedException("The Trash folder no longer exists on the server.");
+                }
             }
 
             return folder.EmptyThroughUid is { } through

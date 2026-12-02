@@ -88,6 +88,10 @@ public class SchemaInitializerTests
             .SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name IN ('HighestModSeq', 'FlagsReconciledAt')")
             .SingleAsync(ct);
         flagPullColumns.Should().Be(2);
+        var vanishedColumn = await context.Database
+            .SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name = 'IsDeletedOnServer'")
+            .SingleAsync(ct);
+        vanishedColumn.Should().Be(1);
         (await context.Database.SqlQueryRaw<int>("SELECT IsDeletePending AS Value FROM Messages").SingleAsync(ct)).Should().Be(0);
         var pending = await context.Database
             .SqlQueryRaw<int>("SELECT IsFlagSyncPending AS Value FROM Messages")

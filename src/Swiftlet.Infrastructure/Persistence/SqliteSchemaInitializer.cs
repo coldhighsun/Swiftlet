@@ -397,6 +397,11 @@ public static class SqliteSchemaInitializer
             "SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name = 'FlagsReconciledAt'",
             "ALTER TABLE Folders ADD COLUMN FlagsReconciledAt INTEGER NULL;",
             cancellationToken);
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Folders') WHERE name = 'IsDeletedOnServer'",
+            "ALTER TABLE Folders ADD COLUMN IsDeletedOnServer INTEGER NOT NULL DEFAULT 0;",
+            cancellationToken);
 
         // Only the few rows waiting for deletion are indexed, so looking for work stays cheap on large mailboxes.
         await context.Database.ExecuteSqlRawAsync(

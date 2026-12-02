@@ -842,6 +842,71 @@ public class PendingDeletionTests
     }
 
     /// <summary>
+    /// Verifies a delete queued in a folder the server no longer lists is refused: the server is not asked and the message reappears.
+    /// </summary>
+    [Fact]
+    public async Task ProcessBatch_SourceFolderMarkedDeletedOnServer_RefusesAndRestoresMessage()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        var message = await s.AddAsync(s.Inbox, 5, ct);
+        await s.MarkAsync(ct, message);
+        await s.MarkDeletedOnServerAsync(s.Inbox, ct);
+
+        // Act
+        await s.ProcessAsync(ct);
+
+        // Assert
+        s.Server.DeleteCalls.Should().BeEmpty();
+        (await s.FindAsync(message.Id, ct))!.IsDeletePending.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a move whose target the server no longer lists is refused and the message reappears.
+    /// </summary>
+    [Fact]
+    public async Task ProcessBatch_MoveTargetMarkedDeletedOnServer_RefusesAndRestoresMessage()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        var target = await s.AddFolderAsync("Projects", FolderRole.Other, ct);
+        var message = await s.AddAsync(s.Inbox, 5, ct);
+        await s.MarkMoveAsync(target.Id, ct, message);
+        await s.MarkDeletedOnServerAsync(target, ct);
+
+        // Act
+        await s.ProcessAsync(ct);
+
+        // Assert
+        s.Server.DeleteCalls.Should().BeEmpty();
+        (await s.FindAsync(message.Id, ct))!.IsDeletePending.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a delete is refused, not turned into a permanent delete, when the account's Trash is no longer listed by the server.
+    /// </summary>
+    [Fact]
+    public async Task ProcessBatch_TrashMarkedDeletedOnServer_RefusesInsteadOfDeletingForGood()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        var trash = await s.AddSyncedTrashAsync(ct);
+        var message = await s.AddAsync(s.Inbox, 5, ct);
+        await s.MarkAsync(ct, message);
+        await s.MarkDeletedOnServerAsync(trash, ct);
+
+        // Act
+        await s.ProcessAsync(ct);
+
+        // Assert
+        s.Server.DeleteCalls.Should().BeEmpty();
+        (await s.FindAsync(message.Id, ct))!.IsDeletePending.Should().BeFalse();
+    }
+
+    /// <summary>
     /// An account with an INBOX, its repositories and a scripted server.
     /// </summary>
     private sealed class Scenario : IAsyncDisposable
@@ -927,6 +992,19 @@ public class PendingDeletionTests
             await Folders.AddAsync(folder, cancellationToken);
             await Folders.SaveChangesAsync(cancellationToken);
             return folder;
+        }
+
+        /// <summary>
+        /// Marks a folder as no longer listed by the server.
+        /// </summary>
+        /// <param name="folder">The folder.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>A task that completes when the mark is stored.</returns>
+        public async Task MarkDeletedOnServerAsync(MailFolder folder, CancellationToken cancellationToken)
+        {
+            var tracked = await Folders.GetAsync(Account.Id, folder.Id, cancellationToken);
+            tracked!.MarkDeletedOnServer();
+            await Folders.SaveChangesAsync(cancellationToken);
         }
 
         /// <summary>

@@ -85,6 +85,7 @@ public sealed class MailBackfillService(
         return
         [
             .. all
+                .Where(f => !f.IsDeletedOnServer)
                 .OrderBy(f => FolderSyncOrder.Priority(f.Role))
                 .ThenBy(f => f.FullName, StringComparer.Ordinal),
         ];
@@ -159,8 +160,9 @@ public sealed class MailBackfillService(
         var session = connections.Primary;
 
         var folder = await folders.GetAsync(accountId, folderId, cancellationToken);
-        // History of a folder that is being emptied would only be downloaded to be deleted again.
-        if (folder is null || folder.EmptyThroughUid is not null)
+        // History of a folder that is being emptied would only be downloaded to be deleted again, and a folder the
+        // server no longer lists (marked while this pass was running) is left alone.
+        if (folder is null || folder.IsDeletedOnServer || folder.EmptyThroughUid is not null)
         {
             return new BackfillBatchResult(BackfillOutcome.Skipped, 0, 0);
         }

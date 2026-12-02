@@ -199,8 +199,8 @@ internal static class QuickActionRules
     /// <returns><see langword="true"/> if the delete can be undone.</returns>
     public static bool CanMoveToTrash(IReadOnlyCollection<MailFolder> folders, Guid folderId)
     {
-        return folders.Any(f => f.Id == folderId && f.Role != FolderRole.Trash)
-            && folders.Any(f => f.Role == FolderRole.Trash);
+        return folders.Any(f => f.Id == folderId && f.Role != FolderRole.Trash && !f.IsDeletedOnServer)
+            && folders.Any(f => f.Role == FolderRole.Trash && !f.IsDeletedOnServer);
     }
 
     /// <summary>
@@ -212,6 +212,11 @@ internal static class QuickActionRules
     /// <returns>The archive folder, or <see langword="null"/> if there is none or the message is already in it.</returns>
     public static MailFolder? ArchiveTarget(MailAccount account, IReadOnlyCollection<MailFolder> folders, Guid folderId)
     {
+        if (folders.Any(f => f.Id == folderId && f.IsDeletedOnServer))
+        {
+            return null;
+        }
+
         var target = ArchiveFolderResolver.Resolve(account, folders);
         return target?.Id == folderId ? null : target;
     }

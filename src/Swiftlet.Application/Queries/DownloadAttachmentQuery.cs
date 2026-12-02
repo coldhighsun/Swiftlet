@@ -54,6 +54,11 @@ public sealed class DownloadAttachmentQueryHandler(
             ?? throw new InvalidOperationException($"Attachment {query.AttachmentId} was not found.");
         var folder = await folders.GetAsync(message.AccountId, message.FolderId, cancellationToken)
             ?? throw new InvalidOperationException($"Folder {message.FolderId} was not found.");
+        if (folder.IsDeletedOnServer)
+        {
+            throw new InvalidOperationException("The folder no longer exists on the server, so the attachment cannot be downloaded.");
+        }
+
         var account = await accounts.GetAsync(message.AccountId, cancellationToken)
             ?? throw new InvalidOperationException($"Account {message.AccountId} was not found.");
 

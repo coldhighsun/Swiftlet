@@ -37,7 +37,7 @@ public sealed class PendingFlagService(
     public async Task<IReadOnlyList<Guid>> GetPendingFoldersAsync(Guid accountId, CancellationToken cancellationToken = default)
     {
         var result = new List<Guid>();
-        foreach (var folder in await folders.GetByAccountAsync(accountId, cancellationToken))
+        foreach (var folder in (await folders.GetByAccountAsync(accountId, cancellationToken)).Where(f => !f.IsDeletedOnServer))
         {
             if ((await messages.GetPendingFlagStatesAsync(accountId, folder.Id, cancellationToken)).Count > 0)
             {
@@ -64,7 +64,7 @@ public sealed class PendingFlagService(
             async () =>
             {
                 var folder = await folders.GetAsync(accountId, folderId, cancellationToken);
-                if (folder is null)
+                if (folder is null or { IsDeletedOnServer: true })
                 {
                     return 0;
                 }
