@@ -287,7 +287,7 @@ public sealed partial class EditAccountViewModel : ObservableObject
             .. periods.Select(d => new TrashRetentionOption(d, TrashRetentionText.Format(_localizer, d))),
         ];
         SelectedTrashRetention = TrashRetentionOptions.First(o => o.Days == _loadedRetention);
-        HasTrashFolder = folders.Any(f => f.Role == FolderRole.Trash);
+        HasTrashFolder = folders.Any(f => f.Role == FolderRole.Trash && !f.IsDeletedOnServer);
         TrashRetentionHint = HasTrashFolder
             ? _localizer["EditAccount_TrashRetentionHint"]
             : _localizer["EditAccount_TrashRetentionNoTrash"];
@@ -433,7 +433,7 @@ public sealed partial class EditAccountViewModel : ObservableObject
         List<ArchiveFolderOption> options = [new(null, automaticText)];
         options.AddRange(folders
             .Where(f => f.FullName == saved
-                || f.Role is not (FolderRole.Inbox or FolderRole.Drafts or FolderRole.Junk or FolderRole.Trash))
+                || (!f.IsDeletedOnServer && f.Role is not (FolderRole.Inbox or FolderRole.Drafts or FolderRole.Junk or FolderRole.Trash)))
             .Select(f => f.FullName)
             .Order(StringComparer.CurrentCultureIgnoreCase)
             .Select(name => new ArchiveFolderOption(name, name)));

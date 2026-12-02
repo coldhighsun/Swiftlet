@@ -146,6 +146,12 @@
   <data name="Confirm_EmptyFolder_Title" xml:space="preserve"><value>删除全部邮件</value></data>
   <data name="Confirm_EmptyFolder_ToTrash" xml:space="preserve"><value>{1} 的文件夹“{0}”中的全部邮件（包括尚未下载的邮件）将被移入邮箱服务器的已删除文件夹。&#10;要继续吗？</value></data>
   <data name="Confirm_EmptyFolder_Permanent" xml:space="preserve"><value>{1} 的文件夹“{0}”中的全部邮件（包括尚未下载的邮件）将从邮箱服务器上永久删除，且无法恢复。&#10;要继续吗？</value></data>
+  <data name="Menu_Folder_Remove" xml:space="preserve"><value>删除文件夹</value></data>
+  <data name="Folder_DeletedOnServerTip" xml:space="preserve"><value>邮箱服务器已不再列出此文件夹。其中已下载的邮件为只读，也不再同步。右键可删除本地副本。</value></data>
+  <data name="Confirm_RemoveFolder_Title" xml:space="preserve"><value>删除文件夹</value></data>
+  <data name="Confirm_RemoveFolder_Text" xml:space="preserve"><value>{1} 的文件夹“{0}”在邮箱服务器上已不存在。其中已下载的邮件及其标签将从本机删除。邮箱服务器上不会删除任何内容，其他文件夹中的相同邮件也会保留。&#10;要继续吗？</value></data>
+  <data name="Status_FolderRemoved" xml:space="preserve"><value>已删除“{0}”的本地副本</value></data>
+  <data name="Error_RemoveFolder" xml:space="preserve"><value>删除文件夹失败</value></data>
   <data name="Confirm_DeleteMany_ToTrash" xml:space="preserve"><value>{0} 封邮件将被移入邮箱服务器的已删除文件夹。&#10;要继续吗？</value></data>
   <data name="Confirm_DeleteMany_Permanent" xml:space="preserve"><value>{0} 封邮件将从邮箱服务器上永久删除，且无法恢复。&#10;要继续吗？</value></data>
   <data name="Confirm_DeleteMany_Mixed" xml:space="preserve"><value>{0} 封邮件将被移入已删除文件夹，另有 {1} 封将永久删除且无法恢复。&#10;要继续吗？</value></data>

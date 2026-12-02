@@ -3363,6 +3363,130 @@ public class MainWindowViewModelTests
     }
 
     /// <summary>
+    /// Creates a scenario whose account has a folder the server no longer lists.
+    /// </summary>
+    /// <param name="gone">Receives the folder that carries the mark.</param>
+    /// <returns>The scenario, not started yet; the folder list can still be changed through the dispatcher.</returns>
+    private static Scenario CreateScenarioWithVanishedFolder(out MailFolder gone)
+    {
+        var scenario = new Scenario();
+        gone = TestData.Folder(scenario.Account, "Important", FolderRole.Other);
+        gone.MarkDeletedOnServer();
+        var folders = new List<MailFolder> { scenario.Inbox, gone };
+        var goneFolder = gone;
+        scenario.Dispatcher.On<GetFoldersQuery>(_ => folders.ToList());
+        scenario.Dispatcher.On<RemoveFolderCommand>(_ =>
+        {
+            folders.Remove(goneFolder);
+            return true;
+        });
+        return scenario;
+    }
+
+    /// <summary>
+    /// Verifies removing a folder the server no longer lists asks first, says nothing is deleted on the server, and drops the node.
+    /// </summary>
+    [Fact]
+    public async Task RemoveFolder_Confirmed_SendsCommandAndDropsNode()
+    {
+        var scenario = CreateScenarioWithVanishedFolder(out var gone);
+        scenario.Dialogs.ConfirmResult = true;
+        await scenario.StartAsync();
+        var node = scenario.ViewModel.Accounts[0].Folders.Single(f => f.Folder.Id == gone.Id);
+
+        await scenario.ViewModel.RemoveFolderCommand.ExecuteAsync(node);
+
+        scenario.Dialogs.Confirmations.Should().ContainSingle().Which.Message.Should().Contain("本机").And.Contain("不会删除任何内容");
+        scenario.Dispatcher.Sent<RemoveFolderCommand>().Should().ContainSingle().Which.FolderId.Should().Be(gone.Id);
+        scenario.ViewModel.Accounts[0].Folders.Should().NotContain(f => f.Folder.Id == gone.Id);
+        scenario.ViewModel.StatusText.Should().StartWith("已删除");
+    }
+
+    /// <summary>
+    /// Verifies a cancelled confirmation keeps the folder.
+    /// </summary>
+    [Fact]
+    public async Task RemoveFolder_Cancelled_SendsNothing()
+    {
+        var scenario = CreateScenarioWithVanishedFolder(out var gone);
+        await scenario.StartAsync();
+        var node = scenario.ViewModel.Accounts[0].Folders.Single(f => f.Folder.Id == gone.Id);
+
+        await scenario.ViewModel.RemoveFolderCommand.ExecuteAsync(node);
+
+        scenario.Dialogs.Confirmations.Should().ContainSingle();
+        scenario.Dispatcher.Sent<RemoveFolderCommand>().Should().BeEmpty();
+        scenario.ViewModel.Accounts[0].Folders.Should().Contain(f => f.Folder.Id == gone.Id);
+    }
+
+    /// <summary>
+    /// Verifies a folder the server still lists cannot be removed.
+    /// </summary>
+    [Fact]
+    public async Task RemoveFolder_FolderStillOnServer_DoesNothing()
+    {
+        var scenario = new Scenario();
+        scenario.Dialogs.ConfirmResult = true;
+        await scenario.StartAsync();
+        var node = scenario.ViewModel.Accounts[0].Folders.Single(f => f.Folder.Id == scenario.Inbox.Id);
+
+        await scenario.ViewModel.RemoveFolderCommand.ExecuteAsync(node);
+
+        scenario.Dialogs.Confirmations.Should().BeEmpty();
+        scenario.Dispatcher.Sent<RemoveFolderCommand>().Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies a folder the server no longer lists cannot be emptied or marked as read, and shows the mark.
+    /// </summary>
+    [Fact]
+    public async Task FolderNode_DeletedOnServer_OffersNoServerActions()
+    {
+        var scenario = CreateScenarioWithVanishedFolder(out var gone);
+        await scenario.StartAsync();
+        var node = scenario.ViewModel.Accounts[0].Folders.Single(f => f.Folder.Id == gone.Id);
+        node.UnreadCount = 3;
+
+        node.IsDeletedOnServer.Should().BeTrue();
+        node.CanEmpty.Should().BeFalse();
+        node.CanMarkAllRead.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies messages of a folder the server no longer lists cannot be deleted, and those of other folders still can.
+    /// </summary>
+    [Fact]
+    public async Task DeleteSelected_MessageInFolderDeletedOnServer_IsDisabled()
+    {
+        var scenario = new Scenario();
+        scenario.Inbox.MarkDeletedOnServer();
+        await scenario.StartAsync();
+
+        scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+
+        scenario.ViewModel.DeleteSelectedCommand.CanExecute(null).Should().BeFalse();
+        scenario.ViewModel.ArchiveSelectedCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a delete is not offered while the account's Trash is gone from the server, because the background delete would refuse it.
+    /// </summary>
+    [Fact]
+    public async Task DeleteSelected_TrashDeletedOnServer_IsDisabled()
+    {
+        var scenario = new Scenario();
+        var trash = TestData.Folder(scenario.Account, "Trash", FolderRole.Trash);
+        trash.MarkDeletedOnServer();
+        var folders = new List<MailFolder> { scenario.Inbox, trash };
+        scenario.Dispatcher.On<GetFoldersQuery>(_ => folders.ToList());
+        await scenario.StartAsync();
+
+        scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+
+        scenario.ViewModel.DeleteSelectedCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    /// <summary>
     /// Verifies the status line follows the background deletion, and the list is reloaded when a run ends.
     /// </summary>
     /// <param name="finished">Whether the run is over.</param>

@@ -146,6 +146,12 @@
   <data name="Confirm_EmptyFolder_Title" xml:space="preserve"><value>刪除全部郵件</value></data>
   <data name="Confirm_EmptyFolder_ToTrash" xml:space="preserve"><value>{1} 的資料夾“{0}”中的全部郵件（包括尚未下載的郵件）將被移入郵箱伺服器的已刪除資料夾。&#10;要繼續嗎？</value></data>
   <data name="Confirm_EmptyFolder_Permanent" xml:space="preserve"><value>{1} 的資料夾“{0}”中的全部郵件（包括尚未下載的郵件）將從郵箱伺服器上永久刪除，且無法恢復。&#10;要繼續嗎？</value></data>
+  <data name="Menu_Folder_Remove" xml:space="preserve"><value>刪除資料夾</value></data>
+  <data name="Folder_DeletedOnServerTip" xml:space="preserve"><value>郵箱伺服器已不再列出此資料夾。其中已下載的郵件為唯讀，也不再同步。按右鍵可刪除本機副本。</value></data>
+  <data name="Confirm_RemoveFolder_Title" xml:space="preserve"><value>刪除資料夾</value></data>
+  <data name="Confirm_RemoveFolder_Text" xml:space="preserve"><value>{1} 的資料夾“{0}”在郵箱伺服器上已不存在。其中已下載的郵件及其標籤將從本機刪除。郵箱伺服器上不會刪除任何內容，其他資料夾中的相同郵件也會保留。&#10;要繼續嗎？</value></data>
+  <data name="Status_FolderRemoved" xml:space="preserve"><value>已刪除“{0}”的本機副本</value></data>
+  <data name="Error_RemoveFolder" xml:space="preserve"><value>刪除資料夾失敗</value></data>
   <data name="Confirm_DeleteMany_ToTrash" xml:space="preserve"><value>{0} 封郵件將被移入郵箱伺服器的已刪除資料夾。&#10;要繼續嗎？</value></data>
   <data name="Confirm_DeleteMany_Permanent" xml:space="preserve"><value>{0} 封郵件將從郵箱伺服器上永久刪除，且無法恢復。&#10;要繼續嗎？</value></data>
   <data name="Confirm_DeleteMany_Mixed" xml:space="preserve"><value>{0} 封郵件將被移入已刪除資料夾，另有 {1} 封將永久刪除且無法恢復。&#10;要繼續嗎？</value></data>

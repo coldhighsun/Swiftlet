@@ -146,9 +146,14 @@ public sealed partial class AccountNodeViewModel(MailAccount account) : Observab
 public sealed partial class FolderNodeViewModel(MailFolder folder, MailAccount account, ILocalizer localizer) : ObservableObject
 {
     /// <summary>
-    /// Gets the folder.
+    /// Gets the folder, as last read from the database.
     /// </summary>
-    public MailFolder Folder { get; } = folder;
+    public MailFolder Folder { get; private set; } = folder;
+
+    /// <summary>
+    /// Gets a value indicating whether the server no longer lists the folder. Its messages are read-only then.
+    /// </summary>
+    public bool IsDeletedOnServer => Folder.IsDeletedOnServer;
 
     /// <summary>
     /// Gets or sets the number of unread messages downloaded into the folder.
@@ -156,6 +161,7 @@ public sealed partial class FolderNodeViewModel(MailFolder folder, MailAccount a
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(UnreadText))]
     [NotifyPropertyChangedFor(nameof(HasUnread))]
+    [NotifyPropertyChangedFor(nameof(CanMarkAllRead))]
     public partial int UnreadCount { get; set; }
 
     /// <summary>
@@ -177,7 +183,27 @@ public sealed partial class FolderNodeViewModel(MailFolder folder, MailAccount a
     /// Gets a value indicating whether all messages of the folder can be deleted at once. All Mail cannot: it mirrors every
     /// other folder, so emptying it would delete the whole mailbox.
     /// </summary>
-    public bool CanEmpty => Folder.Role != FolderRole.AllMail;
+    public bool CanEmpty => Folder.Role != FolderRole.AllMail && !IsDeletedOnServer;
+
+    /// <summary>
+    /// Gets a value indicating whether "mark all as read" can be used: there is unread mail, and the folder still exists on
+    /// the server, which a change of the read state has to reach.
+    /// </summary>
+    public bool CanMarkAllRead => HasUnread && !IsDeletedOnServer;
+
+    /// <summary>
+    /// Takes over the state the database holds now, so a mark set or removed by a sync shows without rebuilding the tree.
+    /// </summary>
+    /// <param name="fresh">The folder as read from the database.</param>
+    public void Refresh(MailFolder fresh)
+    {
+        ArgumentNullException.ThrowIfNull(fresh);
+        Folder = fresh;
+        OnPropertyChanged(nameof(Folder));
+        OnPropertyChanged(nameof(IsDeletedOnServer));
+        OnPropertyChanged(nameof(CanEmpty));
+        OnPropertyChanged(nameof(CanMarkAllRead));
+    }
 
     /// <summary>
     /// Gets the text shown in the tree; well-known folders use localized names.
