@@ -1956,7 +1956,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         foreach (var message in ShownMessages())
         {
-            message.IsDarkTheme = _colorMode?.IsDark ?? false;
+            message.IsDarkTheme = _colorMode?.IsHtmlMailDark ?? false;
         }
     }
 
@@ -3539,7 +3539,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _contacts,
             _addressActions)
         {
-            IsDarkTheme = _colorMode?.IsDark ?? false,
+            IsDarkTheme = _colorMode?.IsHtmlMailDark ?? false,
         };
     }
 

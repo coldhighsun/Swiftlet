@@ -34,7 +34,8 @@ public class MainWindowViewModelTests
         /// </summary>
         /// <param name="hasAccount">Whether the account exists from the start.</param>
         /// <param name="withAi">Whether the AI panel exists, with AI switched on and set up.</param>
-        public Scenario(bool hasAccount = true, bool withAi = false)
+        /// <param name="colorModeSource">The source the message bodies follow instead of <see cref="ColorMode"/>; optional.</param>
+        public Scenario(bool hasAccount = true, bool withAi = false, IColorModeSource? colorModeSource = null)
         {
             HasAccount = hasAccount;
             Account = TestData.Account();
@@ -88,7 +89,7 @@ public class MainWindowViewModelTests
                 Clock,
                 new Swiftlet.Desktop.Services.ContactDirectory(Dispatcher, settings: Settings),
                 aiAssist,
-                ColorMode,
+                colorModeSource ?? ColorMode,
                 LabelTreeState);
         }
 
@@ -2221,7 +2222,7 @@ public class MainWindowViewModelTests
     public async Task HtmlDocument_AppTheme_DecidesTheColorsOfTheBody(bool dark)
     {
         var scenario = new Scenario();
-        scenario.ColorMode.IsDark = dark;
+        scenario.ColorMode.IsHtmlMailDark = dark;
         scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
         await scenario.StartAsync();
         var html = scenario.ViewModel.Messages[0];
@@ -2241,7 +2242,7 @@ public class MainWindowViewModelTests
     public async Task ToggleColorsCommand_DarkTheme_SwitchesThatMessageOnly()
     {
         var scenario = new Scenario();
-        scenario.ColorMode.IsDark = true;
+        scenario.ColorMode.IsHtmlMailDark = true;
         scenario.Messages[0] = TestData.Message(scenario.Account, scenario.Inbox, 1, "Hello 1", html: "<p>one</p>");
         scenario.Messages[1] = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>two</p>");
         await scenario.StartAsync();
@@ -2284,7 +2285,7 @@ public class MainWindowViewModelTests
         var enabledChanges = 0;
         windowed.ToggleColorsCommand.CanExecuteChanged += (_, _) => enabledChanges++;
 
-        scenario.ColorMode.IsDark = true;
+        scenario.ColorMode.IsHtmlMailDark = true;
 
         enabledChanges.Should().BePositive();
         windowed.ToggleColorsCommand.CanExecute(null).Should().BeTrue();
@@ -2293,8 +2294,8 @@ public class MainWindowViewModelTests
         windowed.IsDarkBody.Should().BeTrue();
 
         windowed.ToggleColorsCommand.Execute(null);
-        scenario.ColorMode.IsDark = false;
-        scenario.ColorMode.IsDark = true;
+        scenario.ColorMode.IsHtmlMailDark = false;
+        scenario.ColorMode.IsHtmlMailDark = true;
 
         windowed.IsDarkBody.Should().BeFalse();
         listed.IsDarkBody.Should().BeTrue();
@@ -2311,7 +2312,7 @@ public class MainWindowViewModelTests
         var item = scenario.ViewModel.Messages[0];
         scenario.ViewModel.Dispose();
 
-        scenario.ColorMode.IsDark = true;
+        scenario.ColorMode.IsHtmlMailDark = true;
 
         item.IsDarkTheme.Should().BeFalse();
     }

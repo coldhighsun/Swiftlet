@@ -245,6 +245,24 @@ public class SettingsStoreTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies mail follows the theme unless switched off, and the choice is saved and announced.
+    /// </summary>
+    [Fact]
+    public void MailFollowsTheme_DefaultsOnAndIsSavedAndAnnounced()
+    {
+        var store = new AppSettings(StorePath);
+        store.MailFollowsTheme.Should().BeTrue();
+        var announced = 0;
+        store.MailFollowsThemeChanged += (_, _) => announced++;
+
+        store.SetMailFollowsTheme(false);
+        store.SetCloseToTray(false);
+
+        announced.Should().Be(1);
+        new AppSettings(StorePath).MailFollowsTheme.Should().BeFalse();
+    }
+
+    /// <summary>
     /// Verifies the tray style defaults to the dot, is saved and announced.
     /// </summary>
     [Fact]
