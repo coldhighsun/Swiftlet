@@ -1122,6 +1122,8 @@ public class UiSmokeTests
                 visible.Should().Contain(localizer["EditAccount_ArchiveFolder"]);
                 visible.Should().Contain(localizer["EditAccount_TrashRetention"]);
                 visible.Should().Contain(viewModel.TrashRetentionHint);
+                visible.Should().Contain(localizer["EditAccount_JunkRetention"]);
+                visible.Should().Contain(viewModel.JunkRetentionHint);
                 visible.Should().Contain(localizer["EditAccount_GroupGeneral"])
                     .And.Contain(localizer["EditAccount_GroupSync"])
                     .And.Contain(localizer["EditAccount_GroupConnection"]);

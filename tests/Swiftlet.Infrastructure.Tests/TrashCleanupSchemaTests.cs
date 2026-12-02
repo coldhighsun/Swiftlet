@@ -33,6 +33,11 @@ public sealed class TrashCleanupSchemaTests
                 "SELECT COUNT(*) AS Value FROM Accounts WHERE TrashRetentionDays IS NULL AND TrashCleanupEnabledAt IS NULL")
             .SingleAsync(ct);
         off.Should().Be(1);
+        var junkOff = await context.Database
+            .SqlQueryRaw<int>(
+                "SELECT COUNT(*) AS Value FROM Accounts WHERE JunkRetentionDays IS NULL AND JunkCleanupEnabledAt IS NULL")
+            .SingleAsync(ct);
+        junkOff.Should().Be(1);
     }
 
     [Fact]
@@ -56,6 +61,7 @@ public sealed class TrashCleanupSchemaTests
         // Assert
         var folder = await context.Folders.AsNoTracking().SingleAsync(ct);
         folder.TrashCheckpoints.Should().BeEmpty();
+        folder.JunkCheckpoints.Should().BeEmpty();
     }
 
     /// <summary>

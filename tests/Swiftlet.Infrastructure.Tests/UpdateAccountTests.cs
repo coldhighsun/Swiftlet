@@ -265,6 +265,29 @@ public class UpdateAccountTests
     }
 
     [Fact]
+    public async Task Handle_JunkRetention_IsStoredAndSwitchedOffAgain()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+
+        // Act
+        await s.Handler.Handle(
+            new UpdateAccountCommand(s.Account.Id, "Work", TimeSpan.FromMinutes(5), JunkRetentionDays: 15), ct);
+        var on = await s.StoredAsync(ct);
+        await s.Handler.Handle(new UpdateAccountCommand(s.Account.Id, "Work", TimeSpan.FromMinutes(5)), ct);
+        var off = await s.StoredAsync(ct);
+
+        // Assert
+        on.JunkRetentionDays.Should().Be(15);
+        on.JunkCleanupEnabledAt.Should().NotBeNull();
+        on.TrashRetentionDays.Should().BeNull();
+        off.JunkRetentionDays.Should().BeNull();
+        off.JunkCleanupEnabledAt.Should().BeNull();
+        s.Factory.ConnectCount.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Handle_UnknownAccount_Throws()
     {
         // Arrange

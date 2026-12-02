@@ -217,6 +217,101 @@ public sealed class TrashCleanupServiceTests
         s.Server.RangeCalls.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task ProcessBatch_JunkFirstLook_DeletesNothingAndStoresTheJunkCheckpoint()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        await s.AddJunkAsync(ct);
+        await s.PutJunkAsync(10, ct);
+
+        // Act
+        var result = await s.ProcessJunkAsync(ct);
+
+        // Assert
+        result.Should().BeNull();
+        s.Server.DeleteCalls.Should().BeEmpty();
+        await using var verifier = s.Db.CreateVerifier();
+        var folders = await verifier.Folders().GetByAccountAsync(s.Account.Id, ct);
+        var junk = folders.Single(f => f.Role == FolderRole.Junk);
+        junk.JunkCheckpoints.Should().Equal(new UidCheckpoint(10, s.Clock.Now));
+        junk.TrashCheckpoints.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ProcessBatch_JunkRetentionPassed_DeletesExpiredMessagesPermanently()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        await s.AddJunkAsync(ct);
+        var old = await s.PutJunkAsync(10, ct);
+        await s.ProcessJunkAsync(ct);
+        s.Clock.Now = s.Clock.Now.AddDays(7);
+        var fresh = await s.PutJunkAsync(11, ct);
+
+        // Act
+        var result = await s.ProcessJunkAsync(ct);
+
+        // Assert
+        result.Should().Be(new TrashCleanupResult("Junk", 1, 0));
+        var call = s.Server.DeleteCalls.Should().ContainSingle().Which;
+        call.Folder.Should().Be("Junk");
+        call.Uids.Should().Equal(10u);
+        call.Destination.Should().BeNull();
+        (await s.FindAsync(old.Id, ct)).Should().BeNull();
+        (await s.FindAsync(fresh.Id, ct)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ProcessBatch_JunkCleanupOff_DoesNothing()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        await s.AddJunkAsync(ct);
+        s.Account.ChangeJunkRetention(null, s.Clock.Now);
+        await s.PutJunkAsync(10, ct);
+
+        // Act
+        var result = await s.ProcessJunkAsync(ct);
+
+        // Assert
+        result.Should().BeNull();
+        s.Server.RangeCalls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ProcessBatch_NoJunkFolder_DoesNothing()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        s.Account.ChangeJunkRetention(7, s.Clock.Now);
+
+        // Act
+        var result = await s.ProcessJunkAsync(ct);
+
+        // Assert
+        result.Should().BeNull();
+        s.Server.RangeCalls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ProcessBatch_OtherRole_Throws()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+
+        // Act
+        var act = () => s.Service.ProcessBatchAsync(s.Server, s.Account, FolderRole.Inbox, ct);
+
+        // Assert
+        await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
+    }
+
     /// <summary>
     /// An account that keeps deleted mail for a week, with its repositories and a scripted server.
     /// </summary>
@@ -257,6 +352,11 @@ public sealed class TrashCleanupServiceTests
         /// Gets the Trash, if the scenario has one.
         /// </summary>
         public MailFolder? Trash { get; private set; }
+
+        /// <summary>
+        /// Gets the Junk folder, if the scenario has one.
+        /// </summary>
+        public MailFolder? Junk { get; private set; }
 
         /// <summary>
         /// Gets the message repository.
@@ -343,7 +443,55 @@ public sealed class TrashCleanupServiceTests
         /// <returns>The result.</returns>
         public Task<TrashCleanupResult?> ProcessAsync(CancellationToken cancellationToken)
         {
-            return Service.ProcessBatchAsync(Server, Account, cancellationToken);
+            return Service.ProcessBatchAsync(Server, Account, FolderRole.Trash, cancellationToken);
+        }
+
+        /// <summary>
+        /// Runs one cleanup batch on the Junk folder.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The result.</returns>
+        public Task<TrashCleanupResult?> ProcessJunkAsync(CancellationToken cancellationToken)
+        {
+            return Service.ProcessBatchAsync(Server, Account, FolderRole.Junk, cancellationToken);
+        }
+
+        /// <summary>
+        /// Adds a synchronized Junk folder and switches its cleanup on.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>A task that completes when the folder is stored.</returns>
+        public async Task AddJunkAsync(CancellationToken cancellationToken)
+        {
+            // Switching off and on makes the cleanup count from the test clock.
+            Account.ChangeJunkRetention(null, Clock.Now);
+            Account.ChangeJunkRetention(7, Clock.Now);
+            var junk = MailFolder.Create(Account.Id, "Junk", "Junk", FolderRole.Junk);
+            junk.UpdateUidValidity(1);
+            await Folders.AddAsync(junk, cancellationToken);
+            await Folders.SaveChangesAsync(cancellationToken);
+            Junk = junk;
+        }
+
+        /// <summary>
+        /// Puts a message into the Junk folder on the server and in the cache.
+        /// </summary>
+        /// <param name="uid">The UID.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The cached message.</returns>
+        public async Task<MailMessage> PutJunkAsync(uint uid, CancellationToken cancellationToken)
+        {
+            var message = MailMessage.Create(
+                Account.Id, Junk!.Id, uid, "s", "A", "a@example.com", "r", DateTimeOffset.UnixEpoch.AddMinutes(uid), "b", null, null);
+            await Messages.AddAsync(message, cancellationToken);
+            if (!Server.Messages.TryGetValue("Junk", out var list))
+            {
+                list = [];
+                Server.Messages["Junk"] = list;
+            }
+
+            list.Add(TestData.Remote(uid));
+            return message;
         }
 
         /// <summary>

@@ -82,6 +82,21 @@
                   <TextBlock Classes="caption" Text="{Binding TrashRetentionHint}" TextWrapping="Wrap" />
                 </StackPanel>
               </Grid>
+              <Grid ColumnDefinitions="120,*">
+                <TextBlock Text="{loc:Loc EditAccount_JunkRetention}" VerticalAlignment="Top" Margin="0,8,0,0" TextWrapping="Wrap" />
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding JunkRetentionOptions}"
+                            SelectedItem="{Binding SelectedJunkRetention}" IsEnabled="{Binding HasJunkFolder}"
+                            AutomationProperties.Name="{loc:Loc EditAccount_JunkRetention}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:TrashRetentionOption">
+                        <TextBlock Text="{Binding Text}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Classes="caption" Text="{Binding JunkRetentionHint}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
             </StackPanel>
           </Border>
 

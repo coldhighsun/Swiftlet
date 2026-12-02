@@ -71,6 +71,17 @@ public sealed partial class MailAccount
     public DateTimeOffset? TrashCleanupEnabledAt { get; private set; }
 
     /// <summary>
+    /// Gets how many days a message stays in the Junk folder before it is deleted permanently, or
+    /// <see langword="null"/> to keep it.
+    /// </summary>
+    public int? JunkRetentionDays { get; private set; }
+
+    /// <summary>
+    /// Gets when the automatic cleanup of the Junk folder was switched on, or <see langword="null"/> while it is off.
+    /// </summary>
+    public DateTimeOffset? JunkCleanupEnabledAt { get; private set; }
+
+    /// <summary>
     /// Gets the color chosen for the account as <c>#RRGGBB</c>, or <see langword="null"/> to derive it from the address.
     /// </summary>
     public string? Color { get; private set; }
@@ -228,6 +239,22 @@ public sealed partial class MailAccount
 
         TrashRetentionDays = days;
         TrashCleanupEnabledAt = days is null ? null : TrashCleanupEnabledAt ?? now;
+    }
+
+    /// <summary>
+    /// Changes how long messages stay in the Junk folder.
+    /// </summary>
+    /// <param name="days">The number of days, at least one; <see langword="null"/> keeps them.</param>
+    /// <param name="now">The current time, recorded when the cleanup is switched on.</param>
+    public void ChangeJunkRetention(int? days, DateTimeOffset now)
+    {
+        if (days is { } value)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1, nameof(days));
+        }
+
+        JunkRetentionDays = days;
+        JunkCleanupEnabledAt = days is null ? null : JunkCleanupEnabledAt ?? now;
     }
 
     /// <summary>

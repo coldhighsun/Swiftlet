@@ -136,6 +136,12 @@
   <data name="Confirm_TrashRetention_Title" xml:space="preserve"><value>自动清理已删除邮件</value></data>
   <data name="Confirm_TrashRetention_Message" xml:space="preserve"><value>{0} 的“已删除”中存放满 {1} 天的邮件将从服务器上永久删除，无法恢复。</value></data>
   <data name="Confirm_TrashRetention_Ok" xml:space="preserve"><value>确认开启</value></data>
+  <data name="EditAccount_JunkRetention" xml:space="preserve"><value>清空垃圾邮件</value></data>
+  <data name="EditAccount_JunkRetentionHint" xml:space="preserve"><value>邮件在“垃圾邮件”中满所选时间后，将从服务器上永久删除。时间从 Swiftlet 首次在其中看到该邮件时起算，每天检查一次。</value></data>
+  <data name="EditAccount_JunkRetentionNoJunk" xml:space="preserve"><value>没有找到此账号的“垃圾邮件”文件夹。</value></data>
+  <data name="Confirm_JunkRetention_Title" xml:space="preserve"><value>自动清空垃圾邮件</value></data>
+  <data name="Confirm_JunkRetention_Message" xml:space="preserve"><value>{0} 的“垃圾邮件”中存放满 {1} 天的邮件将从服务器上永久删除，无法恢复。</value></data>
+  <data name="Confirm_JunkRetention_Ok" xml:space="preserve"><value>确认开启</value></data>
   <data name="Menu_Message_MarkUnread" xml:space="preserve"><value>标记为未读</value></data>
   <data name="Error_MarkUnread" xml:space="preserve"><value>标记未读失败</value></data>
   <data name="Menu_Folder_MarkAllRead" xml:space="preserve"><value>全部标为已读</value></data>

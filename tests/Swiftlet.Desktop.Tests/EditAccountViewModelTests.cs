@@ -346,6 +346,104 @@ public class EditAccountViewModelTests
         dispatcher.Sent<UpdateAccountCommand>().Single().TrashRetentionDays.Should().Be(after);
     }
 
+    [Fact]
+    public void Load_NoJunkRetention_SelectsNeverAndOffersTheUsualPeriods()
+    {
+        var account = TestData.Account();
+        account.ChangeJunkRetention(null, DateTimeOffset.UnixEpoch);
+
+        var viewModel = Create(new FakeDispatcher(), account, [TestData.Folder(account, "Junk", FolderRole.Junk)]);
+
+        viewModel.JunkRetentionOptions.Select(o => o.Days).Should().Equal(null, 7, 15, 30, 90);
+        viewModel.SelectedJunkRetention!.Days.Should().BeNull();
+        viewModel.HasJunkFolder.Should().BeTrue();
+        viewModel.JunkRetentionHint.Should().Contain("永久删除");
+    }
+
+    [Fact]
+    public void Load_NewAccount_SelectsNever()
+    {
+        var account = TestData.Account();
+
+        var viewModel = Create(new FakeDispatcher(), account, [TestData.Folder(account, "Junk", FolderRole.Junk)]);
+
+        viewModel.SelectedJunkRetention!.Days.Should().BeNull();
+    }
+
+    [Fact]
+    public void Load_NoJunkFolder_SaysWhyTheChoiceIsDisabled()
+    {
+        var viewModel = Create(new FakeDispatcher(), TestData.Account());
+
+        viewModel.HasJunkFolder.Should().BeFalse();
+        viewModel.JunkRetentionHint.Should().Contain("没有找到");
+    }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData(30, 7)]
+    public async Task SaveAsync_JunkCleanupSwitchedOnOrShortened_AsksAndSendsWhenConfirmed(int? before, int after)
+    {
+        var (dispatcher, dialogs, viewModel) = CreateWithJunkRetention(before);
+        dialogs.ConfirmResult = true;
+        viewModel.SelectedJunkRetention = viewModel.JunkRetentionOptions.Single(o => o.Days == after);
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        var confirmation = dialogs.Confirmations.Should().ContainSingle().Which;
+        confirmation.Message.Should().Contain("me@example.com").And.Contain(after.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var command = dispatcher.Sent<UpdateAccountCommand>().Single();
+        command.JunkRetentionDays.Should().Be(after);
+        command.TrashRetentionDays.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SaveAsync_JunkCleanupNotConfirmed_SavesNothingAndStaysOpen()
+    {
+        var (dispatcher, dialogs, viewModel) = CreateWithJunkRetention(null);
+        dialogs.ConfirmResult = false;
+        var closed = false;
+        viewModel.CloseRequested += (_, _) => closed = true;
+        viewModel.SelectedJunkRetention = viewModel.JunkRetentionOptions.Single(o => o.Days == 7);
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        dispatcher.Requests.Should().BeEmpty();
+        closed.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(30, 30)]
+    [InlineData(30, 90)]
+    [InlineData(30, null)]
+    public async Task SaveAsync_JunkNothingDeletedSooner_DoesNotAsk(int? before, int? after)
+    {
+        var (dispatcher, dialogs, viewModel) = CreateWithJunkRetention(before);
+        viewModel.SelectedJunkRetention = viewModel.JunkRetentionOptions.Single(o => o.Days == after);
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        dialogs.Confirmations.Should().BeEmpty();
+        dispatcher.Sent<UpdateAccountCommand>().Single().JunkRetentionDays.Should().Be(after);
+    }
+
+    /// <summary>
+    /// Creates a view model of an account with a Junk folder and a Junk retention.
+    /// </summary>
+    /// <param name="days">The stored retention.</param>
+    /// <returns>The collaborators and the view model.</returns>
+    private static (FakeDispatcher Dispatcher, FakeDialogService Dialogs, EditAccountViewModel ViewModel) CreateWithJunkRetention(int? days)
+    {
+        var dispatcher = new FakeDispatcher();
+        dispatcher.On<UpdateAccountCommand>(_ => new UpdateAccountResult(false));
+        var dialogs = new FakeDialogService();
+        var account = TestData.Account();
+        account.ChangeJunkRetention(days, DateTimeOffset.UnixEpoch);
+        var viewModel = Create(dispatcher, account, [TestData.Folder(account, "Junk", FolderRole.Junk)], dialogs);
+        return (dispatcher, dialogs, viewModel);
+    }
+
     /// <summary>
     /// Creates a view model of an account with a Trash folder and a retention.
     /// </summary>

@@ -254,6 +254,98 @@ public sealed class TrashRetentionTests
     }
 
     /// <summary>
+    /// A new account does not clean up Junk either.
+    /// </summary>
+    [Fact]
+    public void Create_NewAccount_HasNoJunkRetention()
+    {
+        // Act
+        var account = CreateAccount();
+
+        // Assert
+        account.JunkRetentionDays.Should().BeNull();
+        account.JunkCleanupEnabledAt.Should().BeNull();
+        account.TrashRetentionDays.Should().BeNull();
+    }
+
+    /// <summary>
+    /// The Junk retention records the time, keeps it for other days, forgets it when off, and is independent of Trash.
+    /// </summary>
+    [Fact]
+    public void ChangeJunkRetention_SwitchedOnChangedAndOff_FollowsTheSameRulesAsTrash()
+    {
+        // Arrange
+        var account = CreateAccount();
+
+        // Act
+        account.ChangeJunkRetention(30, Start);
+        account.ChangeJunkRetention(7, Start.AddDays(10));
+        var changed = (account.JunkRetentionDays, account.JunkCleanupEnabledAt);
+        account.ChangeJunkRetention(null, Start.AddDays(11));
+
+        // Assert
+        changed.Should().Be((7, (DateTimeOffset?)Start));
+        account.JunkRetentionDays.Should().BeNull();
+        account.JunkCleanupEnabledAt.Should().BeNull();
+        account.TrashRetentionDays.Should().BeNull();
+    }
+
+    /// <summary>
+    /// Less than a day is refused.
+    /// </summary>
+    [Fact]
+    public void ChangeJunkRetention_LessThanADay_Throws()
+    {
+        // Arrange
+        var account = CreateAccount();
+
+        // Act
+        var change = () => account.ChangeJunkRetention(0, Start);
+
+        // Assert
+        change.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    /// <summary>
+    /// The Junk checkpoints expire like the Trash ones and do not touch them.
+    /// </summary>
+    [Fact]
+    public void ObserveJunk_RetentionPassed_ExpiresWhatWasSeenThenAndLeavesTrashAlone()
+    {
+        // Arrange
+        var folder = MailFolder.Create(Guid.NewGuid(), "Junk", "Junk", FolderRole.Junk);
+        var first = folder.ObserveJunk(10, Start, Start, Week);
+
+        // Act
+        var before = folder.ObserveJunk(10, Start + Week - TimeSpan.FromSeconds(1), Start, Week);
+        var after = folder.ObserveJunk(12, Start + Week, Start, Week);
+
+        // Assert
+        first.Should().Be(0);
+        before.Should().Be(0);
+        after.Should().Be(10);
+        folder.TrashCheckpoints.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A new UIDVALIDITY makes the recorded Junk UIDs meaningless.
+    /// </summary>
+    [Fact]
+    public void UpdateUidValidity_Changed_ForgetsTheJunkCheckpoints()
+    {
+        // Arrange
+        var folder = MailFolder.Create(Guid.NewGuid(), "Junk", "Junk", FolderRole.Junk);
+        folder.UpdateUidValidity(1);
+        folder.ObserveJunk(10, Start, Start, Week);
+
+        // Act
+        folder.UpdateUidValidity(2);
+
+        // Assert
+        folder.JunkCheckpoints.Should().BeEmpty();
+    }
+
+    /// <summary>
     /// Creates an account.
     /// </summary>
     /// <returns>The account.</returns>

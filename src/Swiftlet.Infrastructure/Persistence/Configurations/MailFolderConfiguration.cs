@@ -7,7 +7,7 @@ using Swiftlet.Domain.Folders;
 namespace Swiftlet.Infrastructure.Persistence.Configurations;
 
 /// <summary>
-/// EF Core mapping of <see cref="MailFolder"/>; the Trash checkpoints are stored as JSON text.
+/// EF Core mapping of <see cref="MailFolder"/>; the Trash and Junk checkpoints are stored as JSON text.
 /// </summary>
 internal sealed class MailFolderConfiguration : IEntityTypeConfiguration<MailFolder>
 {
@@ -19,7 +19,18 @@ internal sealed class MailFolderConfiguration : IEntityTypeConfiguration<MailFol
         builder.Property(f => f.Name).IsRequired().HasMaxLength(255);
         builder.Property(f => f.FullName).IsRequired().HasMaxLength(1024);
         builder.Property(f => f.Role).HasConversion<int>();
-        builder.Property(f => f.TrashCheckpoints)
+        ConfigureCheckpoints(builder.Property(f => f.TrashCheckpoints));
+        ConfigureCheckpoints(builder.Property(f => f.JunkCheckpoints));
+        builder.HasIndex(f => new { f.AccountId, f.FullName }).IsUnique();
+    }
+
+    /// <summary>
+    /// Maps a checkpoint list property as required JSON text.
+    /// </summary>
+    /// <param name="property">The property to map.</param>
+    private static void ConfigureCheckpoints(PropertyBuilder<IReadOnlyList<UidCheckpoint>> property)
+    {
+        property
             .IsRequired()
             .HasConversion(
                 checkpoints => Serialize(checkpoints),
@@ -28,7 +39,6 @@ internal sealed class MailFolderConfiguration : IEntityTypeConfiguration<MailFol
                     (left, right) => left!.SequenceEqual(right!),
                     checkpoints => checkpoints.Aggregate(0, (hash, c) => HashCode.Combine(hash, c)),
                     checkpoints => checkpoints.ToList()));
-        builder.HasIndex(f => new { f.AccountId, f.FullName }).IsUnique();
     }
 
     /// <summary>

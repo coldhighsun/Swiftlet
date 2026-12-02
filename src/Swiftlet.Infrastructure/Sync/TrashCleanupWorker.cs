@@ -6,12 +6,13 @@ using Swiftlet.Application.Logging;
 using Swiftlet.Application.Messages;
 using Swiftlet.Application.Sync;
 using Swiftlet.Domain.Accounts;
+using Swiftlet.Domain.Folders;
 
 namespace Swiftlet.Infrastructure.Sync;
 
 /// <summary>
-/// Background service that permanently deletes mail that has been in Trash longer than its account keeps it, shortly after
-/// startup and then every hour. Each batch runs under the account's <see cref="SyncCoordinator"/> lock and releases it
+/// Background service that permanently deletes mail that has been in Trash or Junk longer than its account keeps it,
+/// shortly after startup and then once a day. Each batch runs under the account's <see cref="SyncCoordinator"/> lock and releases it
 /// afterwards. A failure is not repeated at once: the next pass tries again.
 /// </summary>
 /// <param name="scopeFactory">The service scope factory.</param>
@@ -38,7 +39,12 @@ public sealed class TrashCleanupWorker(
     /// <summary>
     /// The time between two passes.
     /// </summary>
-    internal static readonly TimeSpan Interval = TimeSpan.FromHours(1);
+    internal static readonly TimeSpan Interval = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// The folder roles cleaned up, in the order they are handled.
+    /// </summary>
+    private static readonly FolderRole[] CleanedRoles = [FolderRole.Trash, FolderRole.Junk];
 
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -55,7 +61,7 @@ public sealed class TrashCleanupWorker(
                 catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
                     // A failing database read must not kill the worker; the next pass tries again.
-                    logger.LogError(ex, "The Trash cleanup pass failed.");
+                    logger.LogError(ex, "The Trash and Junk cleanup pass failed.");
                 }
 
                 await Task.Delay(Interval, timeProvider, stoppingToken);
@@ -68,7 +74,7 @@ public sealed class TrashCleanupWorker(
     }
 
     /// <summary>
-    /// Cleans the Trash of every account that asks for it, one after the other.
+    /// Cleans the Trash and Junk folders of every account that asks for it, one after the other.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task that completes when all accounts have been handled.</returns>
@@ -80,7 +86,7 @@ public sealed class TrashCleanupWorker(
             accounts = await scope.ServiceProvider.GetRequiredService<IAccountRepository>().GetAllAsync(cancellationToken);
         }
 
-        foreach (var account in accounts.Where(a => a.TrashRetentionDays is not null))
+        foreach (var account in accounts.Where(a => a.TrashRetentionDays is not null || a.JunkRetentionDays is not null))
         {
             using var logScope = logger.BeginMailScope(account.EmailAddress);
             await CleanAsync(account.Id, cancellationToken);
@@ -88,7 +94,7 @@ public sealed class TrashCleanupWorker(
     }
 
     /// <summary>
-    /// Deletes everything expired in one account's Trash and reports it; failures end the work on this account only.
+    /// Deletes everything expired in one account's Trash and Junk folders and reports it; failures end the work on this account only.
     /// </summary>
     /// <param name="accountId">The account identifier.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -113,29 +119,50 @@ public sealed class TrashCleanupWorker(
             }
 
             await using var session = await imapFactory.ConnectAsync(account, cancellationToken);
-            TrashCleanupResult? result;
-            do
+            foreach (var role in CleanedRoles)
             {
-                result = await RunBatchAsync(session, accountId, revision, cancellationToken);
-                deleted += result?.Deleted ?? 0;
+                if ((role == FolderRole.Trash ? account.TrashRetentionDays : account.JunkRetentionDays) is null)
+                {
+                    continue;
+                }
+
+                var deletedBefore = deleted;
+                try
+                {
+                    TrashCleanupResult? result;
+                    do
+                    {
+                        result = await RunBatchAsync(session, accountId, revision, role, cancellationToken);
+
+                        // Counted per batch, so a connection lost part way still reports what was deleted.
+                        deleted += result?.Deleted ?? 0;
+                    }
+                    while (result is { Remaining: > 0 });
+                }
+                catch (Exception ex) when (ex is MailOperationRejectedException or NotSupportedException)
+                {
+                    // The user chose the cleanup, so they are told that the server does not allow it; the other folder is still handled.
+                    logger.LogWarning(ex, "The server refused to clean up {Role}.", role);
+                    refusal ??= ex.Message;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    // A failure in one folder (a lost connection, say) must not skip the other one; it is tried again next pass.
+                    logger.LogWarning(ex, "Cleaning up {Role} failed; trying again later.", role);
+                }
+                finally
+                {
+                    if (deleted > deletedBefore)
+                    {
+                        logger.LogInformation("Deleted {Count} expired messages from {Role}.", deleted - deletedBefore, role);
+                    }
+                }
             }
-            while (result is { Remaining: > 0 });
-        }
-        catch (Exception ex) when (ex is MailOperationRejectedException or NotSupportedException)
-        {
-            // The user chose the cleanup, so they are told that the server does not allow it.
-            logger.LogWarning(ex, "The server refused to clean up Trash.");
-            refusal = ex.Message;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // A lost connection or an expired sign-in only postpones the work; the other accounts are still handled.
-            logger.LogWarning(ex, "Cleaning up Trash failed; trying again later.");
-        }
-
-        if (deleted > 0)
-        {
-            logger.LogInformation("Deleted {Count} expired messages from Trash.", deleted);
+            logger.LogWarning(ex, "Cleaning up Trash and Junk failed; trying again later.");
         }
 
         if (deleted > 0 || refusal is not null)
@@ -150,12 +177,14 @@ public sealed class TrashCleanupWorker(
     /// <param name="session">The IMAP session.</param>
     /// <param name="accountId">The account identifier.</param>
     /// <param name="revision">The connection settings revision the session was opened with.</param>
+    /// <param name="role">The role of the folder to clean.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The batch result, or <see langword="null"/> when there is nothing more to do on this connection.</returns>
     private async Task<TrashCleanupResult?> RunBatchAsync(
         IImapSession session,
         Guid accountId,
         int revision,
+        FolderRole role,
         CancellationToken cancellationToken)
     {
         return await coordinator.RunExclusiveAsync(
@@ -175,7 +204,7 @@ public sealed class TrashCleanupWorker(
                 return account is null
                     ? null
                     : await scope.ServiceProvider.GetRequiredService<TrashCleanupService>()
-                        .ProcessBatchAsync(session, account, cancellationToken);
+                        .ProcessBatchAsync(session, account, role, cancellationToken);
             },
             cancellationToken);
     }
