@@ -2740,7 +2740,7 @@ public class UiSmokeTests
                     var menu = row.ContextMenu!;
                     menu.Open(row);
                     Dispatcher.UIThread.RunJobs();
-                    var items = menu.Items.OfType<MenuItem>().ToList();
+                    var items = menu.Items.OfType<MenuItem>().Where(i => i.IsVisible).ToList();
                     items.Select(i => i.Header).Should().Equal("Mark all as read", "Delete all messages");
                     items[0].IsEffectivelyEnabled.Should().Be(folder.HasUnread);
                     items[1].IsEffectivelyEnabled.Should().Be(folder.CanEmpty);
@@ -2748,6 +2748,48 @@ public class UiSmokeTests
                     menu.Close();
                 }
 
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the node of a folder the server no longer lists shows the mark and a menu that only offers deleting the folder.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_FolderDeletedOnServer_ShowsMarkAndOnlyOffersDeleteFolder()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                var gone = TestData.Folder(scenario.Account, "Important", Swiftlet.Domain.Folders.FolderRole.Other);
+                gone.MarkDeletedOnServer();
+                scenario.Dispatcher.On<Swiftlet.Application.Queries.GetFoldersQuery>(
+                    _ => new List<Swiftlet.Domain.Folders.MailFolder> { scenario.Inbox, gone });
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-folder-deleted-on-server", "en");
+                var node = scenario.ViewModel.Accounts[0].Folders.Single(f => f.Folder.Id == gone.Id);
+                var tree = window.GetVisualDescendants().OfType<TreeView>().Single();
+
+                var row = UiQueries.MenuOwner(tree, node);
+                var menu = row.ContextMenu!;
+                menu.Open(row);
+                Dispatcher.UIThread.RunJobs();
+                var items = menu.Items.OfType<MenuItem>().Where(i => i.IsVisible).ToList();
+                items.Select(i => i.Header).Should().Equal("Mark all as read", "Delete all messages", "Delete folder");
+                items[0].IsEffectivelyEnabled.Should().BeFalse();
+                items[1].IsEffectivelyEnabled.Should().BeFalse();
+                items[2].IsEffectivelyEnabled.Should().BeTrue();
+                menu.Close();
+
+                var marks = window.GetVisualDescendants().OfType<PathIcon>()
+                    .Where(i => i.DataContext == node && i.IsEffectivelyVisible && ToolTip.GetTip(i) is not null).ToList();
+                marks.Should().ContainSingle();
+                ToolTip.GetTip(marks[0]).Should().Be(LocalizationManager.Instance["Folder_DeletedOnServerTip"]);
                 window.Close();
             },
             TestContext.Current.CancellationToken);

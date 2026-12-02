@@ -146,6 +146,12 @@
   <data name="Confirm_EmptyFolder_Title" xml:space="preserve"><value>Delete all messages</value></data>
   <data name="Confirm_EmptyFolder_ToTrash" xml:space="preserve"><value>All messages in the folder "{0}" of {1}, including those not downloaded yet, will be moved to the Trash folder on the mail server.&#10;Continue?</value></data>
   <data name="Confirm_EmptyFolder_Permanent" xml:space="preserve"><value>All messages in the folder "{0}" of {1}, including those not downloaded yet, will be PERMANENTLY deleted from the mail server and cannot be recovered.&#10;Continue?</value></data>
+  <data name="Menu_Folder_Remove" xml:space="preserve"><value>Delete folder</value></data>
+  <data name="Folder_DeletedOnServerTip" xml:space="preserve"><value>The mail server no longer lists this folder. Its downloaded messages are read-only and it is no longer synchronized. Right-click it to delete the local copy.</value></data>
+  <data name="Confirm_RemoveFolder_Title" xml:space="preserve"><value>Delete folder</value></data>
+  <data name="Confirm_RemoveFolder_Text" xml:space="preserve"><value>The folder "{0}" of {1} no longer exists on the mail server. Its downloaded messages and their labels will be deleted from this computer. Nothing is deleted on the mail server, and the same messages in other folders stay.&#10;Continue?</value></data>
+  <data name="Status_FolderRemoved" xml:space="preserve"><value>Deleted the local copy of "{0}"</value></data>
+  <data name="Error_RemoveFolder" xml:space="preserve"><value>Failed to delete the folder</value></data>
   <data name="Confirm_DeleteMany_ToTrash" xml:space="preserve"><value>{0} messages will be moved to the Trash folder on the mail server.&#10;Continue?</value></data>
   <data name="Confirm_DeleteMany_Permanent" xml:space="preserve"><value>{0} messages will be PERMANENTLY deleted from the mail server and cannot be recovered.&#10;Continue?</value></data>
   <data name="Confirm_DeleteMany_Mixed" xml:space="preserve"><value>{0} messages will be moved to the Trash folder, and {1} will be PERMANENTLY deleted and cannot be recovered.&#10;Continue?</value></data>

@@ -272,11 +272,14 @@
                 <Grid Classes="node" ColumnDefinitions="Auto,*" Background="Transparent">
                   <Grid.ContextMenu>
                     <ContextMenu>
-                      <MenuItem Header="{loc:Loc Menu_Folder_MarkAllRead}" IsEnabled="{Binding HasUnread}"
+                      <MenuItem Header="{loc:Loc Menu_Folder_MarkAllRead}" IsEnabled="{Binding CanMarkAllRead}"
                                 Command="{Binding $parent[TreeView].((main:MainWindowViewModel)DataContext).MarkFolderReadCommand}"
                                 CommandParameter="{Binding}" />
                       <MenuItem Header="{loc:Loc Menu_Folder_Empty}" IsEnabled="{Binding CanEmpty}"
                                 Command="{Binding $parent[TreeView].((main:MainWindowViewModel)DataContext).EmptyFolderCommand}"
+                                CommandParameter="{Binding}" />
+                      <MenuItem Header="{loc:Loc Menu_Folder_Remove}" IsVisible="{Binding IsDeletedOnServer}"
+                                Command="{Binding $parent[TreeView].((main:MainWindowViewModel)DataContext).RemoveFolderCommand}"
                                 CommandParameter="{Binding}" />
                     </ContextMenu>
                   </Grid.ContextMenu>
@@ -284,7 +287,11 @@
                   <DockPanel Grid.Column="1" HorizontalAlignment="Left">
                     <TextBlock DockPanel.Dock="Right" Classes="caption badge" ctl:Entrance.Effect="Pop" Text="{Binding UnreadText}" IsVisible="{Binding HasUnread}"
                                Margin="8,0,0,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding Name}" Classes.unread="{Binding HasUnread}" TextTrimming="CharacterEllipsis" />
+                    <PathIcon DockPanel.Dock="Right" Data="{StaticResource Icon.Info}" Width="14" Height="14"
+                              IsVisible="{Binding IsDeletedOnServer}" ToolTip.Tip="{loc:Loc Folder_DeletedOnServerTip}"
+                              Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Name}" Classes.unread="{Binding HasUnread}" Classes.secondary="{Binding IsDeletedOnServer}"
+                               TextTrimming="CharacterEllipsis" />
                   </DockPanel>
                 </Grid>
               </DataTemplate>

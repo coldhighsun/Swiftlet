@@ -72,7 +72,7 @@ public sealed partial class MainWindowViewModel
     /// <returns><see langword="true"/> if there is an archive folder the message is not in.</returns>
     internal bool CanArchiveMessage(MessageItemViewModel item)
     {
-        return ArchiveFolderOf(item.Message.AccountId) is { } archive && archive.Id != item.Message.FolderId;
+        return ArchiveFolderOf(item.Message.AccountId) is { } archive && archive.Id != item.Message.FolderId && !IsInDeletedFolder(item);
     }
 
     /// <summary>

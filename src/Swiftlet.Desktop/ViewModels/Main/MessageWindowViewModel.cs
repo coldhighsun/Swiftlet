@@ -69,6 +69,11 @@ public sealed partial class MessageWindowViewModel : IReaderActionSource
     private bool CanArchive => Main.CanArchiveMessage(Item);
 
     /// <summary>
+    /// Gets a value indicating whether the message can be deleted.
+    /// </summary>
+    private bool CanDelete => Main.CanDeleteMessage(Item);
+
+    /// <summary>
     /// Tells the main window view model that the window was closed, and stops the AI request of the window.
     /// </summary>
     public void Detach()
@@ -115,7 +120,7 @@ public sealed partial class MessageWindowViewModel : IReaderActionSource
     /// Deletes the message after a confirmation and closes the window.
     /// </summary>
     /// <returns>A task that completes when the deletion has been queued, cancelled or has failed.</returns>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanDelete))]
     private async Task DeleteAsync()
     {
         if (await Main.DeleteMessageAsync(Item))

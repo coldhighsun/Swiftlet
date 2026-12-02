@@ -1182,7 +1182,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// Deletes the selected messages after the user confirmed. They leave the list at once; the mail server is told in the background.
     /// </summary>
     /// <returns>A task that completes when the deletion has been queued or cancelled.</returns>
-    [RelayCommand(CanExecute = nameof(HasSelection), AllowConcurrentExecutions = true)]
+    [RelayCommand(CanExecute = nameof(CanDelete), AllowConcurrentExecutions = true)]
     private async Task DeleteSelectedAsync()
     {
         var targets = ActionTargets();
@@ -1382,6 +1382,45 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Removes the local copy of a folder the server no longer lists, after the user confirmed. The server is not contacted.
+    /// </summary>
+    /// <param name="node">The folder node the menu was opened on.</param>
+    /// <returns>A task that completes when the folder is removed or the request was cancelled.</returns>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task RemoveFolderAsync(FolderNodeViewModel? node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!node.IsDeletedOnServer)
+        {
+            return;
+        }
+
+        var text = _localizer.Format("Confirm_RemoveFolder_Text", node.Name, node.Account.EmailAddress);
+        if (!await _dialogs.ConfirmAsync(_localizer["Confirm_RemoveFolder_Title"], text, _localizer["Toolbar_Delete"]))
+        {
+            return;
+        }
+
+        var removed = false;
+        await GuardedAsync("Error_RemoveFolder", async () =>
+        {
+            removed = await _dispatcher.SendAsync(new RemoveFolderCommand(node.Folder.AccountId, node.Folder.Id));
+            if (removed)
+            {
+                StatusText = _localizer.Format("Status_FolderRemoved", node.Name);
+            }
+        });
+
+        // The tree drops the node and, when it was selected, falls back to the unified inbox; the counts and the list follow.
+        await GuardedAsync("Error_Refresh", ReloadAccountsAsync);
+        if (removed)
+        {
+            StartUnreadRefresh(node.Folder.AccountId);
+            await ReloadViewAsync();
+        }
+    }
+
+    /// <summary>
     /// Gets the messages a delete or move applies to, in list order: the selection, or the message shown in the reading pane.
     /// </summary>
     /// <returns>The messages to act on.</returns>
@@ -1445,14 +1484,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var targets = ActionTargets();
         IReadOnlyList<FolderNodeViewModel> folders = [];
-        if (targets.Count > 0 && targets.All(t => t.Message.AccountId == targets[0].Message.AccountId))
+        if (targets.Count > 0
+            && targets.All(t => t.Message.AccountId == targets[0].Message.AccountId)
+            && !targets.Any(IsInDeletedFolder))
         {
             // The folder holding every selected message is no target.
             var source = targets.All(t => t.Message.FolderId == targets[0].Message.FolderId) ? targets[0].Message.FolderId : (Guid?)null;
             folders = [.. Accounts
                 .Where(a => a.Account.Id == targets[0].Message.AccountId)
                 .SelectMany(a => a.Folders)
-                .Where(f => f.Folder.Id != source)];
+                .Where(f => f.Folder.Id != source && !f.IsDeletedOnServer)];
         }
 
         MoveTargets.Clear();
@@ -2079,6 +2120,40 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool HasSelection => SelectedMessage is not null || SelectedMessages.Count > 0;
 
     /// <summary>
+    /// Gets a value indicating whether the selected messages can be deleted: there are some, and none sits in a folder the
+    /// server no longer lists, where the delete could not be carried out.
+    /// </summary>
+    private bool CanDelete => HasSelection && ActionTargets().All(CanDeleteMessage);
+
+    /// <summary>
+    /// Determines whether a message can be deleted: its folder is still listed by the server, and so is the account's Trash
+    /// (a delete moves the message there, and the background delete refuses to use a Trash the server no longer lists).
+    /// </summary>
+    /// <param name="item">The message.</param>
+    /// <returns><see langword="true"/> if the delete can be carried out.</returns>
+    internal bool CanDeleteMessage(MessageItemViewModel item)
+    {
+        return !IsInDeletedFolder(item)
+            && !Accounts
+                .Where(a => a.Account.Id == item.Message.AccountId)
+                .SelectMany(a => a.Folders)
+                .Any(f => f.Folder.Role == FolderRole.Trash && f.IsDeletedOnServer);
+    }
+
+    /// <summary>
+    /// Determines whether a message sits in a folder the server no longer lists.
+    /// </summary>
+    /// <param name="item">The message.</param>
+    /// <returns><see langword="true"/> if the message is read-only because its folder is gone from the server.</returns>
+    internal bool IsInDeletedFolder(MessageItemViewModel item)
+    {
+        return Accounts
+            .Where(a => a.Account.Id == item.Message.AccountId)
+            .SelectMany(a => a.Folders)
+            .Any(f => f.Folder.Id == item.Message.FolderId && f.IsDeletedOnServer);
+    }
+
+    /// <summary>
     /// Gets a value indicating whether at least one of the selected messages is read.
     /// </summary>
     private bool CanMarkUnread => SelectedMessages.Count > 0
@@ -2111,7 +2186,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     archives[accountId] = archive = ArchiveFolderOf(accountId);
                 }
 
-                return archive is not null && item.Message.FolderId != archive.Id;
+                return archive is not null && item.Message.FolderId != archive.Id && !IsInDeletedFolder(item);
             });
         }
     }
@@ -2651,6 +2726,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             var current = node.Folders.Select(f => f.Folder.Id).ToHashSet();
             if (current.SetEquals(folders.Select(f => f.Id)))
             {
+                // The same folders, but a sync may have marked one as deleted on the server or unmarked it.
+                foreach (var folderNode in node.Folders)
+                {
+                    if (folders.FirstOrDefault(f => f.Id == folderNode.Folder.Id) is { } fresh
+                        && fresh.IsDeletedOnServer != folderNode.IsDeletedOnServer)
+                    {
+                        folderNode.Refresh(fresh);
+                    }
+                }
+
                 continue;
             }
 
@@ -2709,6 +2794,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         // The folders or the chosen archive folder may have changed.
         ArchiveSelectedCommand.NotifyCanExecuteChanged();
+        DeleteSelectedCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
