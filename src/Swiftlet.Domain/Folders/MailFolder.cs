@@ -64,6 +64,12 @@ public sealed class MailFolder
     public IReadOnlyList<UidCheckpoint> TrashCheckpoints { get; private set; } = [];
 
     /// <summary>
+    /// Gets a value indicating whether the server no longer lists the folder. Such a folder keeps its cached messages, which
+    /// are read-only, and is left out of every synchronization until the server lists it again or the user removes it.
+    /// </summary>
+    public bool IsDeletedOnServer { get; private set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="MailFolder"/> class for persistence.
     /// </summary>
     private MailFolder()
@@ -95,6 +101,38 @@ public sealed class MailFolder
             Name = name,
             Role = role,
         };
+    }
+
+    /// <summary>
+    /// Records that the server no longer lists the folder. A request to delete every message is dropped, because nothing
+    /// is sent to a folder that is gone.
+    /// </summary>
+    /// <returns><see langword="true"/> if the folder was not marked before.</returns>
+    public bool MarkDeletedOnServer()
+    {
+        if (IsDeletedOnServer)
+        {
+            return false;
+        }
+
+        IsDeletedOnServer = true;
+        EmptyThroughUid = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Records that the server lists the folder again.
+    /// </summary>
+    /// <returns><see langword="true"/> if the folder was marked before.</returns>
+    public bool ClearDeletedOnServer()
+    {
+        if (!IsDeletedOnServer)
+        {
+            return false;
+        }
+
+        IsDeletedOnServer = false;
+        return true;
     }
 
     /// <summary>

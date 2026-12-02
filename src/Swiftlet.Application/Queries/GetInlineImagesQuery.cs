@@ -54,6 +54,13 @@ public sealed class GetInlineImagesQueryHandler(
 
         var folder = await folders.GetAsync(message.AccountId, message.FolderId, cancellationToken)
             ?? throw new InvalidOperationException($"Folder {message.FolderId} was not found.");
+
+        // The server no longer lists this folder, so asking it for the message would only fail; the mail shows without its embedded images.
+        if (folder.IsDeletedOnServer)
+        {
+            return new Dictionary<string, InlineImage>();
+        }
+
         var account = await accounts.GetAsync(message.AccountId, cancellationToken)
             ?? throw new InvalidOperationException($"Account {message.AccountId} was not found.");
 

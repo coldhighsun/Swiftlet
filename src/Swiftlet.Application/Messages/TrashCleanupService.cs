@@ -53,7 +53,7 @@ public sealed class TrashCleanupService(IFolderRepository folders, IMessageRepos
 
         // The same folder a deletion moves messages to.
         var trash = (await folders.GetByAccountAsync(account.Id, cancellationToken))
-            .FirstOrDefault(f => f.Role == FolderRole.Trash);
+            .FirstOrDefault(f => f.Role == FolderRole.Trash && !f.IsDeletedOnServer);
 
         // UIDs are only meaningful within one UIDVALIDITY epoch; after a change the next sync resets the folder first.
         if (trash?.UidValidity is not { } cachedValidity

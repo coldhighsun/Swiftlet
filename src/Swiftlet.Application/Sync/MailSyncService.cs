@@ -141,7 +141,7 @@ public sealed class MailSyncService(
     public async Task<FolderSyncResult> SyncSingleFolderAsync(Guid accountId, Guid folderId, CancellationToken cancellationToken = default)
     {
         var account = await accounts.GetAsync(accountId, cancellationToken);
-        if (account is null || await folders.GetAsync(accountId, folderId, cancellationToken) is not { } folder)
+        if (account is null || await folders.GetAsync(accountId, folderId, cancellationToken) is not { IsDeletedOnServer: false } folder)
         {
             return new FolderSyncResult(0, false);
         }
@@ -292,7 +292,7 @@ public sealed class MailSyncService(
     /// <param name="account">The account.</param>
     /// <param name="remoteFolders">The folders reported by the server.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The local folders that still exist on the server and can be selected.</returns>
+    /// <returns>The local folders that still exist on the server, can be selected and are not marked as deleted.</returns>
     private async Task<IReadOnlyList<MailFolder>> EnsureFoldersAsync(
         MailAccount account,
         IReadOnlyList<RemoteFolder> remoteFolders,
@@ -307,8 +307,40 @@ public sealed class MailSyncService(
             local.Add(folder);
         }
 
+        // The mark follows the server's list in both directions and nothing is deleted: a folder the server does not list (for
+        // example a Gmail label hidden from IMAP) is only marked, and is unmarked when it is listed again. An empty list is not
+        // trusted, so an odd answer changes nothing.
+        if (remoteFolders.Count > 0)
+        {
+            var listed = remoteFolders.Select(r => r.FullName).ToHashSet(StringComparer.Ordinal);
+            var changed = false;
+            foreach (var folder in local)
+            {
+                if (!listed.Contains(folder.FullName))
+                {
+                    if (folder.MarkDeletedOnServer())
+                    {
+                        // Messages waiting to be deleted or moved can no longer be written to the server; show them again.
+                        await messages.ClearDeletePendingAsync(folder.AccountId, folder.Id, null, cancellationToken);
+                        logger.LogInformation("Folder {Folder} is no longer listed by the server; marked it as deleted on the server.", folder.FullName);
+                        changed = true;
+                    }
+                }
+                else if (folder.ClearDeletedOnServer())
+                {
+                    logger.LogInformation("Folder {Folder} is listed by the server again; removed the deleted mark.", folder.FullName);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                await folders.SaveChangesAsync(cancellationToken);
+            }
+        }
+
         var selectable = remoteFolders.Where(r => r.CanSelect).Select(r => r.FullName).ToHashSet(StringComparer.Ordinal);
-        return local.Where(f => selectable.Contains(f.FullName)).ToList();
+        return local.Where(f => !f.IsDeletedOnServer && selectable.Contains(f.FullName)).ToList();
     }
 
     /// <summary>

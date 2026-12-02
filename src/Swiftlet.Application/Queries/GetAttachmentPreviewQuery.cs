@@ -73,6 +73,13 @@ public sealed class GetAttachmentPreviewQueryHandler(
 
         var folder = await folders.GetAsync(message.AccountId, message.FolderId, cancellationToken)
             ?? throw new InvalidOperationException($"Folder {message.FolderId} was not found.");
+
+        // The server no longer lists this folder: no connection is opened, there is simply no preview.
+        if (folder.IsDeletedOnServer)
+        {
+            return AttachmentPreview.Unsupported;
+        }
+
         var account = await accounts.GetAsync(message.AccountId, cancellationToken)
             ?? throw new InvalidOperationException($"Account {message.AccountId} was not found.");
 

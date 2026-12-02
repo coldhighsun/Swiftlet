@@ -21,7 +21,8 @@ public static class ArchiveFolderResolver
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(folders);
 
-        var own = folders.Where(f => f.AccountId == account.Id).ToList();
+        // A folder the server no longer lists cannot take messages.
+        var own = folders.Where(f => f.AccountId == account.Id && !f.IsDeletedOnServer).ToList();
         if (account.ArchiveFolderName is { } chosen)
         {
             return own.FirstOrDefault(f => string.Equals(f.FullName, chosen, StringComparison.Ordinal));

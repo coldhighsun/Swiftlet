@@ -35,8 +35,12 @@ public sealed class MoveMessagesCommandHandler(IFolderRepository folders, IMessa
     public async ValueTask<int> Handle(MoveMessagesCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        _ = await folders.GetAsync(command.AccountId, command.TargetFolderId, cancellationToken)
+        var target = await folders.GetAsync(command.AccountId, command.TargetFolderId, cancellationToken)
             ?? throw new InvalidOperationException($"Folder {command.TargetFolderId} was not found.");
+        if (target.IsDeletedOnServer)
+        {
+            throw new InvalidOperationException($"Folder {command.TargetFolderId} no longer exists on the server.");
+        }
 
         var marked = await messages.MarkMovePendingAsync(command.AccountId, command.MessageIds, command.TargetFolderId, cancellationToken);
         signal.Notify();
