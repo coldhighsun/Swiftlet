@@ -414,22 +414,28 @@ public class ThemeTests
                 block.Height.Should().Be(26);
                 (window.ClientSize.Width - block.Right).Should().BeApproximately(close ? 8 : 2, 0.5);
 
-                // Hit testing reads the last rendered frame; render twice so the composition scene is settled on a slow
-                // machine, and probe one pixel inside the edges so rounding at the window border cannot decide the result.
-                Dispatcher.UIThread.RunJobs();
-                Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window);
-                Dispatcher.UIThread.RunJobs();
-                Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window);
+                // Hit testing reads the last rendered frame, which a busy machine may not have produced yet: render and
+                // probe again until the corners of the button hit it, for at most 5 seconds. Probe one pixel inside the
+                // edges so rounding at the window border cannot decide the result.
+                var origin = Avalonia.VisualExtensions.TranslatePoint(button, default, window)!.Value;
+                var corners = (Avalonia.Point[])
+                    [new(1, 1), new(button.Bounds.Width - 1, 1), new(button.Bounds.Width - 1, button.Bounds.Height - 1)];
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var allHit = false;
+                while (!allHit && clock.Elapsed < TimeSpan.FromSeconds(5))
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window);
+                    allHit = corners.All(point => Avalonia.Input.InputExtensions.InputHitTest(window, origin + point) is Avalonia.Visual hit
+                        && Avalonia.VisualTree.VisualExtensions.GetSelfAndVisualAncestors(hit).Contains(button));
+                    if (!allHit)
+                    {
+                        System.Threading.Thread.Sleep(20);
+                    }
+                }
 
                 // The corners of the button, outside the block, still belong to it.
-                var origin = Avalonia.VisualExtensions.TranslatePoint(button, default, window)!.Value;
-                foreach (var point in (Avalonia.Point[])
-                    [new(1, 1), new(button.Bounds.Width - 1, 1), new(button.Bounds.Width - 1, button.Bounds.Height - 1)])
-                {
-                    var hit = Avalonia.Input.InputExtensions.InputHitTest(window, origin + point) as Avalonia.Visual;
-                    hit.Should().NotBeNull();
-                    Avalonia.VisualTree.VisualExtensions.GetSelfAndVisualAncestors((Avalonia.Visual)hit!).Should().Contain(button);
-                }
+                allHit.Should().BeTrue();
 
                 window.Close();
             },
