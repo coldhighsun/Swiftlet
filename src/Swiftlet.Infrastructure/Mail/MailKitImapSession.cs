@@ -643,6 +643,93 @@ internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapS
     }
 
     /// <inheritdoc />
+    public async Task<DraftReference?> SaveDraftAsync(
+        ReadOnlyMemory<byte> rfc822,
+        DraftReference? previous,
+        CancellationToken cancellationToken = default)
+    {
+        var drafts = await FindDraftsFolderAsync(cancellationToken);
+        if (drafts is null)
+        {
+            return null;
+        }
+
+        using var stream = new MemoryStream(rfc822.ToArray());
+        var message = await MimeMessage.LoadAsync(stream, cancellationToken);
+
+        // The folder is opened so that UIDVALIDITY is known; the draft is only usable later with a matching value.
+        await drafts.OpenAsync(FolderAccess.ReadWrite, cancellationToken);
+        var uid = await drafts.AppendAsync(message, MessageFlags.Draft | MessageFlags.Seen, cancellationToken);
+        var reference = new DraftReference(drafts.FullName, drafts.UidValidity, uid?.Id ?? 0);
+        if (previous is not null)
+        {
+            try
+            {
+                await RemoveDraftAsync(drafts, previous, cancellationToken);
+            }
+            catch (Exception ex) when (ex is NotSupportedException or ImapCommandException or IOException)
+            {
+                // The new version is stored; a failure to remove the old one only leaves a duplicate (for example without UIDPLUS).
+                logger.LogWarning(ex, "The previous draft could not be removed from {Folder}", drafts.FullName);
+            }
+        }
+
+        return reference;
+    }
+
+    /// <inheritdoc />
+    public async Task DiscardDraftAsync(DraftReference draft, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        var drafts = await client.GetFolderAsync(draft.FolderFullName, cancellationToken);
+        await drafts.OpenAsync(FolderAccess.ReadWrite, cancellationToken);
+        await RemoveDraftAsync(drafts, draft, cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes one draft from an open Drafts folder, unless the folder was reset since it was stored.
+    /// </summary>
+    /// <param name="drafts">The Drafts folder, open for writing.</param>
+    /// <param name="draft">The draft to delete.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the draft has been removed.</returns>
+    private static async Task RemoveDraftAsync(IMailFolder drafts, DraftReference draft, CancellationToken cancellationToken)
+    {
+        if (!draft.CanReplace || draft.UidValidity != drafts.UidValidity)
+        {
+            return;
+        }
+
+        var uids = new[] { new UniqueId(draft.UidValidity, draft.Uid) };
+        await drafts.AddFlagsAsync(uids, MessageFlags.Deleted, true, cancellationToken);
+        await drafts.ExpungeAsync(uids, cancellationToken);
+    }
+
+    /// <summary>
+    /// Finds the Drafts folder: first through MailKit's special folders, then by the attributes in the folder listing.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The folder, or <see langword="null"/> if the server marks none as Drafts.</returns>
+    private async Task<IMailFolder?> FindDraftsFolderAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (client.GetFolder(SpecialFolder.Drafts) is { } special)
+            {
+                return special;
+            }
+        }
+        catch (NotSupportedException)
+        {
+            // The server advertises neither SPECIAL-USE nor XLIST; its folder listing may still mark the Drafts folder.
+        }
+
+        var listed = (await ListFoldersAsync(cancellationToken))
+            .FirstOrDefault(f => f.Role == FolderRole.Drafts && f.CanSelect);
+        return listed is null ? null : await client.GetFolderAsync(listed.FullName, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
         if (client.IsConnected)

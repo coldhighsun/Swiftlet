@@ -334,6 +334,27 @@
   <data name="Empty_View" xml:space="preserve"><value>這裡沒有郵件</value></data>
   <data name="Empty_Search" xml:space="preserve"><value>沒有符合搜尋條件的郵件</value></data>
   <data name="Compose_RemoveAttachment" xml:space="preserve"><value>移除附件</value></data>
+  <data name="Compose_AttachmentMissing" xml:space="preserve"><value>有 {0} 項無法新增為附件（資料夾或已不存在的檔案）。</value></data>
+  <data name="Compose_DropFiles" xml:space="preserve"><value>拖放檔案到此處新增為附件</value></data>
+  <data name="Compose_DraftSaved" xml:space="preserve"><value>草稿已儲存（{0}）</value></data>
+  <data name="Compose_DraftFailed" xml:space="preserve"><value>草稿儲存失敗</value></data>
+  <data name="Compose_DraftUnavailable" xml:space="preserve"><value>此帳戶在伺服器上沒有草稿匣，因此不儲存草稿</value></data>
+  <data name="Compose_DiscardDraft" xml:space="preserve"><value>捨棄草稿</value></data>
+  <data name="Compose_DiscardTitle" xml:space="preserve"><value>捨棄這封郵件？</value></data>
+  <data name="Compose_DiscardMessage" xml:space="preserve"><value>郵件及其已儲存的草稿將被刪除。</value></data>
+  <data name="Compose_DraftSavedLocal" xml:space="preserve"><value>草稿已儲存在本機（{0}）</value></data>
+  <data name="Folder_LocalDrafts" xml:space="preserve"><value>本機草稿</value></data>
+  <data name="LocalDrafts_Title" xml:space="preserve"><value>本機草稿</value></data>
+  <data name="LocalDrafts_Empty" xml:space="preserve"><value>沒有本機草稿</value></data>
+  <data name="LocalDrafts_EmptyHint" xml:space="preserve"><value>伺服器沒有草稿匣的帳戶，草稿會儲存在這裡。</value></data>
+  <data name="LocalDrafts_Edit" xml:space="preserve"><value>繼續編輯</value></data>
+  <data name="LocalDrafts_OpenInWindow" xml:space="preserve"><value>這份草稿正在寫郵件視窗中開啟，請先關閉該視窗。</value></data>
+  <data name="LocalDrafts_Delete" xml:space="preserve"><value>刪除草稿</value></data>
+  <data name="LocalDrafts_NoSubject" xml:space="preserve"><value>（無主旨）</value></data>
+  <data name="LocalDrafts_NoRecipients" xml:space="preserve"><value>（無收件人）</value></data>
+  <data name="LocalDrafts_DeleteTitle" xml:space="preserve"><value>刪除這份草稿？</value></data>
+  <data name="LocalDrafts_DeleteMessage" xml:space="preserve"><value>草稿「{0}」將從本機刪除。</value></data>
+  <data name="Error_LocalDrafts" xml:space="preserve"><value>無法讀取或修改本機草稿</value></data>
   <data name="Settings_CloseToTray" xml:space="preserve"><value>關閉視窗後縮到托盤繼續執行</value></data>
   <data name="Settings_CloseToTrayHint" xml:space="preserve"><value>郵件會繼續同步，可從托盤圖示的選單退出。如果你的桌面環境不顯示托盤圖示，請關閉此項。</value></data>
   <data name="Settings_NewMailNotifications" xml:space="preserve"><value>有新郵件時彈出提示</value></data>

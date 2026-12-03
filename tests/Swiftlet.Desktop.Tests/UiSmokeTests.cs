@@ -1158,6 +1158,50 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies a file dropped over the message text box becomes an attachment.
+    /// </summary>
+    [Fact]
+    public async Task ComposeWindow_FileDroppedOverBody_AddsAttachment()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"swiftlet-drop-{Guid.NewGuid():N}.txt");
+        await File.WriteAllTextAsync(path, "hello", TestContext.Current.CancellationToken);
+        try
+        {
+            await Session.Dispatch(
+                async () =>
+                {
+                    var account = TestData.Account();
+                    var request = new ComposeRequest(ComposeMode.New, account.Id, string.Empty, string.Empty, string.Empty, null);
+                    var viewModel = new ComposeViewModel(new FakeDispatcher(), new FakeDialogService(), TestLocalizer.English(), [account], request);
+                    var window = new ComposeWindow { DataContext = viewModel };
+                    Render(window, "compose-drop", "en");
+                    var body = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "BodyBox");
+                    var file = await window.StorageProvider.TryGetFileFromPathAsync(new Uri(path));
+                    file.Should().NotBeNull();
+                    var data = new Avalonia.Input.DataTransfer();
+                    data.Add(Avalonia.Input.DataTransferItem.CreateFile(file!));
+                    var point = body.TranslatePoint(new Point(20, 20), window)!.Value;
+                    var before = window.FindControl<Border>("Card")!.BorderBrush;
+
+                    window.DragDrop(point, Avalonia.Input.Raw.RawDragEventType.DragEnter, data, Avalonia.Input.DragDropEffects.Copy, RawInputModifiers.None);
+                    window.DragDrop(point, Avalonia.Input.Raw.RawDragEventType.DragOver, data, Avalonia.Input.DragDropEffects.Copy, RawInputModifiers.None);
+                    var card = window.FindControl<Border>("Card")!;
+                    card.Classes.Should().Contain("dropTarget", "the card is outlined while files are over it");
+                    card.BorderBrush.Should().NotBeSameAs(before);
+                    window.DragDrop(point, Avalonia.Input.Raw.RawDragEventType.Drop, data, Avalonia.Input.DragDropEffects.Copy, RawInputModifiers.None);
+
+                    viewModel.Attachments.Should().ContainSingle().Which.Path.Should().Be(path);
+                    window.Close();
+                },
+                TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
     /// Verifies the compose window starts as plain text with the formatting buttons off, and that choosing HTML turns them
     /// on and shows the rich text editor instead of the text box.
     /// </summary>
@@ -2356,6 +2400,60 @@ public class UiSmokeTests
                     var page = pane.GetVisualDescendants().OfType<LabelsPage>().Should().ContainSingle().Subject;
                     page.GetVisualDescendants().OfType<Button>().Should().Contain(b => b.Command == scenario.ViewModel.LabelsPage!.ManageCommand);
                     Snapshot(window, $"main-window-labels-page-{language}");
+                    window.Close();
+                }
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the local drafts page lists the drafts as rows, shows the empty state without any, and a double click or
+    /// the Enter and Delete keys act on the selected row.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_LocalDraftsPage_ShowsRowsAndActsOnKeys()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                foreach (var language in (string[])["en", "zh-Hans"])
+                {
+                    LocalizationManager.Instance.SetPreference(language);
+                    var scenario = new MainWindowViewModelTests.Scenario();
+                    scenario.Localizer.SetPreference(language);
+                    var drafts = new List<Swiftlet.Domain.Drafts.LocalDraftSummary>
+                    {
+                        new(Guid.NewGuid(), scenario.Account.Id, "Weekend plans", "bob@example.com, carol@example.com", DateTimeOffset.UtcNow, "Hi Bob, are you free on Saturday to look at the new flat together?", true),
+                        new(Guid.NewGuid(), scenario.Account.Id, string.Empty, string.Empty, DateTimeOffset.UtcNow.AddDays(-3)),
+                    };
+                    scenario.Dispatcher.On<Swiftlet.Application.Sending.GetLocalDraftCountsQuery>(_ => (IReadOnlyDictionary<Guid, int>)new Dictionary<Guid, int> { [scenario.Account.Id] = drafts.Count });
+                    scenario.Dispatcher.On<Swiftlet.Application.Sending.GetLocalDraftsQuery>(_ => (IReadOnlyList<Swiftlet.Domain.Drafts.LocalDraftSummary>)drafts.ToList());
+                    scenario.Dialogs.ConfirmResult = false;
+                    await scenario.StartAsync();
+                    var window = new MainWindow { DataContext = scenario.ViewModel };
+                    Render(window, $"main-window-local-drafts-tree-{language}", language);
+
+                    scenario.ViewModel.SelectedNode = scenario.ViewModel.LocalDraftsNode;
+                    await scenario.ViewModel.WhenIdleAsync();
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+
+                    var pane = window.FindControl<Border>("LocalDraftsPane")!;
+                    pane.IsVisible.Should().BeTrue();
+                    window.FindControl<Border>("MessagePane")!.IsVisible.Should().BeFalse();
+                    var page = pane.GetVisualDescendants().OfType<LocalDraftsPage>().Should().ContainSingle().Subject;
+                    var list = page.FindControl<ListBox>("DraftList")!;
+                    list.ItemCount.Should().Be(2);
+                    Snapshot(window, $"main-window-local-drafts-page-{language}");
+
+                    var viewModel = scenario.ViewModel.LocalDraftsPage!;
+                    list.SelectedIndex = 0;
+                    window.UpdateLayout();
+                    list.ContainerFromIndex(0)!.Focus();
+                    window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+                    Dispatcher.UIThread.RunJobs();
+                    scenario.Dialogs.Confirmations.Should().NotBeEmpty("the Delete key asks to delete the selected draft");
                     window.Close();
                 }
             },
@@ -4607,7 +4705,9 @@ public class UiSmokeTests
                 LocalizationManager.Instance.SetPreference("en");
                 var account = TestData.Account();
                 var dialogs = new FakeDialogService();
-                dialogs.PickedFiles.Add(Path.Combine(Path.GetTempPath(), "swiftlet-missing-notes.txt"));
+                var notes = Path.Combine(Path.GetTempPath(), "swiftlet-missing-notes.txt");
+                await File.WriteAllTextAsync(notes, "x", TestContext.Current.CancellationToken);
+                dialogs.PickedFiles.Add(notes);
                 var viewModel = new ComposeViewModel(
                     new FakeDispatcher(),
                     dialogs,
@@ -4618,7 +4718,7 @@ public class UiSmokeTests
                 var window = new ComposeWindow { DataContext = viewModel };
                 Render(window, "compose-attachment", "en");
 
-                window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Should().Contain("swiftlet-missing-notes.txt");
+                window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Should().Contain(t => t != null && t.StartsWith("swiftlet-missing-notes.txt", StringComparison.Ordinal));
                 var remove = window.GetVisualDescendants().OfType<Button>()
                     .Single(b => UiQueries.Caption(b) == "Remove attachment");
                 ToolTip.GetTip(remove).Should().Be("Remove attachment");
@@ -4635,6 +4735,7 @@ public class UiSmokeTests
 
                 viewModel.Attachments.Should().BeEmpty();
                 window.Close();
+                File.Delete(notes);
             },
             TestContext.Current.CancellationToken);
     }

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Swiftlet.Domain.Accounts;
 using Swiftlet.Domain.Contacts;
+using Swiftlet.Domain.Drafts;
 using Swiftlet.Domain.Labels;
 using Swiftlet.Infrastructure.Persistence.Configurations;
 
@@ -49,6 +50,11 @@ public sealed class GlobalDbContext(DbContextOptions<GlobalDbContext> options) :
     /// </summary>
     internal DbSet<DismissedAddressEntry> DismissedAddresses => Set<DismissedAddressEntry>();
 
+    /// <summary>
+    /// Gets the drafts kept locally for accounts whose server has no Drafts folder.
+    /// </summary>
+    internal DbSet<LocalDraft> LocalDrafts => Set<LocalDraft>();
+
     /// <inheritdoc />
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -67,5 +73,6 @@ public sealed class GlobalDbContext(DbContextOptions<GlobalDbContext> options) :
         modelBuilder.ApplyConfiguration(new ContactConfiguration());
         modelBuilder.ApplyConfiguration(new SentRecipientConfiguration());
         modelBuilder.ApplyConfiguration(new DismissedAddressConfiguration());
+        modelBuilder.ApplyConfiguration(new LocalDraftConfiguration());
     }
 }

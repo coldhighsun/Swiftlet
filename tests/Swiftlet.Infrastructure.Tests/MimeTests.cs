@@ -142,4 +142,36 @@ public class MimeTests
 
         act.Should().Throw<ArgumentException>();
     }
+
+    /// <summary>
+    /// Verifies a draft may lack recipients.
+    /// </summary>
+    [Fact]
+    public void Build_DraftWithoutRecipients_Builds()
+    {
+        var mime = OutgoingMimeBuilder.Build(
+            TestData.Account("me@example.com"),
+            new OutgoingMessage { Subject = "Plans", TextBody = "text" },
+            draft: true);
+
+        mime.To.Mailboxes.Should().BeEmpty();
+        mime.Subject.Should().Be("Plans");
+        mime.TextBody.Should().Be("text");
+    }
+
+    /// <summary>
+    /// Verifies a half typed address is left out of a draft instead of failing, while a sent message still rejects it.
+    /// </summary>
+    [Fact]
+    public void Build_DraftWithHalfTypedAddress_SkipsIt()
+    {
+        var account = TestData.Account("me@example.com");
+        var outgoing = new OutgoingMessage { To = ["bob@example.com", "@@"] };
+
+        var draft = OutgoingMimeBuilder.Build(account, outgoing, draft: true);
+        var send = () => OutgoingMimeBuilder.Build(account, outgoing);
+
+        draft.To.Mailboxes.Select(m => m.Address).Should().Equal("bob@example.com");
+        send.Should().Throw<ParseException>();
+    }
 }

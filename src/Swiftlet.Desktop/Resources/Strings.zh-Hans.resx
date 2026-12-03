@@ -334,6 +334,27 @@
   <data name="Empty_View" xml:space="preserve"><value>这里没有邮件</value></data>
   <data name="Empty_Search" xml:space="preserve"><value>没有符合搜索条件的邮件</value></data>
   <data name="Compose_RemoveAttachment" xml:space="preserve"><value>移除附件</value></data>
+  <data name="Compose_AttachmentMissing" xml:space="preserve"><value>有 {0} 项无法添加为附件（文件夹或已不存在的文件）。</value></data>
+  <data name="Compose_DropFiles" xml:space="preserve"><value>拖放文件到此处添加为附件</value></data>
+  <data name="Compose_DraftSaved" xml:space="preserve"><value>草稿已保存（{0}）</value></data>
+  <data name="Compose_DraftFailed" xml:space="preserve"><value>草稿保存失败</value></data>
+  <data name="Compose_DraftUnavailable" xml:space="preserve"><value>此账户在服务器上没有草稿箱，因此不保存草稿</value></data>
+  <data name="Compose_DiscardDraft" xml:space="preserve"><value>丢弃草稿</value></data>
+  <data name="Compose_DiscardTitle" xml:space="preserve"><value>丢弃这封邮件？</value></data>
+  <data name="Compose_DiscardMessage" xml:space="preserve"><value>邮件及其已保存的草稿将被删除。</value></data>
+  <data name="Compose_DraftSavedLocal" xml:space="preserve"><value>草稿已保存在本机（{0}）</value></data>
+  <data name="Folder_LocalDrafts" xml:space="preserve"><value>本地草稿</value></data>
+  <data name="LocalDrafts_Title" xml:space="preserve"><value>本地草稿</value></data>
+  <data name="LocalDrafts_Empty" xml:space="preserve"><value>没有本地草稿</value></data>
+  <data name="LocalDrafts_EmptyHint" xml:space="preserve"><value>服务器没有草稿箱的账户，草稿会保存在这里。</value></data>
+  <data name="LocalDrafts_Edit" xml:space="preserve"><value>继续编辑</value></data>
+  <data name="LocalDrafts_OpenInWindow" xml:space="preserve"><value>这份草稿正在写邮件窗口中打开，请先关闭该窗口。</value></data>
+  <data name="LocalDrafts_Delete" xml:space="preserve"><value>删除草稿</value></data>
+  <data name="LocalDrafts_NoSubject" xml:space="preserve"><value>（无主题）</value></data>
+  <data name="LocalDrafts_NoRecipients" xml:space="preserve"><value>（无收件人）</value></data>
+  <data name="LocalDrafts_DeleteTitle" xml:space="preserve"><value>删除这份草稿？</value></data>
+  <data name="LocalDrafts_DeleteMessage" xml:space="preserve"><value>草稿“{0}”将从本机删除。</value></data>
+  <data name="Error_LocalDrafts" xml:space="preserve"><value>无法读取或修改本地草稿</value></data>
   <data name="Settings_CloseToTray" xml:space="preserve"><value>关闭窗口后缩到托盘继续运行</value></data>
   <data name="Settings_CloseToTrayHint" xml:space="preserve"><value>邮件会继续同步，可从托盘图标的菜单退出。如果你的桌面环境不显示托盘图标，请关闭此项。</value></data>
   <data name="Settings_NewMailNotifications" xml:space="preserve"><value>有新邮件时弹出提示</value></data>

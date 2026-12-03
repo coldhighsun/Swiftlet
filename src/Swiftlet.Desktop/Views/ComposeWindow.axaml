@@ -9,7 +9,8 @@
         Icon="avares://Swiftlet/Assets/swiftlet.ico"
         x:DataType="compose:ComposeViewModel"
         Title="{Binding Title}" Width="780" Height="660" MinWidth="520" MinHeight="420"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.SidebarBg}">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.SidebarBg}"
+        DragDrop.AllowDrop="True">
   <Window.Resources>
     <DataTemplate x:Key="SuggestionTemplate" DataType="compose:RecipientSuggestion">
       <StackPanel Orientation="Horizontal" Spacing="8">
@@ -20,18 +21,42 @@
   </Window.Resources>
 
   <Window.Styles>
+    <!-- Buttons of the bottom bar: one height, at least 88 wide, content centered. -->
+    <Style Selector="Button.bar">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="MinWidth" Value="88" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- Square buttons of the formatting toolbar. -->
+    <Style Selector="Button.fmt">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border#Card">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.BorderStrong}" />
+    </Style>
+    <!-- Shown while files are dragged over the window. -->
+    <Style Selector="Border#Card.dropTarget">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
     <Style Selector="Border.separator">
       <Setter Property="BorderThickness" Value="0,0,0,1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.BorderStrong}" />
     </Style>
   </Window.Styles>
 
   <DockPanel Margin="16">
     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" Margin="0,12,0,0">
       <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Content="{loc:Loc Compose_AddAttachment}" Command="{Binding AddAttachmentsCommand}" />
+        <Button Classes="bar" Content="{loc:Loc Compose_AddAttachment}" Command="{Binding AddAttachmentsCommand}"
+                ToolTip.Tip="{loc:Loc Compose_DropFiles}" />
         <!-- Present only while AI is switched on and set up. -->
-        <Button Command="{Binding Assist.ToggleCommand}" IsVisible="{Binding Assist, Converter={x:Static ObjectConverters.IsNotNull}}"
+        <Button Classes="bar" Command="{Binding Assist.ToggleCommand}" IsVisible="{Binding Assist, Converter={x:Static ObjectConverters.IsNotNull}}"
                 IsEnabled="{Binding CanUseAssist}"
                 AutomationProperties.Name="{loc:Loc Ai_Writing}">
           <StackPanel Orientation="Horizontal" Spacing="8">
@@ -40,11 +65,18 @@
           </StackPanel>
         </Button>
       </StackPanel>
+      <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding DraftStatus}" Margin="12,0" VerticalAlignment="Center"
+                 TextTrimming="CharacterEllipsis" />
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
         <ProgressBar Width="80" MinWidth="80" IsIndeterminate="True" IsVisible="{Binding IsSending}" />
-        <Button Content="{loc:Loc Common_Cancel}" Command="{Binding CancelCommand}" />
-        <Button Content="{loc:Loc Compose_Send}" Command="{Binding SendCommand}" Classes="accent" MinWidth="88"
-                HorizontalContentAlignment="Center" />
+        <Button Classes="bar" Command="{Binding DiscardCommand}" AutomationProperties.Name="{loc:Loc Compose_DiscardDraft}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Data="{StaticResource Icon.Delete}" />
+            <TextBlock Text="{loc:Loc Compose_DiscardDraft}" />
+          </StackPanel>
+        </Button>
+        <Button Classes="bar" Content="{loc:Loc Common_Cancel}" Command="{Binding CancelCommand}" />
+        <Button Classes="bar accent" Content="{loc:Loc Compose_Send}" Command="{Binding SendCommand}" />
       </StackPanel>
     </Grid>
     <TextBlock DockPanel.Dock="Bottom" Classes="error" Text="{Binding ErrorMessage}" TextWrapping="Wrap" Margin="0,8,0,0"
@@ -53,7 +85,7 @@
     <views:ComposeAiPanel DockPanel.Dock="Bottom" ctl:Entrance.Effect="Fade" DataContext="{Binding Assist}"
                           IsVisible="{Binding IsOpen, FallbackValue=False}" />
 
-    <Border Classes="card" Padding="12" ClipToBounds="True">
+    <Border x:Name="Card" Classes="card" Padding="12" ClipToBounds="True">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="80,*" RowDefinitions="44,44,Auto,44">
           <Border Grid.Row="0" Grid.ColumnSpan="2" Classes="separator" />
@@ -106,7 +138,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="compose:ComposeAttachmentViewModel">
               <Border Padding="12,4,4,4" Margin="0,8,8,0" CornerRadius="12" BorderThickness="1"
-                      BorderBrush="{DynamicResource Brush.Border}" Background="{DynamicResource Brush.WindowBg}">
+                      BorderBrush="{DynamicResource Brush.BorderStrong}" Background="{DynamicResource Brush.WindowBg}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <PathIcon Data="{StaticResource Icon.Attach}" Width="16" Height="16" />
                   <TextBlock Text="{Binding Label}" VerticalAlignment="Center" MaxWidth="240" TextTrimming="CharacterEllipsis" />
@@ -128,23 +160,23 @@
           <RadioButton x:Name="HtmlRadio" GroupName="BodyFormat" Content="{loc:Loc Compose_FormatHtml}"
                        IsChecked="{Binding FormatAsHtml, Mode=TwoWay}" VerticalAlignment="Center"
                        ToolTip.Tip="{loc:Loc Compose_FormatHtmlTip}" />
-          <Border Width="1" Margin="4,4" Background="{DynamicResource Brush.Border}" />
-          <Button x:Name="BoldButton" Classes="icon" Padding="8,4" MinWidth="32" Content="B" FontWeight="Bold"
+          <Border Width="1" Margin="4,4" Background="{DynamicResource Brush.BorderStrong}" />
+          <Button x:Name="BoldButton" Classes="icon fmt" Content="B" FontWeight="Bold"
                   IsEnabled="{Binding CanFormat}" Click="OnBold"
                   ToolTip.Tip="{loc:Loc Compose_Bold}" AutomationProperties.Name="{loc:Loc Compose_Bold}" />
-          <Button x:Name="ItalicButton" Classes="icon" Padding="8,4" MinWidth="32" Content="I" FontStyle="Italic"
+          <Button x:Name="ItalicButton" Classes="icon fmt" Content="I" FontStyle="Italic"
                   IsEnabled="{Binding CanFormat}" Click="OnItalic"
                   ToolTip.Tip="{loc:Loc Compose_Italic}" AutomationProperties.Name="{loc:Loc Compose_Italic}" />
-          <Button x:Name="BulletButton" Classes="icon" Padding="8,4" MinWidth="32" Content="•"
+          <Button x:Name="BulletButton" Classes="icon fmt" Content="•"
                   IsEnabled="{Binding CanFormat}" Click="OnBulletList"
                   ToolTip.Tip="{loc:Loc Compose_BulletList}" AutomationProperties.Name="{loc:Loc Compose_BulletList}" />
-          <Button x:Name="NumberButton" Classes="icon" Padding="8,4" MinWidth="32" Content="1."
+          <Button x:Name="NumberButton" Classes="icon fmt" Content="1."
                   IsEnabled="{Binding CanFormat}" Click="OnNumberList"
                   ToolTip.Tip="{loc:Loc Compose_NumberList}" AutomationProperties.Name="{loc:Loc Compose_NumberList}" />
-          <Button x:Name="QuoteButton" Classes="icon" Padding="8,4" MinWidth="32" Content="&gt;"
+          <Button x:Name="QuoteButton" Classes="icon fmt" Content="&gt;"
                   IsEnabled="{Binding CanFormat}" Click="OnQuote"
                   ToolTip.Tip="{loc:Loc Compose_Quote}" AutomationProperties.Name="{loc:Loc Compose_Quote}" />
-          <Button x:Name="CodeButton" Classes="icon" Padding="8,4" MinWidth="32" Content="&lt;/&gt;" FontFamily="{DynamicResource Font.Mono}"
+          <Button x:Name="CodeButton" Classes="icon fmt" Content="&lt;/&gt;" FontFamily="{DynamicResource Font.Mono}"
                   IsEnabled="{Binding CanFormat}" Click="OnCode"
                   ToolTip.Tip="{loc:Loc Compose_Code}" AutomationProperties.Name="{loc:Loc Compose_Code}" />
         </StackPanel>
@@ -154,7 +186,7 @@
                    IsVisible="{Binding !FormatAsHtml}" />
           <!-- A rich text editor in the platform web view; it replaces the text box while the message is written as HTML. -->
           <Border IsVisible="{Binding FormatAsHtml}" Padding="2" CornerRadius="8" BorderThickness="1"
-                  BorderBrush="{DynamicResource Brush.Border}">
+                  BorderBrush="{DynamicResource Brush.BorderStrong}">
             <ctl:HtmlEditorView x:Name="HtmlEditor" Request="{Binding EditorRequest}" IsVisible="{Binding FormatAsHtml}" />
           </Border>
         </Grid>

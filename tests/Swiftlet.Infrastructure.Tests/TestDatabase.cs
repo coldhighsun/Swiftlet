@@ -294,6 +294,15 @@ public sealed class TestDatabase : IAsyncDisposable
     }
 
     /// <summary>
+    /// Creates a local draft repository on the shared global context.
+    /// </summary>
+    /// <returns>The repository.</returns>
+    internal LocalDraftRepository CreateLocalDraftRepository()
+    {
+        return new LocalDraftRepository(Context);
+    }
+
+    /// <summary>
     /// Gets the shared context of one account's database (the one the repositories of this instance track).
     /// </summary>
     /// <param name="accountId">The account identifier.</param>

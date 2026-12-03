@@ -149,6 +149,21 @@ internal sealed class FakeImapConnection(FakeImapSession server) : IImapSession
     }
 
     /// <inheritdoc />
+    public Task<DraftReference?> SaveDraftAsync(
+        ReadOnlyMemory<byte> rfc822,
+        DraftReference? previous,
+        CancellationToken cancellationToken = default)
+    {
+        return server.SaveDraftAsync(rfc822, previous, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task DiscardDraftAsync(DraftReference draft, CancellationToken cancellationToken = default)
+    {
+        return server.DiscardDraftAsync(draft, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public ValueTask DisposeAsync()
     {
         Disposed = true;

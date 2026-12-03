@@ -391,6 +391,28 @@ internal sealed class FakeDialogService : IDialogService
     }
 
     /// <inheritdoc />
+    public event EventHandler? ComposeClosed;
+
+    /// <summary>
+    /// Raises <see cref="ComposeClosed"/>, as a closing compose window does.
+    /// </summary>
+    public void CloseCompose()
+    {
+        ComposeClosed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Gets the identifiers of local drafts that count as open in a compose window.
+    /// </summary>
+    public HashSet<Guid> OpenLocalDrafts { get; } = [];
+
+    /// <inheritdoc />
+    public bool IsLocalDraftOpen(Guid id)
+    {
+        return OpenLocalDrafts.Contains(id);
+    }
+
+    /// <inheritdoc />
     public Task ShowComposeAsync(IReadOnlyList<MailAccount> accounts, ComposeRequest request)
     {
         ComposeRequests.Add(request);

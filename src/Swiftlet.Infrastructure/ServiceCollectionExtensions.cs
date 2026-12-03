@@ -7,6 +7,7 @@ using Swiftlet.Application.Logging;
 using Swiftlet.Domain.Accounts;
 using Swiftlet.Domain.Contacts;
 using Swiftlet.Domain.Folders;
+using Swiftlet.Domain.Drafts;
 using Swiftlet.Domain.Labels;
 using Swiftlet.Domain.Messages;
 using Swiftlet.Infrastructure.Ai;
@@ -62,6 +63,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMessageRepository, MessageRepository>();
         services.AddScoped<ILabelRepository, LabelRepository>();
         services.AddScoped<IContactRepository, ContactRepository>();
+        services.AddScoped<ILocalDraftRepository, LocalDraftRepository>();
         services.AddSingleton<IRemoteImageRules, RemoteImageRuleStore>();
 
         services.AddSingleton<ISecretStore>(sp => PlatformSecretStore.Create(dataDirectory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Swiftlet.Secrets")));

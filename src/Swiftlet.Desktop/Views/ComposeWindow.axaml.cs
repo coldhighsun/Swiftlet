@@ -1,5 +1,8 @@
 using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Swiftlet.Desktop.ViewModels.Ai;
@@ -28,6 +31,26 @@ public partial class ComposeWindow : Window
     private ComposeAssistViewModel? _assist;
 
     /// <summary>
+    /// How often the draft is saved while the content changes.
+    /// </summary>
+    private static readonly TimeSpan AutoSaveInterval = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Runs the draft saves.
+    /// </summary>
+    private readonly DispatcherTimer _autoSaveTimer;
+
+    /// <summary>
+    /// Whether the draft was saved while closing, so the next close goes through.
+    /// </summary>
+    private bool _flushed;
+
+    /// <summary>
+    /// Whether closing already failed to save the draft once; the next close then goes through anyway.
+    /// </summary>
+    private bool _flushFailedOnce;
+
+    /// <summary>
     /// The view model being followed, if any.
     /// </summary>
     private ComposeViewModel? _viewModel;
@@ -39,6 +62,130 @@ public partial class ComposeWindow : Window
     {
         InitializeComponent();
         _minHeight = MinHeight;
+
+        // The drag events only bubble (a tunnelling handler is never called for them), and the text boxes inside the card
+        // take drags for themselves and mark them handled, hence also handled events.
+        const RoutingStrategies Bubble = RoutingStrategies.Bubble;
+        AddHandler(DragDrop.DragOverEvent, OnFileDragOver, Bubble, handledEventsToo: true);
+        AddHandler(DragDrop.DragLeaveEvent, OnFileDragLeave, Bubble, handledEventsToo: true);
+        AddHandler(DragDrop.DropEvent, OnFileDrop, Bubble, handledEventsToo: true);
+        _autoSaveTimer = new DispatcherTimer { Interval = AutoSaveInterval };
+        _autoSaveTimer.Tick += OnAutoSaveTick;
+    }
+
+    /// <inheritdoc />
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        _autoSaveTimer.Start();
+    }
+
+    /// <summary>
+    /// Saves the draft when the content changed since the last save.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private async void OnAutoSaveTick(object? sender, EventArgs e)
+    {
+        if (_viewModel is not null)
+        {
+            await _viewModel.AutoSaveDraftAsync();
+        }
+    }
+
+    /// <summary>
+    /// Saves the draft before the window closes. The close is held back while it is saved, and goes on once it is.
+    /// </summary>
+    /// <param name="e">The event arguments.</param>
+    protected override async void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        _autoSaveTimer.Stop();
+        if (e.Cancel || _flushed || _viewModel is not { HasUnsavedDraft: true } viewModel)
+        {
+            return;
+        }
+
+        if (_flushFailedOnce)
+        {
+            // The save failed before and the user closes again: leave without a draft.
+            return;
+        }
+
+        e.Cancel = true;
+        if (await viewModel.FlushDraftAsync())
+        {
+            _flushed = true;
+            Close();
+        }
+        else
+        {
+            // Keeping the window open lets the user see the failure and copy the text; closing again goes through.
+            _flushFailedOnce = true;
+            _autoSaveTimer.Start();
+        }
+    }
+
+    /// <summary>
+    /// Accepts files dragged over the window and outlines the message card to show where they land.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnFileDragOver(object? sender, DragEventArgs e)
+    {
+        if (HasFiles(e))
+        {
+            // The effect has to be one the drag source allows: Explorer offers only a link for some items, and answering
+            // with another effect makes the drop impossible.
+            var allowed = e.DragEffects;
+            e.DragEffects = allowed.HasFlag(DragDropEffects.Copy)
+                ? DragDropEffects.Copy
+                : allowed.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : allowed & DragDropEffects.Move;
+            // A style class paints the outline, so the accent brush is resolved for the current theme by the style.
+            Card.Classes.Set("dropTarget", true);
+
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Tells whether a drag carries files. Asking for the files is the reliable test: the format list of a system drag is
+    /// not always reported as <see cref="DataFormat.File"/>.
+    /// </summary>
+    /// <param name="e">The event arguments.</param>
+    /// <returns><see langword="true"/> if there is at least one file.</returns>
+    private static bool HasFiles(DragEventArgs e)
+    {
+        return e.DataTransfer.Contains(DataFormat.File) || e.DataTransfer.TryGetFiles() is { Length: > 0 };
+    }
+
+    /// <summary>
+    /// Removes the outline when the drag leaves the window.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnFileDragLeave(object? sender, DragEventArgs e)
+    {
+        Card.Classes.Set("dropTarget", false);
+    }
+
+    /// <summary>
+    /// Adds the dropped files as attachments.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnFileDrop(object? sender, DragEventArgs e)
+    {
+        Card.Classes.Set("dropTarget", false);
+        var files = e.DataTransfer.TryGetFiles();
+        if (files is null || _viewModel is null)
+        {
+            return;
+        }
+
+        // Items without a local path (for example virtual files) cannot be read from disk; the view model refuses them.
+        _viewModel.AddAttachmentPaths(files.Select(f => f.TryGetLocalPath()));
+        e.Handled = true;
     }
 
     /// <inheritdoc />

@@ -15,22 +15,26 @@ internal static class OutgoingMimeBuilder
     /// </summary>
     /// <param name="account">The sending account.</param>
     /// <param name="outgoing">The composed message.</param>
+    /// <param name="draft">
+    /// Whether the message is a draft: it may then lack recipients, and addresses that cannot be parsed yet (half typed)
+    /// are left out instead of failing.
+    /// </param>
     /// <returns>The MIME message.</returns>
-    public static MimeMessage Build(MailAccount account, OutgoingMessage outgoing)
+    public static MimeMessage Build(MailAccount account, OutgoingMessage outgoing, bool draft = false)
     {
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(outgoing);
 
-        if (outgoing.To.Count + outgoing.Cc.Count + outgoing.Bcc.Count == 0)
+        if (!draft && outgoing.To.Count + outgoing.Cc.Count + outgoing.Bcc.Count == 0)
         {
             throw new ArgumentException("At least one recipient is required.", nameof(outgoing));
         }
 
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(account.DisplayName, account.EmailAddress));
-        message.To.AddRange(outgoing.To.Select(MailboxAddress.Parse));
-        message.Cc.AddRange(outgoing.Cc.Select(MailboxAddress.Parse));
-        message.Bcc.AddRange(outgoing.Bcc.Select(MailboxAddress.Parse));
+        message.To.AddRange(ParseAddresses(outgoing.To, draft));
+        message.Cc.AddRange(ParseAddresses(outgoing.Cc, draft));
+        message.Bcc.AddRange(ParseAddresses(outgoing.Bcc, draft));
         message.Subject = outgoing.Subject;
         message.MessageId = MimeUtils.GenerateMessageId();
         if (!string.IsNullOrWhiteSpace(outgoing.InReplyTo))
@@ -51,5 +55,26 @@ internal static class OutgoingMimeBuilder
 
         message.Body = body.ToMessageBody();
         return message;
+    }
+
+    /// <summary>
+    /// Parses recipient addresses.
+    /// </summary>
+    /// <param name="addresses">The addresses as typed.</param>
+    /// <param name="lenient">Whether to skip addresses that cannot be parsed instead of throwing.</param>
+    /// <returns>The parsed addresses.</returns>
+    private static IEnumerable<MailboxAddress> ParseAddresses(IEnumerable<string> addresses, bool lenient)
+    {
+        foreach (var address in addresses)
+        {
+            if (!lenient)
+            {
+                yield return MailboxAddress.Parse(address);
+            }
+            else if (MailboxAddress.TryParse(address, out var parsed))
+            {
+                yield return parsed;
+            }
+        }
     }
 }

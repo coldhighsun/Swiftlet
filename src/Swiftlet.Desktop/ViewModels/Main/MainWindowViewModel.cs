@@ -9,6 +9,7 @@ using Swiftlet.Application.Labels;
 using Swiftlet.Application.Logging;
 using Swiftlet.Application.Messages;
 using Swiftlet.Application.Queries;
+using Swiftlet.Application.Sending;
 using Swiftlet.Application.Sync;
 using Swiftlet.Desktop.Formatting;
 using Swiftlet.Desktop.Localization;
@@ -298,6 +299,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StatusText = string.Empty;
         UnifiedInbox = new UnifiedInboxNodeViewModel(localizer);
         TreeRoots.Add(UnifiedInbox);
+        LocalDraftsNode = new LocalDraftsNodeViewModel(localizer);
+        dialogs.ComposeClosed += OnComposeClosed;
         localizer.LanguageChanged += (_, _) => RefreshLanguage();
         _syncEvents.AccountSynced += OnAccountSynced;
         _syncEvents.BackfillProgressed += OnBackfillProgressed;
@@ -330,6 +333,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _disposed = true;
         }
 
+        _dialogs.ComposeClosed -= OnComposeClosed;
         _syncEvents.AccountSynced -= OnAccountSynced;
         _syncEvents.BackfillProgressed -= OnBackfillProgressed;
         _syncEvents.DeletionProgressed -= OnDeletionProgressed;
@@ -754,9 +758,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsLabelsPageShown => LabelsPage is not null;
 
     /// <summary>
-    /// Gets a value indicating whether a page replaces the message list and the reading pane: the account or labels page.
+    /// Gets the "Local drafts" node; it is in the tree only while there are local drafts.
     /// </summary>
-    public bool IsInfoPageShown => AccountPage is not null || LabelsPage is not null;
+    public LocalDraftsNodeViewModel LocalDraftsNode { get; }
+
+    /// <summary>
+    /// Gets or sets the page of the "Local drafts" node, which takes the place of the message list and the reading pane;
+    /// <see langword="null"/> unless that node is selected.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLocalDraftsPageShown))]
+    [NotifyPropertyChangedFor(nameof(IsInfoPageShown))]
+    public partial LocalDraftsPageViewModel? LocalDraftsPage { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the local drafts page is shown.
+    /// </summary>
+    public bool IsLocalDraftsPageShown => LocalDraftsPage is not null;
+
+    /// <summary>
+    /// Gets a value indicating whether a page replaces the message list and the reading pane: the account, labels or
+    /// local drafts page.
+    /// </summary>
+    public bool IsInfoPageShown => AccountPage is not null || LabelsPage is not null || LocalDraftsPage is not null;
 
     /// <summary>
     /// Gets or sets the selected message.
@@ -2270,6 +2294,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void RefreshLanguage()
     {
         UnifiedInbox.RefreshLanguage();
+        LocalDraftsNode.RefreshLanguage();
         _labelSection?.SetTitle(_localizer["Labels_TreeHeader"]);
         foreach (var folder in Accounts.SelectMany(a => a.Folders))
         {
@@ -2758,6 +2783,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         ApplyStoredAccountOrder();
+        await RefreshLocalDraftsQuietlyAsync();
         await ReloadLabelsAsync();
 
         // An account may have been renamed, added or removed.
@@ -3031,6 +3057,149 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void StartLabelStatsRefresh()
     {
         _unreadTask = Task.WhenAll(_unreadTask, RefreshLabelStatsAsync());
+    }
+
+    /// <summary>
+    /// Refreshes the list of local drafts after a compose window closed, which may have saved or removed one.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnComposeClosed(object? sender, EventArgs e)
+    {
+        _ = GuardedAsync("Error_LocalDrafts", RefreshLocalDraftsAsync);
+    }
+
+    /// <summary>
+    /// Refreshes the "Local drafts" node as part of a reload of the accounts. A failure is only logged: the drafts are a side
+    /// feature, and the accounts and their mail must still show.
+    /// </summary>
+    /// <returns>A task that completes when the node is up to date or refreshing failed.</returns>
+    private async Task RefreshLocalDraftsQuietlyAsync()
+    {
+        try
+        {
+            await RefreshLocalDraftsAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "The local drafts could not be counted.");
+        }
+    }
+
+    /// <summary>
+    /// Updates the "Local drafts" node: it appears in the tree while any account has a local draft, and goes when the last
+    /// one is gone. A shown page is reloaded.
+    /// </summary>
+    /// <returns>A task that completes when the node and the page are up to date.</returns>
+    private async Task RefreshLocalDraftsAsync()
+    {
+        var counts = await _dispatcher.SendAsync(new GetLocalDraftCountsQuery());
+        var total = Accounts.Sum(a => counts.GetValueOrDefault(a.Account.Id));
+        LocalDraftsNode.Count = total;
+        if (total == 0)
+        {
+            if (TreeRoots.Remove(LocalDraftsNode) || SelectedNode == LocalDraftsNode)
+            {
+                if (SelectedNode == LocalDraftsNode)
+                {
+                    SelectedNode = UnifiedInbox;
+                }
+            }
+
+            LocalDraftsPage = null;
+            return;
+        }
+
+        if (!TreeRoots.Contains(LocalDraftsNode))
+        {
+            // Right below the last account, above the labels.
+            var lastAccount = TreeRoots.Select((n, i) => (n, i)).LastOrDefault(t => t.n is AccountNodeViewModel);
+            TreeRoots.Insert(lastAccount.n is null ? 1 : lastAccount.i + 1, LocalDraftsNode);
+        }
+
+        if (LocalDraftsPage is not null)
+        {
+            await LoadLocalDraftsPageAsync(LocalDraftsPage);
+        }
+    }
+
+    /// <summary>
+    /// Shows the page of the "Local drafts" node and loads its drafts.
+    /// </summary>
+    /// <returns>A task that completes when the drafts are listed.</returns>
+    private async Task ShowLocalDraftsPageAsync()
+    {
+        var page = LocalDraftsPage ??= new LocalDraftsPageViewModel(_localizer, OpenLocalDraftAsync, DeleteLocalDraftAsync);
+        await LoadLocalDraftsPageAsync(page);
+    }
+
+    /// <summary>
+    /// Lists the local drafts of every account on the page.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <returns>A task that completes when the drafts are listed.</returns>
+    private async Task LoadLocalDraftsPageAsync(LocalDraftsPageViewModel page)
+    {
+        var drafts = new List<Swiftlet.Domain.Drafts.LocalDraftSummary>();
+        foreach (var account in Accounts.ToList())
+        {
+            drafts.AddRange(await _dispatcher.SendAsync(new GetLocalDraftsQuery(account.Account.Id)));
+        }
+
+        page.Load(drafts, Accounts, _timeProvider.GetLocalNow());
+    }
+
+    /// <summary>
+    /// Opens a local draft in a compose window to continue writing it.
+    /// </summary>
+    /// <param name="row">The draft.</param>
+    /// <returns>A task that completes when the window was opened.</returns>
+    private async Task OpenLocalDraftAsync(LocalDraftRow row)
+    {
+        await GuardedAsync("Error_LocalDrafts", async () =>
+        {
+            var content = await _dispatcher.SendAsync(new GetLocalDraftQuery(row.Id));
+            if (content is null)
+            {
+                // Deleted elsewhere in the meantime.
+                await RefreshLocalDraftsAsync();
+                return;
+            }
+
+            await _dialogs.ShowComposeAsync(
+                _accounts,
+                new ComposeRequest(ComposeMode.New, content.AccountId, string.Empty, string.Empty, string.Empty, null, Draft: content));
+        });
+    }
+
+    /// <summary>
+    /// Deletes a local draft after the user confirmed.
+    /// </summary>
+    /// <param name="row">The draft.</param>
+    /// <returns>A task that completes when the draft was deleted or the user declined.</returns>
+    private async Task DeleteLocalDraftAsync(LocalDraftRow row)
+    {
+        if (_dialogs.IsLocalDraftOpen(row.Id))
+        {
+            // The open window would save it again at the next tick.
+            StatusText = _localizer["LocalDrafts_OpenInWindow"];
+            return;
+        }
+
+        var confirmed = await _dialogs.ConfirmAsync(
+            _localizer["LocalDrafts_DeleteTitle"],
+            _localizer.Format("LocalDrafts_DeleteMessage", row.Subject),
+            _localizer["LocalDrafts_Delete"]);
+        if (!confirmed)
+        {
+            return;
+        }
+
+        await GuardedAsync("Error_LocalDrafts", async () =>
+        {
+            await _dispatcher.SendAsync(new DiscardDraftCommand(row.AccountId, DraftReference.ForLocal(row.Id)));
+            await RefreshLocalDraftsAsync();
+        });
     }
 
     /// <summary>
@@ -3358,6 +3527,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             LabelsPage = null;
         }
 
+        if (node is not LocalDraftsNodeViewModel)
+        {
+            LocalDraftsPage = null;
+        }
+
         if (node is not (FolderNodeViewModel or UnifiedInboxNodeViewModel or LabelNodeViewModel))
         {
             _hasMore = false;
@@ -3370,6 +3544,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             else if (node is LabelSectionNodeViewModel section)
             {
                 ShowLabelsPage(section);
+            }
+            else if (node is LocalDraftsNodeViewModel)
+            {
+                await GuardedAsync("Error_LocalDrafts", ShowLocalDraftsPageAsync);
             }
 
             return;
