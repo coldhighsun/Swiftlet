@@ -142,6 +142,23 @@ public static class SqliteSchemaInitializer
         await EnsureColorColumnAsync(context, cancellationToken);
         await EnsureTrashRetentionColumnsAsync(context, cancellationToken);
         await EnsureLabelSortOrderColumnAsync(context, cancellationToken);
+        await EnsureSignatureColumnAsync(context, cancellationToken);
+    }
+
+    /// <summary>
+    /// Adds the <c>Signature</c> column to an Accounts table created by an earlier version; does nothing when it
+    /// exists. Existing accounts get no value, so their mail has no signature.
+    /// </summary>
+    /// <param name="context">The global database context.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the column exists.</returns>
+    private static async Task EnsureSignatureColumnAsync(GlobalDbContext context, CancellationToken cancellationToken)
+    {
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Accounts') WHERE name = 'Signature'",
+            "ALTER TABLE Accounts ADD COLUMN Signature TEXT NULL;",
+            cancellationToken);
     }
 
     /// <summary>

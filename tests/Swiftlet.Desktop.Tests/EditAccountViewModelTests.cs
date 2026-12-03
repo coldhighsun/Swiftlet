@@ -45,6 +45,29 @@ public class EditAccountViewModelTests
     }
 
     [Fact]
+    public async Task SaveAsync_Signature_SendsOnlyAChangeAndBlankMeansNone()
+    {
+        var dispatcher = new FakeDispatcher();
+        dispatcher.On<UpdateAccountCommand>(_ => new UpdateAccountResult(false));
+        var account = TestData.Account();
+        account.ChangeSignature("Best,\nMe");
+        var viewModel = Create(dispatcher, account);
+        var loaded = viewModel.Signature;
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+        viewModel.Signature = "New";
+        await viewModel.SaveCommand.ExecuteAsync(null);
+        viewModel.Signature = "   ";
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        loaded.Should().Be("Best,\nMe");
+        var sent = dispatcher.Sent<UpdateAccountCommand>();
+        sent[0].Signature.Should().BeNull("an unchanged signature is kept");
+        sent[1].Signature.Should().Be("New");
+        sent[2].Signature.Should().Be("   ", "a blank signature removes it");
+    }
+
+    [Fact]
     public async Task SaveAsync_PasswordAccount_SendsEverySettingAndClosesWithTheResult()
     {
         var dispatcher = new FakeDispatcher();

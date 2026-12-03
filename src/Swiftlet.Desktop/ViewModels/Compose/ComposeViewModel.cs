@@ -161,6 +161,21 @@ public sealed partial class ComposeViewModel : ObservableObject
     private bool _draftFinished;
 
     /// <summary>
+    /// The quote the window was opened with; empty for a new message.
+    /// </summary>
+    private readonly string _quote;
+
+    /// <summary>
+    /// The signature block the window put into the body, or an empty string; it follows the sending account.
+    /// </summary>
+    private string _signatureBlock = string.Empty;
+
+    /// <summary>
+    /// Whether a change of the sending account swaps the signature; off while the window is being built.
+    /// </summary>
+    private bool _tracksSignature;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="ComposeViewModel"/> class.
     /// </summary>
     /// <param name="dispatcher">The request dispatcher.</param>
@@ -189,6 +204,7 @@ public sealed partial class ComposeViewModel : ObservableObject
         _dialogs = dialogs;
         _localizer = localizer;
         _inReplyTo = request.InReplyTo;
+        _quote = request.Quote;
         _logger = logger;
         _nameOrder = nameOrder;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -211,6 +227,15 @@ public sealed partial class ComposeViewModel : ObservableObject
         if (request.Draft is { } draft)
         {
             Resume(draft);
+
+            // A draft whose body holds no signature of its account is left as the user wrote it.
+            _tracksSignature = _signatureBlock.Length > 0;
+        }
+        else
+        {
+            // Added before the baseline is taken, so that an untouched signature is not an unsaved change.
+            ApplySignature(SelectedAccount);
+            _tracksSignature = true;
         }
 
         _baselineSnapshot = Snapshot(null);
@@ -220,7 +245,42 @@ public sealed partial class ComposeViewModel : ObservableObject
                 ? ((Guid, Guid)?)(account, message)
                 : null;
             Assist = new ComposeAssistViewModel(
-                dispatcher, localizer, () => Body, text => Body = text, request.Quote, source, logger);
+                dispatcher, localizer, () => Body, text => Body = text, request.Quote, source, logger, () => _signatureBlock);
+        }
+    }
+
+    /// <summary>
+    /// Puts the signature of an account into the body, replacing the one this window added earlier. Nothing changes
+    /// when the user removed or edited that signature, or while the body lives in the HTML editor.
+    /// </summary>
+    /// <param name="account">The sending account.</param>
+    private void ApplySignature(MailAccount? account)
+    {
+        var block = SignatureText.Block(account?.Signature);
+        if (block == _signatureBlock || FormatAsHtml)
+        {
+            return;
+        }
+
+        var parts = ComposeBodyParts.Split(Body, _quote, _signatureBlock);
+        if (_signatureBlock.Length > 0 && parts.Signature.Length == 0)
+        {
+            return;
+        }
+
+        Body = ComposeBodyParts.Join(parts.Own, parts.Quote, block);
+        _signatureBlock = block;
+    }
+
+    /// <summary>
+    /// Swaps the signature when the sending account changes.
+    /// </summary>
+    /// <param name="value">The new sending account.</param>
+    partial void OnSelectedAccountChanged(MailAccount? value)
+    {
+        if (_tracksSignature)
+        {
+            ApplySignature(value);
         }
     }
 
@@ -521,6 +581,12 @@ public sealed partial class ComposeViewModel : ObservableObject
                 _savedHtml = content.Html;
                 _savedText = content.Text;
                 Body = content.Text;
+
+                // The sender may have changed while the editor was in use, which could not swap the signature then.
+                if (_tracksSignature)
+                {
+                    ApplySignature(SelectedAccount);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -561,6 +627,7 @@ public sealed partial class ComposeViewModel : ObservableObject
         IsCcBccShown = Cc.Length > 0 || Bcc.Length > 0;
         Subject = message.Subject;
         Body = message.TextBody;
+        RecognizeSignature();
         _inReplyTo = message.InReplyTo;
         _draft = DraftReference.ForLocal(draft.Id);
         _draftAccountId = draft.AccountId;
@@ -885,7 +952,31 @@ public sealed partial class ComposeViewModel : ObservableObject
     {
         return string.IsNullOrWhiteSpace(To) && string.IsNullOrWhiteSpace(Cc) && string.IsNullOrWhiteSpace(Bcc)
             && string.IsNullOrWhiteSpace(Subject) && Attachments.Count == 0
-            && string.IsNullOrWhiteSpace(html?.Text ?? Body);
+            && string.IsNullOrWhiteSpace(WithoutSignature(html?.Text ?? Body));
+    }
+
+    /// <summary>
+    /// Removes the signature the window added from a text, so a message holding nothing else counts as empty.
+    /// </summary>
+    /// <param name="text">The body.</param>
+    /// <returns>The text without the signature block; unchanged if it holds none.</returns>
+    private string WithoutSignature(string text)
+    {
+        var parts = ComposeBodyParts.Split(text, _quote, _signatureBlock);
+        return parts.Signature.Length == 0 ? text : ComposeBodyParts.Join(parts.Own, parts.Quote);
+    }
+
+    /// <summary>
+    /// Remembers the signature block of the sending account when a resumed draft already ends with it, so a later change
+    /// of the sender swaps it like in a new window.
+    /// </summary>
+    private void RecognizeSignature()
+    {
+        var block = SignatureText.Block(SelectedAccount?.Signature);
+        if (block.Length > 0 && ComposeBodyParts.Split(Body, _quote, block).Signature.Length > 0)
+        {
+            _signatureBlock = block;
+        }
     }
 
     /// <summary>

@@ -125,6 +125,8 @@
   <data name="Status_ArchiveQueued" xml:space="preserve"><value>Archiving {0} message(s) in the background</value></data>
   <data name="Error_ArchiveMessage" xml:space="preserve"><value>Failed to archive message</value></data>
   <data name="EditAccount_ArchiveFolder" xml:space="preserve"><value>Archive folder</value></data>
+  <data name="EditAccount_Signature" xml:space="preserve"><value>Signature</value></data>
+  <data name="EditAccount_SignatureHint" xml:space="preserve"><value>Plain text, added below your text in new messages, replies and forwards (up to 2000 characters).</value></data>
   <data name="EditAccount_ArchiveAutomatic" xml:space="preserve"><value>Automatic ({0})</value></data>
   <data name="EditAccount_ArchiveAutomaticNone" xml:space="preserve"><value>Automatic (no archive folder found)</value></data>
   <data name="EditAccount_ArchiveMissing" xml:space="preserve"><value>{0} (not found)</value></data>

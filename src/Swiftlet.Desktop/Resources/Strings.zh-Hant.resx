@@ -125,6 +125,8 @@
   <data name="Status_ArchiveQueued" xml:space="preserve"><value>正在後臺歸檔 {0} 封郵件</value></data>
   <data name="Error_ArchiveMessage" xml:space="preserve"><value>歸檔郵件失敗</value></data>
   <data name="EditAccount_ArchiveFolder" xml:space="preserve"><value>歸檔資料夾</value></data>
+  <data name="EditAccount_Signature" xml:space="preserve"><value>簽名檔</value></data>
+  <data name="EditAccount_SignatureHint" xml:space="preserve"><value>純文字，會加在新郵件、回覆和轉寄的內文下方（最多 2000 個字元）。</value></data>
   <data name="EditAccount_ArchiveAutomatic" xml:space="preserve"><value>自動（{0}）</value></data>
   <data name="EditAccount_ArchiveAutomaticNone" xml:space="preserve"><value>自動（未找到歸檔資料夾）</value></data>
   <data name="EditAccount_ArchiveMissing" xml:space="preserve"><value>{0}（未找到）</value></data>
