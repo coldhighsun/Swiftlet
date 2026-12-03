@@ -12,6 +12,7 @@
       <SolidColorBrush x:Key="Brush.SidebarBg">#EEF2F5</SolidColorBrush>
       <SolidColorBrush x:Key="Brush.Surface">#FFFFFF</SolidColorBrush>
       <SolidColorBrush x:Key="Brush.Border">#DDE3E8</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.BorderStrong">#B4BEC8</SolidColorBrush>
       <SolidColorBrush x:Key="Brush.TextPrimary">#16212B</SolidColorBrush>
       <SolidColorBrush x:Key="Brush.TextSecondary">#55636F</SolidColorBrush>
       <SolidColorBrush x:Key="Brush.Danger">#C0392B</SolidColorBrush>
@@ -28,6 +29,7 @@
       <SolidColorBrush x:Key="Brush.SidebarBg">#161C22</SolidColorBrush>
       <SolidColorBrush x:Key="Brush.Surface">#1B232B</SolidColorBrush>
       <SolidColorBrush x:Key="Brush.Border">#2B3640</SolidColorBrush>
+      <SolidColorBrush x:Key="Brush.BorderStrong">#3A4753</SolidColorBrush>
       <SolidColorBrush x:Key="Brush.TextPrimary">#E6EDF2</SolidColorBrush>
       <SolidColorBrush x:Key="Brush.TextSecondary">#9AA9B5</SolidColorBrush>
       <SolidColorBrush x:Key="Brush.Danger">#FF7A6B</SolidColorBrush>

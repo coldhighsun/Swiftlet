@@ -397,14 +397,23 @@ public class DialogViewModelTests
     [Fact]
     public async Task RemoveCommand_Attachment_RemovesItFromList()
     {
-        var dialogs = new FakeDialogService();
-        dialogs.PickedFiles.Add(Path.Combine(Path.GetTempPath(), "does-not-need-to-exist.txt"));
-        var viewModel = CreateCompose(new FakeDispatcher(), dialogs);
-        await viewModel.AddAttachmentsCommand.ExecuteAsync(null);
+        var path = Path.Combine(Path.GetTempPath(), $"swiftlet-remove-{Guid.NewGuid():N}.txt");
+        await File.WriteAllTextAsync(path, "x", TestContext.Current.CancellationToken);
+        try
+        {
+            var dialogs = new FakeDialogService();
+            dialogs.PickedFiles.Add(path);
+            var viewModel = CreateCompose(new FakeDispatcher(), dialogs);
+            await viewModel.AddAttachmentsCommand.ExecuteAsync(null);
 
-        viewModel.Attachments[0].RemoveCommand.Execute(null);
+            viewModel.Attachments[0].RemoveCommand.Execute(null);
 
-        viewModel.Attachments.Should().BeEmpty();
+            viewModel.Attachments.Should().BeEmpty();
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>

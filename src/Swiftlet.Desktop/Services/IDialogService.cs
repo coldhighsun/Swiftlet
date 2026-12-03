@@ -1,3 +1,4 @@
+using Swiftlet.Application.Sending;
 using Swiftlet.Application.Accounts;
 using Swiftlet.Domain.Messages;
 using Swiftlet.Domain.Labels;
@@ -40,6 +41,7 @@ public enum ComposeMode
 /// <param name="InReplyTo">The Message-ID being replied to, if any.</param>
 /// <param name="Quote">The quoted or forwarded part at the end of the body, if any.</param>
 /// <param name="SourceMessageId">The message being replied to, owned by <paramref name="AccountId"/>, if any.</param>
+/// <param name="Draft">A local draft to continue writing; the other values are then ignored.</param>
 public sealed record ComposeRequest(
     ComposeMode Mode,
     Guid? AccountId,
@@ -48,7 +50,8 @@ public sealed record ComposeRequest(
     string Body,
     string? InReplyTo,
     string Quote = "",
-    Guid? SourceMessageId = null);
+    Guid? SourceMessageId = null,
+    LocalDraftContent? Draft = null);
 
 /// <summary>
 /// An address the contacts window is opened for.
@@ -77,6 +80,11 @@ public interface IDialogService
     /// <param name="okText">The text of the confirming button.</param>
     /// <returns><see langword="true"/> if the user confirmed.</returns>
     Task<bool> ConfirmAsync(string title, string message, string okText);
+
+    /// <summary>
+    /// Raised when a compose window has closed, so lists of drafts can be refreshed.
+    /// </summary>
+    event EventHandler? ComposeClosed;
 
     /// <summary>
     /// Shows the add-account dialog.
@@ -157,6 +165,13 @@ public interface IDialogService
     /// <param name="request">The initial values.</param>
     /// <returns>A task that completes when the window has been opened.</returns>
     Task ShowComposeAsync(IReadOnlyList<MailAccount> accounts, ComposeRequest request);
+
+    /// <summary>
+    /// Tells whether a compose window is open on a local draft.
+    /// </summary>
+    /// <param name="id">The identifier of the local draft.</param>
+    /// <returns><see langword="true"/> if a window writes that draft.</returns>
+    bool IsLocalDraftOpen(Guid id);
 
     /// <summary>
     /// Asks the user where to save a file.

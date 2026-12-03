@@ -333,6 +333,18 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
     /// <inheritdoc />
     public async Task ShowComposeAsync(IReadOnlyList<MailAccount> accounts, ComposeRequest request)
     {
+        if (request.Draft is { } draft && OpenDraftWindow(draft.Id) is { } open)
+        {
+            // Two windows on one draft would overwrite each other.
+            if (open.WindowState == WindowState.Minimized)
+            {
+                open.WindowState = WindowState.Normal;
+            }
+
+            open.Activate();
+            return;
+        }
+
         var viewModel = new ComposeViewModel(
             services.GetRequiredService<IRequestDispatcher>(),
             this,
@@ -344,10 +356,33 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
             services.GetService<IAiSettings>());
         var window = new ComposeWindow { DataContext = viewModel };
         viewModel.CloseRequested += (_, _) => window.Close();
-        window.Closed += (_, _) => viewModel.Assist?.Dispose();
+        window.Closed += (_, _) =>
+        {
+            viewModel.Assist?.Dispose();
+            ComposeClosed?.Invoke(this, EventArgs.Empty);
+        };
         window.Show();
         await viewModel.InitializeAsync();
     }
+
+    /// <inheritdoc />
+    public bool IsLocalDraftOpen(Guid id)
+    {
+        return OpenDraftWindow(id) is not null;
+    }
+
+    /// <summary>
+    /// Finds the compose window that writes a local draft.
+    /// </summary>
+    /// <param name="id">The identifier of the local draft.</param>
+    /// <returns>The window, or <see langword="null"/> if none is open on it.</returns>
+    private static ComposeWindow? OpenDraftWindow(Guid id)
+    {
+        return Lifetime?.Windows.OfType<ComposeWindow>().FirstOrDefault(w => (w.DataContext as ComposeViewModel)?.LocalDraftId == id);
+    }
+
+    /// <inheritdoc />
+    public event EventHandler? ComposeClosed;
 
     /// <inheritdoc />
     public async Task<string?> PickSavePathAsync(string suggestedFileName)

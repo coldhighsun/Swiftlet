@@ -182,4 +182,25 @@ public interface IImapSession : IAsyncDisposable
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><see langword="true"/> if a Sent folder was found and the message appended.</returns>
     Task<bool> AppendToSentAsync(ReadOnlyMemory<byte> rfc822, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Stores a draft in the Drafts folder, marked as a draft, and removes the version it replaces. The new version is added first,
+    /// so a failure never loses the draft; a failure to remove the old one leaves a duplicate.
+    /// </summary>
+    /// <param name="rfc822">The raw draft message.</param>
+    /// <param name="previous">The draft saved before, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The reference to the stored draft, or <see langword="null"/> if the server has no Drafts folder.</returns>
+    Task<DraftReference?> SaveDraftAsync(
+        ReadOnlyMemory<byte> rfc822,
+        DraftReference? previous,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Permanently deletes a draft saved earlier. A draft that is already gone is not an error.
+    /// </summary>
+    /// <param name="draft">The draft to delete.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the draft has been removed.</returns>
+    Task DiscardDraftAsync(DraftReference draft, CancellationToken cancellationToken = default);
 }

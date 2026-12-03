@@ -76,4 +76,33 @@ internal sealed class MailKitMailSender(
             logger.LogWarning(ex, "Message was sent but saving a copy to Sent failed for account {Account}.", account.EmailAddress);
         }
     }
+
+    /// <inheritdoc />
+    public async Task<DraftReference?> SaveDraftAsync(
+        MailAccount account,
+        OutgoingMessage message,
+        DraftReference? previous,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(message);
+
+        var mime = OutgoingMimeBuilder.Build(account, message, draft: true);
+        using var buffer = new MemoryStream();
+        await mime.WriteToAsync(buffer, cancellationToken);
+        await using var session = await imapFactory.ConnectAsync(account, cancellationToken);
+        var saved = await session.SaveDraftAsync(buffer.ToArray(), previous, cancellationToken);
+        logger.LogDebug("Saved a draft for account {Account}: {Stored}", account.EmailAddress, saved is not null);
+        return saved;
+    }
+
+    /// <inheritdoc />
+    public async Task DiscardDraftAsync(MailAccount account, DraftReference draft, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(draft);
+
+        await using var session = await imapFactory.ConnectAsync(account, cancellationToken);
+        await session.DiscardDraftAsync(draft, cancellationToken);
+    }
 }

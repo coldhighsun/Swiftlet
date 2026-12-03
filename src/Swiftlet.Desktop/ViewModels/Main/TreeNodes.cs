@@ -298,6 +298,38 @@ public sealed partial class UnifiedInboxNodeViewModel(ILocalizer localizer) : Ob
 }
 
 /// <summary>
+/// The tree node listing the drafts kept locally, for accounts whose server has no Drafts folder.
+/// </summary>
+/// <param name="localizer">The localizer used for the node name.</param>
+public sealed partial class LocalDraftsNodeViewModel(ILocalizer localizer) : ObservableObject
+{
+    /// <summary>
+    /// Gets or sets the number of local drafts.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CountText))]
+    public partial int Count { get; set; }
+
+    /// <summary>
+    /// Gets the badge text.
+    /// </summary>
+    public string CountText => UnreadBadge.Format(Count);
+
+    /// <summary>
+    /// Gets the text shown in the tree.
+    /// </summary>
+    public string Name => localizer["Folder_LocalDrafts"];
+
+    /// <summary>
+    /// Re-reads the name after the UI language changed.
+    /// </summary>
+    public void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(Name));
+    }
+}
+
+/// <summary>
 /// Common part of the nodes of the label tree: a path, children and a fold state that is remembered.
 /// </summary>
 /// <param name="path">The full path of the node; empty for the "Labels" section.</param>

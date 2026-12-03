@@ -334,6 +334,27 @@
   <data name="Empty_View" xml:space="preserve"><value>No messages here</value></data>
   <data name="Empty_Search" xml:space="preserve"><value>No messages match your search</value></data>
   <data name="Compose_RemoveAttachment" xml:space="preserve"><value>Remove attachment</value></data>
+  <data name="Compose_AttachmentMissing" xml:space="preserve"><value>{0} item(s) could not be attached (folders or files that no longer exist).</value></data>
+  <data name="Compose_DropFiles" xml:space="preserve"><value>Drop files here to attach them</value></data>
+  <data name="Compose_DraftSaved" xml:space="preserve"><value>Draft saved at {0}</value></data>
+  <data name="Compose_DraftFailed" xml:space="preserve"><value>The draft could not be saved</value></data>
+  <data name="Compose_DraftUnavailable" xml:space="preserve"><value>This account has no Drafts folder on the server, so drafts are not saved</value></data>
+  <data name="Compose_DiscardDraft" xml:space="preserve"><value>Discard draft</value></data>
+  <data name="Compose_DiscardTitle" xml:space="preserve"><value>Discard this message?</value></data>
+  <data name="Compose_DiscardMessage" xml:space="preserve"><value>The message and its saved draft will be deleted.</value></data>
+  <data name="Compose_DraftSavedLocal" xml:space="preserve"><value>Draft saved on this computer at {0}</value></data>
+  <data name="Folder_LocalDrafts" xml:space="preserve"><value>Local drafts</value></data>
+  <data name="LocalDrafts_Title" xml:space="preserve"><value>Local drafts</value></data>
+  <data name="LocalDrafts_Empty" xml:space="preserve"><value>No local drafts</value></data>
+  <data name="LocalDrafts_EmptyHint" xml:space="preserve"><value>Drafts of accounts whose server has no Drafts folder are kept here.</value></data>
+  <data name="LocalDrafts_Edit" xml:space="preserve"><value>Continue writing</value></data>
+  <data name="LocalDrafts_OpenInWindow" xml:space="preserve"><value>This draft is open in a compose window. Close that window first.</value></data>
+  <data name="LocalDrafts_Delete" xml:space="preserve"><value>Delete draft</value></data>
+  <data name="LocalDrafts_NoSubject" xml:space="preserve"><value>(no subject)</value></data>
+  <data name="LocalDrafts_NoRecipients" xml:space="preserve"><value>(no recipients)</value></data>
+  <data name="LocalDrafts_DeleteTitle" xml:space="preserve"><value>Delete this draft?</value></data>
+  <data name="LocalDrafts_DeleteMessage" xml:space="preserve"><value>The draft "{0}" will be deleted from this computer.</value></data>
+  <data name="Error_LocalDrafts" xml:space="preserve"><value>The local drafts could not be loaded or changed</value></data>
   <data name="Settings_CloseToTray" xml:space="preserve"><value>Keep running in the tray when the window is closed</value></data>
   <data name="Settings_CloseToTrayHint" xml:space="preserve"><value>Mail keeps synchronizing. Quit from the menu of the tray icon. Turn this off if your desktop shows no tray icons.</value></data>
   <data name="Settings_NewMailNotifications" xml:space="preserve"><value>Show a notification for new mail</value></data>

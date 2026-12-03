@@ -211,6 +211,17 @@
                   </DockPanel>
                 </Grid>
               </DataTemplate>
+              <DataTemplate DataType="main:LocalDraftsNodeViewModel">
+                <!-- The icon column is as wide as the account avatar, so the text lines up with the account names. -->
+                <Grid Classes="node" ColumnDefinitions="22,*">
+                  <PathIcon Data="{StaticResource Icon.Drafts}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <DockPanel Grid.Column="1" HorizontalAlignment="Left">
+                    <TextBlock DockPanel.Dock="Right" Classes="caption badge" Text="{Binding CountText}" Margin="8,0,0,0"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
+                </Grid>
+              </DataTemplate>
               <TreeDataTemplate DataType="main:LabelSectionNodeViewModel" ItemsSource="{Binding Children}">
                 <!-- The icon column is as wide as the account avatar, so the text lines up with the account names. -->
                 <Grid Classes="node" ColumnDefinitions="22,*" Background="Transparent">
@@ -608,6 +619,18 @@
           <ContentControl.ContentTemplate>
             <DataTemplate DataType="main:AccountPageViewModel">
               <views:AccountPage />
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+      </Border>
+
+      <!-- The list of local drafts, in the same place. -->
+      <Border x:Name="LocalDraftsPane" Classes="pane page" ctl:Entrance.Effect="Fade" Grid.Column="2" Grid.ColumnSpan="3"
+              IsVisible="{Binding IsLocalDraftsPageShown}">
+        <ContentControl Content="{Binding LocalDraftsPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+          <ContentControl.ContentTemplate>
+            <DataTemplate DataType="main:LocalDraftsPageViewModel">
+              <views:LocalDraftsPage />
             </DataTemplate>
           </ContentControl.ContentTemplate>
         </ContentControl>

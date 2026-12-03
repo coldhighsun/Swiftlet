@@ -76,6 +76,21 @@ internal sealed class FakeImapSession : IImapSession
     public List<byte[]> AppendedToSent { get; } = [];
 
     /// <summary>
+    /// Gets the drafts saved, each with the draft it replaced.
+    /// </summary>
+    public List<(byte[] Content, DraftReference? Previous)> SavedDrafts { get; } = [];
+
+    /// <summary>
+    /// Gets the drafts that were deleted.
+    /// </summary>
+    public List<DraftReference> DiscardedDrafts { get; } = [];
+
+    /// <summary>
+    /// Gets or sets the reference <see cref="SaveDraftAsync"/> answers with; <see langword="null"/> means the server has no Drafts folder.
+    /// </summary>
+    public DraftReference? DraftAnswer { get; set; } = new("Drafts", 1, 1);
+
+    /// <summary>
     /// Gets or sets a callback run inside <see cref="ListFoldersAsync"/>, to simulate concurrent changes before any folder is written.
     /// </summary>
     public Action? OnListFolders { get; set; }
@@ -607,6 +622,23 @@ internal sealed class FakeImapSession : IImapSession
         return Task.FromResult(true);
     }
 
+    /// <inheritdoc />
+    public Task<DraftReference?> SaveDraftAsync(
+        ReadOnlyMemory<byte> rfc822,
+        DraftReference? previous,
+        CancellationToken cancellationToken = default)
+    {
+        SavedDrafts.Add((rfc822.ToArray(), previous));
+        return Task.FromResult(DraftAnswer);
+    }
+
+    /// <inheritdoc />
+    public Task DiscardDraftAsync(DraftReference draft, CancellationToken cancellationToken = default)
+    {
+        DiscardedDrafts.Add(draft);
+        return Task.CompletedTask;
+    }
+
     /// <summary>
     /// Gets or sets a callback run inside <see cref="DisposeAsync"/>, to hold a caller while it closes the session.
     /// </summary>
@@ -700,6 +732,44 @@ internal sealed class RecordingMailSender : IMailSender
     /// Gets or sets the error every send fails with, if any.
     /// </summary>
     public Exception? Failure { get; set; }
+
+    /// <summary>
+    /// Gets the recorded draft saves with the draft each one replaced.
+    /// </summary>
+    public List<(MailAccount Account, OutgoingMessage Message, DraftReference? Previous)> Drafts { get; } = [];
+
+    /// <summary>
+    /// Gets the drafts that were deleted.
+    /// </summary>
+    public List<DraftReference> Discarded { get; } = [];
+
+    /// <summary>
+    /// Gets or sets the reference a draft save answers with; <see langword="null"/> means the server has no Drafts folder.
+    /// </summary>
+    public DraftReference? DraftAnswer { get; set; } = new("Drafts", 1, 1);
+
+    /// <inheritdoc />
+    public Task<DraftReference?> SaveDraftAsync(
+        MailAccount account,
+        OutgoingMessage message,
+        DraftReference? previous,
+        CancellationToken cancellationToken = default)
+    {
+        if (Failure is not null)
+        {
+            return Task.FromException<DraftReference?>(Failure);
+        }
+
+        Drafts.Add((account, message, previous));
+        return Task.FromResult(DraftAnswer);
+    }
+
+    /// <inheritdoc />
+    public Task DiscardDraftAsync(MailAccount account, DraftReference draft, CancellationToken cancellationToken = default)
+    {
+        Discarded.Add(draft);
+        return Task.CompletedTask;
+    }
 
     /// <inheritdoc />
     public Task SendAsync(

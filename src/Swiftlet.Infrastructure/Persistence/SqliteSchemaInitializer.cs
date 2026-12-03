@@ -55,6 +55,21 @@ public static class SqliteSchemaInitializer
         "CREATE TABLE IF NOT EXISTS RemoteImageRules (Rule TEXT NOT NULL PRIMARY KEY, AddedAt INTEGER NOT NULL);";
 
     /// <summary>
+    /// SQL creating the table of local drafts in a global store that predates it.
+    /// </summary>
+    private const string LocalDraftsTable = """
+        CREATE TABLE IF NOT EXISTS LocalDrafts (
+            Id TEXT NOT NULL CONSTRAINT PK_LocalDrafts PRIMARY KEY,
+            AccountId TEXT NOT NULL,
+            Content BLOB NOT NULL,
+            HasAttachments INTEGER NOT NULL DEFAULT 0,
+            Preview TEXT NOT NULL DEFAULT '',
+            Recipients TEXT NOT NULL,
+            Subject TEXT NOT NULL,
+            UpdatedAt INTEGER NOT NULL);
+        """;
+
+    /// <summary>
     /// SQL statements creating the address book tables in a global store that predates them.
     /// </summary>
     private static readonly string[] AddressBookTables =
@@ -103,6 +118,22 @@ public static class SqliteSchemaInitializer
         {
             await context.Database.ExecuteSqlRawAsync(statement, cancellationToken);
         }
+
+        await context.Database.ExecuteSqlRawAsync(LocalDraftsTable, cancellationToken);
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE INDEX IF NOT EXISTS IX_LocalDrafts_AccountId ON LocalDrafts (AccountId);", cancellationToken);
+
+        // A table made by a build without the list columns gets them here; existing drafts show no preview.
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('LocalDrafts') WHERE name = 'Preview'",
+            "ALTER TABLE LocalDrafts ADD COLUMN Preview TEXT NOT NULL DEFAULT '';",
+            cancellationToken);
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('LocalDrafts') WHERE name = 'HasAttachments'",
+            "ALTER TABLE LocalDrafts ADD COLUMN HasAttachments INTEGER NOT NULL DEFAULT 0;",
+            cancellationToken);
 
         await EnsureCustomDisplayNameColumnAsync(context, cancellationToken);
         await EnsureArchiveFolderColumnAsync(context, cancellationToken);
