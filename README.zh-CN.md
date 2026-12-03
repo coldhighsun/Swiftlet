@@ -36,8 +36,10 @@
 | **混合列表中的账户颜色标记与标签** | **深色下排版与图表依然清晰** |
 | [![搜索条件面板](docs/screenshots/zh-light-filter.png)](docs/screenshots/zh-light-filter.png) | [![带附件的订单邮件](docs/screenshots/zh-light-order.png)](docs/screenshots/zh-light-order.png) |
 | **带筛选条件的全文搜索** | **附件卡片位于正文下方** |
-| [![设置](docs/screenshots/zh-light-settings.png)](docs/screenshots/zh-light-settings.png) | |
-| **设置：语言、主题、六套配色** | |
+| [![设置](docs/screenshots/zh-light-settings.png)](docs/screenshots/zh-light-settings.png) | [![写邮件窗口](docs/screenshots/zh-light-compose.png)](docs/screenshots/zh-light-compose.png) |
+| **设置：语言、主题、六套配色** | **写邮件窗口：纯文本与 HTML 格式** |
+| [![标签页](docs/screenshots/zh-dark-labels.png)](docs/screenshots/zh-dark-labels.png) | [![森林配色（深色）](docs/screenshots/zh-dark-forest.png)](docs/screenshots/zh-dark-forest.png) |
+| **标签页：每个标签的邮件统计** | **每套配色都有浅色与深色（森林，深色）** |
 
 ## 功能特色
 

@@ -36,8 +36,10 @@ Bring all your IMAP/SMTP accounts into one unified inbox, search years of mail i
 | **Colored account marks and labels in mixed lists** | **Layouts and charts stay readable in dark** |
 | [![Search conditions panel](docs/screenshots/en-light-filter.png)](docs/screenshots/en-light-filter.png) | [![Order mail with an attachment](docs/screenshots/en-light-order.png)](docs/screenshots/en-light-order.png) |
 | **Full-text search with filters** | **Attachment cards below the message** |
-| [![Settings](docs/screenshots/en-light-settings.png)](docs/screenshots/en-light-settings.png) | |
-| **Settings: language, theme, six color schemes** | |
+| [![Settings](docs/screenshots/en-light-settings.png)](docs/screenshots/en-light-settings.png) | [![Compose window](docs/screenshots/en-light-compose.png)](docs/screenshots/en-light-compose.png) |
+| **Settings: language, theme, six color schemes** | **Compose window with plain text and HTML formatting** |
+| [![Labels page](docs/screenshots/en-light-labels.png)](docs/screenshots/en-light-labels.png) | [![Forest color scheme in the dark theme](docs/screenshots/en-dark-forest.png)](docs/screenshots/en-dark-forest.png) |
+| **Labels page: counts per label** | **Every color scheme has a light and a dark variant (Forest, dark)** |
 
 ## Features
 
