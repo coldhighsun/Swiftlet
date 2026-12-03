@@ -288,6 +288,74 @@ public class EditAccountViewModelTests
     }
 
     [Fact]
+    public void Load_NoJunkChosen_SelectsAutomaticAndOffersSuitableFolders()
+    {
+        var account = TestData.Account();
+        MailFolder[] folders =
+        [
+            TestData.Folder(account, "INBOX", FolderRole.Inbox),
+            TestData.Folder(account, "Trash", FolderRole.Trash),
+            TestData.Folder(account, "Old", FolderRole.Archive),
+            TestData.Folder(account, "Spam", FolderRole.Junk),
+            TestData.Folder(account, "Bulk", FolderRole.Other),
+        ];
+
+        var viewModel = Create(new FakeDispatcher(), account, folders);
+
+        viewModel.JunkFolderOptions.Select(o => o.FullName).Should().Equal(null, "Bulk", "Spam");
+        viewModel.SelectedJunkFolder.Should().BeSameAs(viewModel.JunkFolderOptions[0]);
+        viewModel.SelectedJunkFolder!.Text.Should().Be("自动（Spam）");
+    }
+
+    [Fact]
+    public void Load_NoJunkFolderOnServer_SaysSoAndLetsTheUserChooseOne()
+    {
+        var account = TestData.Account();
+        var viewModel = Create(new FakeDispatcher(), account, [TestData.Folder(account, "Bulk", FolderRole.Other)]);
+
+        viewModel.SelectedJunkFolder!.Text.Should().Be("自动（未找到垃圾邮件文件夹）");
+        viewModel.HasJunkFolder.Should().BeFalse();
+
+        viewModel.SelectedJunkFolder = viewModel.JunkFolderOptions.Single(o => o.FullName == "Bulk");
+
+        viewModel.HasJunkFolder.Should().BeTrue();
+        viewModel.JunkRetentionHint.Should().Contain("永久删除");
+    }
+
+    [Fact]
+    public async Task SaveAsync_JunkChosenFolderMissing_KeepsTheChoiceAndDisablesCleanup()
+    {
+        var dispatcher = new FakeDispatcher();
+        dispatcher.On<UpdateAccountCommand>(_ => new UpdateAccountResult(false));
+        var account = TestData.Account();
+        account.ChangeJunkFolder("Gone");
+        var viewModel = Create(dispatcher, account, [TestData.Folder(account, "Junk", FolderRole.Junk)]);
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        viewModel.SelectedJunkFolder!.Text.Should().Be("Gone（未找到）");
+        viewModel.HasJunkFolder.Should().BeFalse();
+        dispatcher.Sent<UpdateAccountCommand>().Single().JunkFolderName.Should().Be("Gone");
+    }
+
+    [Theory]
+    [InlineData("Bulk")]
+    [InlineData(null)]
+    public async Task SaveAsync_JunkSelection_IsSent(string? selected)
+    {
+        var dispatcher = new FakeDispatcher();
+        dispatcher.On<UpdateAccountCommand>(_ => new UpdateAccountResult(false));
+        var account = TestData.Account();
+        account.ChangeJunkFolder("Bulk");
+        var viewModel = Create(dispatcher, account, [TestData.Folder(account, "Bulk", FolderRole.Other)]);
+        viewModel.SelectedJunkFolder = viewModel.JunkFolderOptions.Single(o => o.FullName == selected);
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        dispatcher.Sent<UpdateAccountCommand>().Single().JunkFolderName.Should().Be(selected);
+    }
+
+    [Fact]
     public void Load_NoTrashRetention_SelectsNeverAndOffersTheUsualPeriods()
     {
         var account = TestData.Account();
@@ -418,6 +486,132 @@ public class EditAccountViewModelTests
         var command = dispatcher.Sent<UpdateAccountCommand>().Single();
         command.JunkRetentionDays.Should().Be(after);
         command.TrashRetentionDays.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SaveAsync_JunkFolderChangedWhileCleanupRuns_AsksNamingTheFolder()
+    {
+        var (dispatcher, dialogs, viewModel) = CreateWithJunkFolders(30);
+        dialogs.ConfirmResult = true;
+        viewModel.SelectedJunkFolder = viewModel.JunkFolderOptions.Single(o => o.FullName == "Work");
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        var confirmation = dialogs.Confirmations.Should().ContainSingle().Which;
+        confirmation.Message.Should().Contain("Work").And.Contain("30").And.Contain("me@example.com");
+        dispatcher.Sent<UpdateAccountCommand>().Single().JunkFolderName.Should().Be("Work");
+    }
+
+    [Fact]
+    public async Task SaveAsync_JunkFolderChangeNotConfirmed_SavesNothingAndStaysOpen()
+    {
+        var (dispatcher, dialogs, viewModel) = CreateWithJunkFolders(30);
+        dialogs.ConfirmResult = false;
+        var closed = false;
+        viewModel.CloseRequested += (_, _) => closed = true;
+        viewModel.SelectedJunkFolder = viewModel.JunkFolderOptions.Single(o => o.FullName == "Work");
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        dispatcher.Requests.Should().BeEmpty();
+        closed.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SaveAsync_JunkFolderChangedWhileCleanupIsOff_DoesNotAsk()
+    {
+        var (dispatcher, dialogs, viewModel) = CreateWithJunkFolders(null);
+        viewModel.SelectedJunkFolder = viewModel.JunkFolderOptions.Single(o => o.FullName == "Work");
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        dialogs.Confirmations.Should().BeEmpty();
+        dispatcher.Sent<UpdateAccountCommand>().Single().JunkFolderName.Should().Be("Work");
+    }
+
+    [Fact]
+    public async Task SaveAsync_JunkFolderKept_DoesNotAsk()
+    {
+        var (dispatcher, dialogs, viewModel) = CreateWithJunkFolders(30);
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        dialogs.Confirmations.Should().BeEmpty();
+        dispatcher.Sent<UpdateAccountCommand>().Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task SaveAsync_FolderAndCleanupChangedTogether_AsksOnlyOnce()
+    {
+        var (dispatcher, dialogs, viewModel) = CreateWithJunkFolders(null);
+        dialogs.ConfirmResult = true;
+        viewModel.SelectedJunkFolder = viewModel.JunkFolderOptions.Single(o => o.FullName == "Work");
+        viewModel.SelectedJunkRetention = viewModel.JunkRetentionOptions.Single(o => o.Days == 30);
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        dialogs.Confirmations.Should().ContainSingle();
+        dispatcher.Sent<UpdateAccountCommand>().Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task SaveAsync_SameFolderAsArchiveAndJunk_ShowsErrorAndSavesNothing()
+    {
+        var (dispatcher, dialogs, viewModel) = CreateWithJunkFolders(null);
+        viewModel.SelectedArchiveFolder = viewModel.ArchiveFolderOptions.Single(o => o.FullName == "Work");
+        viewModel.SelectedJunkFolder = viewModel.JunkFolderOptions.Single(o => o.FullName == "Work");
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        viewModel.ErrorMessage.Should().Contain("Work");
+        dispatcher.Requests.Should().BeEmpty();
+        dialogs.Confirmations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Load_SavedJunkFolderDeletedOnServer_IsListedAsNotFound()
+    {
+        var account = TestData.Account();
+        account.ChangeJunkFolder("Bulk");
+        var bulk = TestData.Folder(account, "Bulk", FolderRole.Other);
+        bulk.MarkDeletedOnServer();
+
+        var viewModel = Create(new FakeDispatcher(), account, [bulk]);
+
+        viewModel.SelectedJunkFolder!.Text.Should().Be("Bulk（未找到）");
+        viewModel.HasJunkFolder.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Load_SavedJunkFolderHasAForbiddenRole_IsListedAsNotFoundAndDisablesCleanup()
+    {
+        var account = TestData.Account();
+        account.ChangeJunkFolder("INBOX");
+
+        var viewModel = Create(new FakeDispatcher(), account, [TestData.Folder(account, "INBOX", FolderRole.Inbox)]);
+
+        viewModel.SelectedJunkFolder!.Text.Should().Be("INBOX（未找到）");
+        viewModel.HasJunkFolder.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Creates a view model of an account with a Junk folder, an ordinary folder "Work" and the given Junk retention.
+    /// </summary>
+    /// <param name="days">The Junk retention in days, or <see langword="null"/> for none.</param>
+    /// <returns>The dispatcher, the dialog service and the view model.</returns>
+    private static (FakeDispatcher Dispatcher, FakeDialogService Dialogs, EditAccountViewModel ViewModel) CreateWithJunkFolders(int? days)
+    {
+        var dispatcher = new FakeDispatcher();
+        dispatcher.On<UpdateAccountCommand>(_ => new UpdateAccountResult(false));
+        var dialogs = new FakeDialogService();
+        var account = TestData.Account();
+        account.ChangeJunkRetention(days, DateTimeOffset.UnixEpoch);
+        var viewModel = Create(
+            dispatcher,
+            account,
+            [TestData.Folder(account, "Junk", FolderRole.Junk), TestData.Folder(account, "Work", FolderRole.Other)],
+            dialogs);
+        return (dispatcher, dialogs, viewModel);
     }
 
     [Fact]

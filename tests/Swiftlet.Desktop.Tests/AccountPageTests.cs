@@ -54,6 +54,7 @@ public class AccountPageTests
         page.SignInMethodText.Should().Be("密码");
         page.SenderName.Should().Be(account.DisplayName);
         page.ArchiveFolderText.Should().Be("自动（未找到归档文件夹）");
+        page.JunkFolderText.Should().Be("自动（未找到垃圾邮件文件夹）");
         page.TrashRetentionText.Should().Be("从不");
         page.JunkRetentionText.Should().Be("没有找到此账号的“垃圾邮件”文件夹。");
         page.SyncSummary.Should().Be("本次启动后尚未同步");

@@ -265,6 +265,65 @@ public sealed class TrashCleanupServiceTests
     }
 
     [Fact]
+    public async Task ProcessBatch_ChosenJunkFolder_CleansThatFolderEvenWithoutTheJunkRole()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        await s.AddJunkAsync(ct, "Bulk", FolderRole.Other);
+        s.Account.ChangeJunkFolder("Bulk");
+        var old = await s.PutJunkAsync(10, ct);
+        await s.ProcessJunkAsync(ct);
+        s.Clock.Now = s.Clock.Now.AddDays(7);
+
+        // Act
+        var result = await s.ProcessJunkAsync(ct);
+
+        // Assert
+        result.Should().Be(new TrashCleanupResult("Bulk", 1, 0));
+        s.Server.DeleteCalls.Should().ContainSingle().Which.Folder.Should().Be("Bulk");
+        (await s.FindAsync(old.Id, ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ProcessBatch_ChosenJunkFolderMissing_DoesNotTouchTheJunkRoleFolder()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        await s.AddJunkAsync(ct);
+        s.Account.ChangeJunkFolder("Gone");
+        await s.PutJunkAsync(10, ct);
+
+        // Act
+        var result = await s.ProcessJunkAsync(ct);
+
+        // Assert
+        result.Should().BeNull();
+        s.Server.RangeCalls.Should().BeEmpty();
+        s.Server.DeleteCalls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ProcessBatch_ChosenJunkFolderIsTheInbox_DeletesNothing()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        await s.AddJunkAsync(ct, "Mail", FolderRole.Inbox);
+        s.Account.ChangeJunkFolder("Mail");
+        await s.PutJunkAsync(10, ct);
+        s.Clock.Now = s.Clock.Now.AddDays(30);
+
+        // Act
+        var result = await s.ProcessJunkAsync(ct);
+
+        // Assert
+        result.Should().BeNull();
+        s.Server.DeleteCalls.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ProcessBatch_JunkCleanupOff_DoesNothing()
     {
         // Arrange
@@ -460,13 +519,15 @@ public sealed class TrashCleanupServiceTests
         /// Adds a synchronized Junk folder and switches its cleanup on.
         /// </summary>
         /// <param name="cancellationToken">The cancellation token.</param>
+        /// <param name="name">The full name of the folder.</param>
+        /// <param name="role">The role of the folder.</param>
         /// <returns>A task that completes when the folder is stored.</returns>
-        public async Task AddJunkAsync(CancellationToken cancellationToken)
+        public async Task AddJunkAsync(CancellationToken cancellationToken, string name = "Junk", FolderRole role = FolderRole.Junk)
         {
             // Switching off and on makes the cleanup count from the test clock.
             Account.ChangeJunkRetention(null, Clock.Now);
             Account.ChangeJunkRetention(7, Clock.Now);
-            var junk = MailFolder.Create(Account.Id, "Junk", "Junk", FolderRole.Junk);
+            var junk = MailFolder.Create(Account.Id, name, name, role);
             junk.UpdateUidValidity(1);
             await Folders.AddAsync(junk, cancellationToken);
             await Folders.SaveChangesAsync(cancellationToken);
@@ -484,10 +545,10 @@ public sealed class TrashCleanupServiceTests
             var message = MailMessage.Create(
                 Account.Id, Junk!.Id, uid, "s", "A", "a@example.com", "r", DateTimeOffset.UnixEpoch.AddMinutes(uid), "b", null, null);
             await Messages.AddAsync(message, cancellationToken);
-            if (!Server.Messages.TryGetValue("Junk", out var list))
+            if (!Server.Messages.TryGetValue(Junk.FullName, out var list))
             {
                 list = [];
-                Server.Messages["Junk"] = list;
+                Server.Messages[Junk.FullName] = list;
             }
 
             list.Add(TestData.Remote(uid));

@@ -64,27 +64,30 @@ public sealed class TrashCleanupService(IFolderRepository folders, IMessageRepos
         }
 
         // For Trash the same folder a deletion moves messages to.
-        var trash = (await folders.GetByAccountAsync(account.Id, cancellationToken))
-            .FirstOrDefault(f => f.Role == role && !f.IsDeletedOnServer);
+        // For Junk the folder chosen in the account settings, else the one the server marks.
+        var accountFolders = await folders.GetByAccountAsync(account.Id, cancellationToken);
+        var target = isJunk
+            ? JunkFolderResolver.Resolve(account, accountFolders)
+            : accountFolders.FirstOrDefault(f => f.Role == role && !f.IsDeletedOnServer);
 
         // UIDs are only meaningful within one UIDVALIDITY epoch; after a change the next sync resets the folder first.
-        if (trash?.UidValidity is not { } cachedValidity
-            || await session.GetUidValidityAsync(trash.FullName, cancellationToken) != cachedValidity)
+        if (target?.UidValidity is not { } cachedValidity
+            || await session.GetUidValidityAsync(target.FullName, cancellationToken) != cachedValidity)
         {
             return null;
         }
 
-        var onServer = await session.ListUidsBetweenAsync(trash.FullName, 0, uint.MaxValue, cancellationToken);
+        var onServer = await session.ListUidsBetweenAsync(target.FullName, 0, uint.MaxValue, cancellationToken);
         var highestUid = onServer.Count == 0 ? 0 : onServer[^1];
         var now = timeProvider.GetUtcNow();
         var retention = TimeSpan.FromDays(days);
         var through = isJunk
-            ? trash.ObserveJunk(highestUid, now, enabledAt, retention)
-            : trash.ObserveTrash(highestUid, now, enabledAt, retention);
+            ? target.ObserveJunk(highestUid, now, enabledAt, retention)
+            : target.ObserveTrash(highestUid, now, enabledAt, retention);
         await folders.SaveChangesAsync(cancellationToken);
 
         // A message the user is restoring or deleting is left to the background deletion.
-        var leaving = (await messages.GetPendingUidsAsync(account.Id, trash.Id, cancellationToken)).ToHashSet();
+        var leaving = (await messages.GetPendingUidsAsync(account.Id, target.Id, cancellationToken)).ToHashSet();
         var expired = onServer.Where(u => u <= through && !leaving.Contains(u)).ToList();
         if (expired.Count == 0)
         {
@@ -92,11 +95,11 @@ public sealed class TrashCleanupService(IFolderRepository folders, IMessageRepos
         }
 
         var batch = expired.Take(BatchSize).ToList();
-        await session.DeleteMessagesAsync(trash.FullName, batch, null, cancellationToken);
+        await session.DeleteMessagesAsync(target.FullName, batch, null, cancellationToken);
 
         // Only after the server confirmed.
-        var cached = await messages.GetByUidsAsync(account.Id, trash.Id, batch, cancellationToken);
+        var cached = await messages.GetByUidsAsync(account.Id, target.Id, batch, cancellationToken);
         await messages.DeleteRangeAsync(account.Id, [.. cached.Select(c => c.Id)], cancellationToken);
-        return new TrashCleanupResult(trash.FullName, batch.Count, expired.Count - batch.Count);
+        return new TrashCleanupResult(target.FullName, batch.Count, expired.Count - batch.Count);
     }
 }

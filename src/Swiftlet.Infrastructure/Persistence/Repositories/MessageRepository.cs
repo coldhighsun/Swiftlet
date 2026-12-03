@@ -204,10 +204,11 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         {
             var context = await contexts.GetAsync(byAccount.Key, cancellationToken);
             var labelsOfMessage = byAccount.ToLookup(l => l.MessageId, l => l.LabelId);
+            var junkFolderName = await GetJunkFolderNameAsync(byAccount.Key, cancellationToken);
             foreach (var batch in labelsOfMessage.Select(g => g.Key).Chunk(BatchSize))
             {
                 // Only the read flag is read, so no body is touched.
-                var states = await ExcludingTrashAndJunk(context.Messages, context)
+                var states = await ExcludingTrashAndJunk(context.Messages, context, junkFolderName)
                     .Where(m => !m.IsDeletePending && batch.Contains(m.Id))
                     .Select(m => new { m.Id, m.IsRead })
                     .ToListAsync(cancellationToken);
@@ -277,9 +278,10 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         foreach (var byAccount in links.GroupBy(l => l.AccountId))
         {
             var context = await contexts.GetAsync(byAccount.Key, cancellationToken);
+            var junkFolderName = await GetJunkFolderNameAsync(byAccount.Key, cancellationToken);
             foreach (var batch in byAccount.Select(l => l.MessageId).Chunk(BatchSize))
             {
-                candidates.AddRange(await ExcludingTrashAndJunk(context.Messages, context)
+                candidates.AddRange(await ExcludingTrashAndJunk(context.Messages, context, junkFolderName)
                     .Include(m => m.Attachments)
                     .Where(m => !m.IsDeletePending && batch.Contains(m.Id))
                     .ToListAsync(cancellationToken));
@@ -777,10 +779,29 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
     /// </summary>
     /// <param name="source">The messages of one account database.</param>
     /// <param name="context">The account database the messages belong to.</param>
+    /// <param name="junkFolderName">The junk folder the user chose for the account, or <see langword="null"/> if none.</param>
     /// <returns>The query without the messages of Trash and Junk folders.</returns>
-    private static IQueryable<MailMessage> ExcludingTrashAndJunk(IQueryable<MailMessage> source, AccountDbContext context)
+    private static IQueryable<MailMessage> ExcludingTrashAndJunk(
+        IQueryable<MailMessage> source,
+        AccountDbContext context,
+        string? junkFolderName)
     {
-        return source.Where(m => !context.Folders.Any(f => f.Id == m.FolderId && (f.Role == FolderRole.Trash || f.Role == FolderRole.Junk)));
+        return source.Where(m => !context.Folders.Any(f => f.Id == m.FolderId
+            && (f.Role == FolderRole.Trash || f.Role == FolderRole.Junk || (junkFolderName != null && f.FullName == junkFolderName))));
+    }
+
+    /// <summary>
+    /// Gets the junk folder the user chose for an account.
+    /// </summary>
+    /// <param name="accountId">The account identifier.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The full folder name, or <see langword="null"/> when the junk folder is chosen automatically.</returns>
+    private async Task<string?> GetJunkFolderNameAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        return await global.Accounts.AsNoTracking()
+            .Where(a => a.Id == accountId)
+            .Select(a => a.JunkFolderName)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     /// <summary>

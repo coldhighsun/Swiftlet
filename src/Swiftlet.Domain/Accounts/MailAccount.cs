@@ -70,6 +70,12 @@ public sealed partial class MailAccount
     public string? Signature { get; private set; }
 
     /// <summary>
+    /// Gets the full name of the folder that holds the account's junk mail, or <see langword="null"/> to pick it from
+    /// the folder roles reported by the server.
+    /// </summary>
+    public string? JunkFolderName { get; private set; }
+
+    /// <summary>
     /// Gets how many days a message stays in the Trash folder before it is deleted permanently, or
     /// <see langword="null"/> to keep it.
     /// </summary>
@@ -249,6 +255,15 @@ public sealed partial class MailAccount
         }
 
         Signature = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+
+    /// <summary>
+    /// Changes the folder that holds the account's junk mail.
+    /// </summary>
+    /// <param name="folderName">The full name of the folder, kept exactly as the server reports it; blank for automatic.</param>
+    public void ChangeJunkFolder(string? folderName)
+    {
+        JunkFolderName = string.IsNullOrWhiteSpace(folderName) ? null : folderName;
     }
 
     /// <summary>
