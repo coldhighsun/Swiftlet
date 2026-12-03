@@ -93,6 +93,42 @@ public static partial class HtmlMailDocument
     }
 
     /// <summary>
+    /// Determines whether a navigation is the web view's own doing rather than a link of the mail. On macOS the platform
+    /// adapter loads a string against the base address <c>http://localhost:12345/</c> when none is given and reports that
+    /// as a navigation; clicking an in-page anchor then goes to the same address with a fragment. Both stay inside the
+    /// loaded document and must be neither cancelled nor opened externally. The base address itself is accepted only
+    /// once per load the view started (<paramref name="loadPending"/>), so a mail link to it is still treated as a link.
+    /// </summary>
+    /// <param name="uri">The target of the navigation.</param>
+    /// <param name="isMacOS">Whether the application runs on macOS; nothing is accepted elsewhere.</param>
+    /// <param name="loadPending">Whether the view has started a document load whose base-address navigation is still expected; cleared when it is consumed.</param>
+    /// <returns><see langword="true"/> when the navigation belongs to the loaded document.</returns>
+    public static bool IsOwnNavigation(Uri? uri, bool isMacOS, ref bool loadPending)
+    {
+        if (!isMacOS
+            || uri is not { IsAbsoluteUri: true, Scheme: "http", Port: 12345, AbsolutePath: "/" }
+            || !string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !string.IsNullOrEmpty(uri.Query))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(uri.Fragment))
+        {
+            return true;
+        }
+
+        if (loadPending)
+        {
+            loadPending = false;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Replaces <c>cid:</c> references with data URIs of the downloaded images.
     /// </summary>
     /// <param name="html">The HTML body.</param>

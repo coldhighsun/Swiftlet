@@ -78,6 +78,62 @@ public class HelperTests
     }
 
     /// <summary>
+    /// Verifies the adapter's base address is accepted once per started load, and anchors of it always, on macOS only.
+    /// </summary>
+    /// <param name="uri">The navigation target.</param>
+    /// <param name="isMacOS">Whether the application runs on macOS.</param>
+    /// <param name="loadPending">Whether a load was started.</param>
+    /// <param name="expected">Whether the navigation belongs to the loaded document.</param>
+    [Theory]
+    [InlineData("http://localhost:12345/", true, true, true)]
+    [InlineData("http://LOCALHOST:12345", true, true, true)]
+    [InlineData("http://localhost:12345/#top", true, false, true)]
+    [InlineData("http://localhost:12345/", true, false, false)]
+    [InlineData("http://localhost:12345/", false, true, false)]
+    [InlineData("http://localhost:12345/#top", false, false, false)]
+    [InlineData("http://127.0.0.1:12345/", true, true, false)]
+    [InlineData("http://u@localhost:12345/", true, true, false)]
+    [InlineData("http://localhost:12345/?a=1", true, true, false)]
+    [InlineData("http://localhost:12345/x", true, true, false)]
+    [InlineData("http://localhost:8080/", true, true, false)]
+    [InlineData("https://localhost:12345/", true, true, false)]
+    [InlineData("mailto:a@example.com", true, true, false)]
+    public void IsOwnNavigation_Address_AcceptsOnlyTheAdapterBase(string uri, bool isMacOS, bool loadPending, bool expected)
+    {
+        var result = HtmlMailDocument.IsOwnNavigation(new Uri(uri), isMacOS, ref loadPending);
+
+        result.Should().Be(expected);
+    }
+
+    /// <summary>
+    /// Verifies the base address is accepted only for the first navigation after a load was started.
+    /// </summary>
+    [Fact]
+    public void IsOwnNavigation_SecondBaseNavigation_IsRefused()
+    {
+        var loadPending = true;
+        var uri = new Uri("http://localhost:12345/");
+
+        var first = HtmlMailDocument.IsOwnNavigation(uri, true, ref loadPending);
+        var second = HtmlMailDocument.IsOwnNavigation(uri, true, ref loadPending);
+
+        first.Should().BeTrue();
+        second.Should().BeFalse();
+        loadPending.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a missing navigation target is not the document's own.
+    /// </summary>
+    [Fact]
+    public void IsOwnNavigation_Null_ReturnsFalse()
+    {
+        var loadPending = true;
+
+        HtmlMailDocument.IsOwnNavigation(null, true, ref loadPending).Should().BeFalse();
+    }
+
+    /// <summary>
     /// Verifies a missing link target is not external.
     /// </summary>
     [Fact]

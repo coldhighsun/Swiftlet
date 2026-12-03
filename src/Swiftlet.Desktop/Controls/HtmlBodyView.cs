@@ -70,6 +70,11 @@ public sealed class HtmlBodyView : Border
     private string? _loadedDocument;
 
     /// <summary>
+    /// Whether a document load was started whose navigation to the adapter's base address (macOS) has not been seen yet.
+    /// </summary>
+    private bool _loadPending;
+
+    /// <summary>
     /// Initializes static members of the <see cref="HtmlBodyView"/> class.
     /// </summary>
     static HtmlBodyView()
@@ -153,6 +158,7 @@ public sealed class HtmlBodyView : Border
             webView.AdapterCreated += OnAdapterCreated;
             webView.AdapterDestroyed += OnAdapterDestroyed;
             webView.NavigationStarted += OnNavigationStarted;
+            webView.NavigationCompleted += OnNavigationCompleted;
             webView.NewWindowRequested += OnNewWindowRequested;
             _webView = webView;
             Child = webView;
@@ -163,6 +169,7 @@ public sealed class HtmlBodyView : Border
             webView.AdapterCreated -= OnAdapterCreated;
             webView.AdapterDestroyed -= OnAdapterDestroyed;
             webView.NavigationStarted -= OnNavigationStarted;
+            webView.NavigationCompleted -= OnNavigationCompleted;
             webView.NewWindowRequested -= OnNewWindowRequested;
             _webView = null;
             _adapterReady = false;
@@ -244,6 +251,7 @@ public sealed class HtmlBodyView : Border
         if (_adapterReady && _webView is { } webView && NextDocument(Document, _loadedDocument, IsDark) is { } document)
         {
             _loadedDocument = document;
+            _loadPending = true;
             webView.NavigateToString(document, null);
         }
     }
@@ -255,11 +263,22 @@ public sealed class HtmlBodyView : Border
     /// <param name="e">The navigation details.</param>
     private void OnNavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
     {
-        if (HtmlMailDocument.IsExternalLink(e.Request))
+        if (!HtmlMailDocument.IsOwnNavigation(e.Request, OperatingSystem.IsMacOS(), ref _loadPending)
+            && HtmlMailDocument.IsExternalLink(e.Request))
         {
             e.Cancel = true;
             OpenExternally(e.Request);
         }
+    }
+
+    /// <summary>
+    /// Ends the wait for the adapter's own navigation once the load is over, so a later link is never mistaken for it.
+    /// </summary>
+    /// <param name="sender">The web view.</param>
+    /// <param name="e">The navigation details.</param>
+    private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
+    {
+        _loadPending = false;
     }
 
     /// <summary>
