@@ -393,6 +393,26 @@ internal sealed class FakeDialogService : IDialogService
     /// <inheritdoc />
     public event EventHandler? ComposeClosed;
 
+    /// <inheritdoc />
+    public event EventHandler? DraftSaveFailed;
+
+    /// <inheritdoc />
+    public bool HasPendingDraftSaves => false;
+
+    /// <inheritdoc />
+    public Task WaitForPendingDraftSavesAsync(TimeSpan timeout)
+    {
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Raises <see cref="DraftSaveFailed"/>, as a draft that could not be saved after its window closed does.
+    /// </summary>
+    public void FailDraftSave()
+    {
+        DraftSaveFailed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>
     /// Raises <see cref="ComposeClosed"/>, as a closing compose window does.
     /// </summary>

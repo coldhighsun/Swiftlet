@@ -252,6 +252,85 @@ public class ComposeDraftTests
     }
 
     /// <summary>
+    /// Verifies the editor is read once before the window closes and the background save does not ask it again.
+    /// </summary>
+    [Fact]
+    public async Task FlushDraftInBackgroundAsync_AfterPrepareClose_UsesCapturedEditorContent()
+    {
+        var dispatcher = new FakeDispatcher();
+        var viewModel = CreateCompose(dispatcher);
+        viewModel.FormatAsHtml = true;
+        var reads = 0;
+        viewModel.ReadEditorAsync = () =>
+        {
+            reads++;
+            return Task.FromResult<HtmlEditorContent?>(new HtmlEditorContent("<b>typed</b>", "typed"));
+        };
+        var completed = 0;
+        viewModel.DraftFlushCompleted += (_, saved) => completed += saved ? 1 : 0;
+
+        var prepared = await viewModel.PrepareCloseAsync();
+        await viewModel.FlushDraftInBackgroundAsync();
+
+        prepared.Should().BeTrue();
+        reads.Should().Be(1);
+        completed.Should().Be(1);
+        dispatcher.Sent<SaveDraftCommand>().Should().ContainSingle().Which.Message.TextBody.Should().Be("typed");
+    }
+
+    /// <summary>
+    /// Verifies a failing background save does not throw and still reports completion.
+    /// </summary>
+    [Fact]
+    public async Task FlushDraftInBackgroundAsync_SaveFails_DoesNotThrowAndCompletes()
+    {
+        var dispatcher = new FakeDispatcher();
+        var viewModel = CreateCompose(dispatcher);
+        dispatcher.On<SaveDraftCommand>(_ => throw new InvalidOperationException("offline"));
+        viewModel.Body = "text";
+        bool? saved = null;
+        viewModel.DraftFlushCompleted += (_, result) => saved = result;
+
+        await viewModel.FlushDraftInBackgroundAsync();
+
+        saved.Should().BeFalse();
+        viewModel.BackgroundFlush.Should().NotBeNull();
+    }
+
+    /// <summary>
+    /// Verifies an editor that cannot be read stops the window from closing quietly.
+    /// </summary>
+    [Fact]
+    public async Task PrepareCloseAsync_EditorThrows_ReturnsFalse()
+    {
+        var viewModel = CreateCompose(new FakeDispatcher());
+        viewModel.FormatAsHtml = true;
+        viewModel.ReadEditorAsync = () => throw new InvalidOperationException("gone");
+
+        var prepared = await viewModel.PrepareCloseAsync();
+
+        prepared.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a background save that waited for the gate while the message was discarded stores nothing.
+    /// </summary>
+    [Fact]
+    public async Task FlushDraftAsync_DiscardedWhileWaiting_SavesNothing()
+    {
+        var dispatcher = new FakeDispatcher();
+        var dialogs = new FakeDialogService();
+        var viewModel = CreateCompose(dispatcher, dialogs);
+        viewModel.Body = "text";
+        dialogs.ConfirmResult = true;
+
+        await viewModel.DiscardCommand.ExecuteAsync(null);
+        await viewModel.FlushDraftAsync();
+
+        dispatcher.Sent<SaveDraftCommand>().Should().BeEmpty();
+    }
+
+    /// <summary>
     /// Verifies switching an untouched message to HTML, with the editor holding the same text, saves nothing.
     /// </summary>
     [Fact]

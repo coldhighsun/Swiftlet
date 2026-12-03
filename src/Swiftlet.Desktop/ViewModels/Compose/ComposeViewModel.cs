@@ -295,6 +295,23 @@ public sealed partial class ComposeViewModel : ObservableObject
     public event EventHandler<bool>? CloseRequested;
 
     /// <summary>
+    /// Raised when a draft save started by <see cref="FlushDraftInBackgroundAsync"/> is over. The argument tells whether
+    /// nothing is left unsaved.
+    /// </summary>
+    public event EventHandler<bool>? DraftFlushCompleted;
+
+    /// <summary>
+    /// Gets the save that goes on after the window closed, or <see langword="null"/> if none was started.
+    /// </summary>
+    public Task? BackgroundFlush { get; private set; }
+
+    /// <summary>
+    /// What the rich text editor held when the window started closing, so the save that goes on after the window is gone
+    /// does not need the editor. <see langword="null"/> when nothing was captured.
+    /// </summary>
+    private HtmlEditorContent? _closingHtml;
+
+    /// <summary>
     /// Gets the window title.
     /// </summary>
     public string Title { get; }
@@ -734,6 +751,69 @@ public sealed partial class ComposeViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Captures what the rich text editor holds, which is quick and local, so the window can close before the draft is
+    /// uploaded: the editor is gone once the window is.
+    /// </summary>
+    /// <returns><see langword="false"/> if the editor could not be read; otherwise <see langword="true"/>.</returns>
+    public async Task<bool> PrepareCloseAsync()
+    {
+        if (!FormatAsHtml)
+        {
+            return true;
+        }
+
+        try
+        {
+            _closingHtml = await ReadHtmlContentAsync();
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Closing again goes through without a draft; the message stays in the window for now.
+            _logger?.LogWarning(ex, "The rich text editor could not be read for the draft");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Starts saving the draft after the window was closed and remembers the task in <see cref="BackgroundFlush"/>. A failure
+    /// is logged and reported through <see cref="DraftFlushCompleted"/>, because nobody is left to see the status text.
+    /// </summary>
+    /// <returns>A task that completes when the save is over; it never throws.</returns>
+    public Task FlushDraftInBackgroundAsync()
+    {
+        BackgroundFlush = RunBackgroundFlushAsync();
+        return BackgroundFlush;
+    }
+
+    /// <summary>
+    /// Saves the draft and tells the subscribers how it went.
+    /// </summary>
+    /// <returns>A task that completes when the save is over.</returns>
+    private async Task RunBackgroundFlushAsync()
+    {
+        var saved = false;
+        try
+        {
+            saved = await FlushDraftAsync();
+        }
+        catch (Exception ex)
+        {
+            // Nothing awaits this task, so every failure ends here as a log line.
+            _logger?.LogWarning(ex, "The draft could not be saved after the window closed");
+        }
+
+        try
+        {
+            DraftFlushCompleted?.Invoke(this, saved);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "A subscriber of the finished draft save failed");
+        }
+    }
+
+    /// <summary>
     /// Saves the draft now, waiting for a save in progress. Used when the window closes.
     /// </summary>
     /// <returns><see langword="true"/> if nothing is left unsaved, <see langword="false"/> if saving failed.</returns>
@@ -764,7 +844,13 @@ public sealed partial class ComposeViewModel : ObservableObject
     {
         try
         {
-            var html = FormatAsHtml ? await ReadHtmlContentAsync() : null;
+            if (_draftFinished)
+            {
+                // The message was sent or discarded while this save waited for the gate: a new draft would bring it back.
+                return true;
+            }
+
+            var html = FormatAsHtml ? _closingHtml ?? await ReadHtmlContentAsync() : null;
             var snapshot = Snapshot(html);
             if (snapshot == (_savedSnapshot ?? _baselineSnapshot))
             {

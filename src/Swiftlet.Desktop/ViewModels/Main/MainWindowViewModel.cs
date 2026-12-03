@@ -301,6 +301,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         TreeRoots.Add(UnifiedInbox);
         LocalDraftsNode = new LocalDraftsNodeViewModel(localizer);
         dialogs.ComposeClosed += OnComposeClosed;
+        dialogs.DraftSaveFailed += OnDraftSaveFailed;
         localizer.LanguageChanged += (_, _) => RefreshLanguage();
         _syncEvents.AccountSynced += OnAccountSynced;
         _syncEvents.BackfillProgressed += OnBackfillProgressed;
@@ -334,6 +335,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _dialogs.ComposeClosed -= OnComposeClosed;
+        _dialogs.DraftSaveFailed -= OnDraftSaveFailed;
         _syncEvents.AccountSynced -= OnAccountSynced;
         _syncEvents.BackfillProgressed -= OnBackfillProgressed;
         _syncEvents.DeletionProgressed -= OnDeletionProgressed;
@@ -3067,6 +3069,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnComposeClosed(object? sender, EventArgs e)
     {
         _ = GuardedAsync("Error_LocalDrafts", RefreshLocalDraftsAsync);
+    }
+
+    /// <summary>
+    /// Tells the user that the draft of a window that was already closed could not be saved.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnDraftSaveFailed(object? sender, EventArgs e)
+    {
+        StatusText = _localizer["Compose_DraftFailed"];
     }
 
     /// <summary>

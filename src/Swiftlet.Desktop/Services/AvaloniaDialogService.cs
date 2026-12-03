@@ -333,6 +333,12 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
     /// <inheritdoc />
     public async Task ShowComposeAsync(IReadOnlyList<MailAccount> accounts, ComposeRequest request)
     {
+        if (request.Draft is { } pendingDraft && _pendingSaves.Any(p => p.DraftId == pendingDraft.Id))
+        {
+            // The window closed a moment ago and its newer version is still being stored; the list shows it once that is done.
+            return;
+        }
+
         if (request.Draft is { } draft && OpenDraftWindow(draft.Id) is { } open)
         {
             // Two windows on one draft would overwrite each other.
@@ -356,9 +362,23 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
             services.GetService<IAiSettings>());
         var window = new ComposeWindow { DataContext = viewModel };
         viewModel.CloseRequested += (_, _) => window.Close();
+        // The draft is uploaded after the window is gone, so the list of local drafts is refreshed once more then.
+        viewModel.DraftFlushCompleted += (_, saved) =>
+        {
+            ComposeClosed?.Invoke(this, EventArgs.Empty);
+            if (!saved)
+            {
+                DraftSaveFailed?.Invoke(this, EventArgs.Empty);
+            }
+        };
         window.Closed += (_, _) =>
         {
             viewModel.Assist?.Dispose();
+            if (viewModel.BackgroundFlush is { } flush)
+            {
+                TrackPendingSave(viewModel.LocalDraftId, flush);
+            }
+
             ComposeClosed?.Invoke(this, EventArgs.Empty);
         };
         window.Show();
@@ -368,8 +388,53 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
     /// <inheritdoc />
     public bool IsLocalDraftOpen(Guid id)
     {
-        return OpenDraftWindow(id) is not null;
+        // A draft still being stored counts as open: deleting it now would be undone by the save.
+        return OpenDraftWindow(id) is not null || _pendingSaves.Any(p => p.DraftId == id);
     }
+
+    /// <inheritdoc />
+    public bool HasPendingDraftSaves => _pendingSaves.Count > 0;
+
+    /// <inheritdoc />
+    public async Task WaitForPendingDraftSavesAsync(TimeSpan timeout)
+    {
+        var all = _pendingSaves.Select(p => p.Save).ToArray();
+        if (all.Length > 0)
+        {
+            try
+            {
+                await Task.WhenAll(all).WaitAsync(timeout);
+            }
+            catch (TimeoutException)
+            {
+                // The time is up: whatever is still uploading is given up when the process ends.
+            }
+        }
+    }
+
+    /// <summary>
+    /// Remembers a draft save that goes on after its window closed, until it is over. Called on the UI thread.
+    /// </summary>
+    /// <param name="draftId">The local draft the window wrote, if it had one.</param>
+    /// <param name="save">The running save.</param>
+    private void TrackPendingSave(Guid? draftId, Task save)
+    {
+        if (save.IsCompleted)
+        {
+            return;
+        }
+
+        var entry = (DraftId: draftId, Save: save);
+        _pendingSaves.Add(entry);
+        _ = save.ContinueWith(
+            _ => Avalonia.Threading.Dispatcher.UIThread.Post(() => _pendingSaves.Remove(entry)),
+            TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// The draft saves that are still running after their compose window closed.
+    /// </summary>
+    private readonly List<(Guid? DraftId, Task Save)> _pendingSaves = [];
 
     /// <summary>
     /// Finds the compose window that writes a local draft.
@@ -383,6 +448,9 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
 
     /// <inheritdoc />
     public event EventHandler? ComposeClosed;
+
+    /// <inheritdoc />
+    public event EventHandler? DraftSaveFailed;
 
     /// <inheritdoc />
     public async Task<string?> PickSavePathAsync(string suggestedFileName)

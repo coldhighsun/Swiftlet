@@ -46,6 +46,11 @@ public partial class ComposeWindow : Window
     private bool _flushed;
 
     /// <summary>
+    /// Whether the window is already preparing to close, so another close request is ignored.
+    /// </summary>
+    private bool _closing;
+
+    /// <summary>
     /// Whether closing already failed to save the draft once; the next close then goes through anyway.
     /// </summary>
     private bool _flushFailedOnce;
@@ -94,7 +99,7 @@ public partial class ComposeWindow : Window
     }
 
     /// <summary>
-    /// Saves the draft before the window closes. The close is held back while it is saved, and goes on once it is.
+    /// Saves the draft before the window closes. The window closes at once; the draft is uploaded in the background.
     /// </summary>
     /// <param name="e">The event arguments.</param>
     protected override async void OnClosing(WindowClosingEventArgs e)
@@ -108,20 +113,30 @@ public partial class ComposeWindow : Window
 
         if (_flushFailedOnce)
         {
-            // The save failed before and the user closes again: leave without a draft.
+            // The editor could not be read before and the user closes again: leave without a draft.
             return;
         }
 
         e.Cancel = true;
-        if (await viewModel.FlushDraftAsync())
+        if (_closing)
         {
+            // A second click on close while the editor is being read.
+            return;
+        }
+
+        _closing = true;
+        if (await viewModel.PrepareCloseAsync())
+        {
+            // The window goes at once; uploading the draft takes a network round trip and goes on without it.
             _flushed = true;
+            _ = viewModel.FlushDraftInBackgroundAsync();
             Close();
         }
         else
         {
-            // Keeping the window open lets the user see the failure and copy the text; closing again goes through.
+            // Keeping the window open lets the user copy the text; closing again goes through.
             _flushFailedOnce = true;
+            _closing = false;
             _autoSaveTimer.Start();
         }
     }

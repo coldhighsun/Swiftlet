@@ -63,6 +63,7 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            HoldShutdownForDraftSaves(desktop);
 
             // The saved theme is applied before the first window, so nothing flashes in the other one.
             if (services.GetService<IAppSettings>() is { } settings)
@@ -168,6 +169,28 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
             services.GetService<ILogger<App>>()?.LogCritical(ex, "Starting the application failed");
             desktop.Shutdown(1);
         }
+    }
+
+    /// <summary>
+    /// Delays the end of the application, once, while drafts of closed compose windows are still being saved, so quitting
+    /// right after closing a window does not lose them. Waits at most 10 seconds.
+    /// </summary>
+    /// <param name="desktop">The desktop lifetime.</param>
+    private void HoldShutdownForDraftSaves(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        var held = false;
+        desktop.ShutdownRequested += async (_, e) =>
+        {
+            if (held || services.GetService<IDialogService>() is not { HasPendingDraftSaves: true } dialogs)
+            {
+                return;
+            }
+
+            held = true;
+            e.Cancel = true;
+            await dialogs.WaitForPendingDraftSavesAsync(TimeSpan.FromSeconds(10));
+            desktop.Shutdown();
+        };
     }
 
     /// <summary>

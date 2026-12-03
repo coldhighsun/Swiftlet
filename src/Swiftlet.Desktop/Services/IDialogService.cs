@@ -87,6 +87,23 @@ public interface IDialogService
     event EventHandler? ComposeClosed;
 
     /// <summary>
+    /// Raised when the draft of a compose window that was already closed could not be saved.
+    /// </summary>
+    event EventHandler? DraftSaveFailed;
+
+    /// <summary>
+    /// Gets a value indicating whether drafts of closed compose windows are still being saved.
+    /// </summary>
+    bool HasPendingDraftSaves { get; }
+
+    /// <summary>
+    /// Waits until the drafts of closed compose windows are saved, at most for the given time.
+    /// </summary>
+    /// <param name="timeout">The longest time to wait.</param>
+    /// <returns>A task that completes when all are saved or the time is up.</returns>
+    Task WaitForPendingDraftSavesAsync(TimeSpan timeout);
+
+    /// <summary>
     /// Shows the add-account dialog.
     /// </summary>
     /// <returns><see langword="true"/> if an account was added.</returns>
