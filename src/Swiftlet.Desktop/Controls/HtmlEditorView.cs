@@ -102,6 +102,11 @@ public sealed class HtmlEditorView : Border
     private bool _pageReady;
 
     /// <summary>
+    /// Whether a page load was started whose navigation to the adapter's base address (macOS) has not been seen yet.
+    /// </summary>
+    private bool _loadPending;
+
+    /// <summary>
     /// Whether what was typed is gone because the web view was destroyed after it had been loaded.
     /// </summary>
     private bool _contentLost;
@@ -280,6 +285,7 @@ public sealed class HtmlEditorView : Border
 
         _loadedRequest = request;
         _pageReady = false;
+        _loadPending = true;
         _webView.NavigateToString(BuildPage(request.Html, IsDark), null);
     }
 
@@ -329,7 +335,8 @@ public sealed class HtmlEditorView : Border
     /// <param name="e">The navigation details.</param>
     private void OnNavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
     {
-        if (HtmlMailDocument.IsExternalLink(e.Request))
+        if (!HtmlMailDocument.IsOwnNavigation(e.Request, OperatingSystem.IsMacOS(), ref _loadPending)
+            && HtmlMailDocument.IsExternalLink(e.Request))
         {
             e.Cancel = true;
         }
@@ -342,6 +349,7 @@ public sealed class HtmlEditorView : Border
     /// <param name="e">The navigation details.</param>
     private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
     {
+        _loadPending = false;
         _pageReady = true;
         UpdateTheme();
     }
