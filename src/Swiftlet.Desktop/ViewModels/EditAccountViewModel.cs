@@ -20,7 +20,7 @@ namespace Swiftlet.Desktop.ViewModels;
 public sealed record SyncIntervalOption(TimeSpan Interval, string Text);
 
 /// <summary>
-/// A selectable archive folder.
+/// A selectable archive or junk folder.
 /// </summary>
 /// <param name="FullName">The full name of the folder, or <see langword="null"/> for the automatic choice.</param>
 /// <param name="Text">The text shown in the list.</param>
@@ -62,6 +62,27 @@ public sealed partial class EditAccountViewModel : ObservableObject
     /// The Junk retention the account had when the dialog opened.
     /// </summary>
     private int? _loadedJunkRetention;
+
+    /// <summary>
+    /// Whether the server marks a junk folder, which the automatic choice uses.
+    /// </summary>
+    private bool _automaticJunkFolderExists;
+
+    /// <summary>
+    /// The full names of the folders that may serve as the junk folder, so a chosen one that is gone or not allowed can be
+    /// told apart.
+    /// </summary>
+    private HashSet<string> _usableJunkNames = [];
+
+    /// <summary>
+    /// The junk folder the account had chosen when the dialog opened, or <see langword="null"/> for automatic.
+    /// </summary>
+    private string? _loadedJunkFolder;
+
+    /// <summary>
+    /// The name of the folder the automatic junk choice finds, or <see langword="null"/> if there is none.
+    /// </summary>
+    private string? _automaticJunkFolderName;
 
     /// <summary>
     /// The request dispatcher.
@@ -110,6 +131,7 @@ public sealed partial class EditAccountViewModel : ObservableObject
         Signature = string.Empty;
         IntervalOptions = [];
         ArchiveFolderOptions = [];
+        JunkFolderOptions = [];
         TrashRetentionOptions = [];
         TrashRetentionHint = string.Empty;
         JunkRetentionOptions = [];
@@ -198,6 +220,18 @@ public sealed partial class EditAccountViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial string TrashRetentionHint { get; set; }
+
+    /// <summary>
+    /// Gets or sets the selectable junk folders; the first entry is the automatic choice.
+    /// </summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ArchiveFolderOption> JunkFolderOptions { get; set; }
+
+    /// <summary>
+    /// Gets or sets the selected junk folder.
+    /// </summary>
+    [ObservableProperty]
+    public partial ArchiveFolderOption? SelectedJunkFolder { get; set; }
 
     /// <summary>
     /// Gets or sets the selectable Junk retention periods; the first entry keeps the mail.
@@ -345,10 +379,13 @@ public sealed partial class EditAccountViewModel : ObservableObject
             .. junkPeriods.Select(d => new TrashRetentionOption(d, TrashRetentionText.Format(_localizer, d))),
         ];
         SelectedJunkRetention = JunkRetentionOptions.First(o => o.Days == _loadedJunkRetention);
-        HasJunkFolder = folders.Any(f => f.Role == FolderRole.Junk && !f.IsDeletedOnServer);
-        JunkRetentionHint = HasJunkFolder
-            ? _localizer["EditAccount_JunkRetentionHint"]
-            : _localizer["EditAccount_JunkRetentionNoJunk"];
+        _automaticJunkFolderName = JunkFolderResolver.Automatic([.. folders.Where(f => !f.IsDeletedOnServer)])?.FullName;
+        _automaticJunkFolderExists = _automaticJunkFolderName is not null;
+        _usableJunkNames = [.. folders.Where(JunkFolderResolver.IsUsable).Select(f => f.FullName)];
+        _loadedJunkFolder = account.JunkFolderName;
+        JunkFolderOptions = CreateJunkOptions(account.JunkFolderName, folders);
+        SelectedJunkFolder = JunkFolderOptions.First(o => o.FullName == account.JunkFolderName);
+        UpdateJunkAvailability();
 
         IsPasswordAccount = account.AuthMethod == AuthMethod.Password;
         ImapHost = account.Imap.Host;
@@ -389,6 +426,13 @@ public sealed partial class EditAccountViewModel : ObservableObject
             smtp = new ServerEndpoint(SmtpHost.Trim(), smtpPort, SmtpUseSsl);
         }
 
+        // Archived mail would be deleted by the Junk cleanup if both settings named the same folder.
+        if (SelectedJunkFolder?.FullName is { } chosenJunk && chosenJunk == SelectedArchiveFolder?.FullName)
+        {
+            ErrorMessage = _localizer.Format("EditAccount_FolderConflict", chosenJunk);
+            return;
+        }
+
         // Only a change that deletes mail sooner needs a confirmation.
         var retention = SelectedTrashRetention?.Days;
         if (retention is { } days
@@ -402,12 +446,31 @@ public sealed partial class EditAccountViewModel : ObservableObject
         }
 
         var junkRetention = SelectedJunkRetention?.Days;
+        var junkRetentionAsked = false;
         if (junkRetention is { } junkDays
-            && (_loadedJunkRetention is not { } previousJunk || junkDays < previousJunk)
-            && !await _dialogs.ConfirmAsync(
+            && (_loadedJunkRetention is not { } previousJunk || junkDays < previousJunk))
+        {
+            junkRetentionAsked = true;
+            if (!await _dialogs.ConfirmAsync(
                 _localizer["Confirm_JunkRetention_Title"],
                 _localizer.Format("Confirm_JunkRetention_Message", Email, junkDays),
                 _localizer["Confirm_JunkRetention_Ok"]))
+            {
+                return;
+            }
+        }
+
+        // Pointing a running cleanup at another folder deletes that folder's mail, which the user must agree to; the
+        // question above already covers a cleanup that was just switched on.
+        if (!junkRetentionAsked
+            && junkRetention is { } runningDays
+            && HasJunkFolder
+            && SelectedJunkFolder?.FullName != _loadedJunkFolder
+            && (SelectedJunkFolder?.FullName ?? _automaticJunkFolderName) is { } newJunkFolder
+            && !await _dialogs.ConfirmAsync(
+                _localizer["Confirm_JunkFolder_Title"],
+                _localizer.Format("Confirm_JunkFolder_Message", Email, newJunkFolder, runningDays),
+                _localizer["Confirm_JunkFolder_Ok"]))
         {
             return;
         }
@@ -423,7 +486,8 @@ public sealed partial class EditAccountViewModel : ObservableObject
             Color == _loadedColor ? null : Color,
             retention,
             junkRetention,
-            Signature.Trim() == _loadedSignature ? null : Signature);
+            Signature.Trim() == _loadedSignature ? null : Signature,
+            SelectedJunkFolder?.FullName);
         IsBusy = true;
         using var cancellation = new CancellationTokenSource();
         _saveCancellation = cancellation;
@@ -496,24 +560,100 @@ public sealed partial class EditAccountViewModel : ObservableObject
     /// <returns>The entries.</returns>
     private List<ArchiveFolderOption> CreateArchiveOptions(string? saved, IReadOnlyList<MailFolder> folders)
     {
-        var automatic = ArchiveFolderResolver.Automatic(folders);
+        return CreateFolderOptions(
+            saved,
+            folders,
+            ArchiveFolderResolver.Automatic(folders),
+            f => f.Role is not (FolderRole.Inbox or FolderRole.Drafts or FolderRole.Junk or FolderRole.Trash),
+            _ => true,
+            "EditAccount_ArchiveAutomatic",
+            "EditAccount_ArchiveAutomaticNone",
+            "EditAccount_ArchiveMissing");
+    }
+
+    /// <summary>
+    /// Creates the junk folder list: the automatic choice, then every folder that can serve as the junk folder. The saved
+    /// folder is always listed, marked if it no longer exists, so saving other settings does not lose it.
+    /// </summary>
+    /// <param name="saved">The saved folder name, or <see langword="null"/> for automatic.</param>
+    /// <param name="folders">The cached folders of the account.</param>
+    /// <returns>The entries.</returns>
+    private List<ArchiveFolderOption> CreateJunkOptions(string? saved, IReadOnlyList<MailFolder> folders)
+    {
+        return CreateFolderOptions(
+            saved,
+            folders,
+            JunkFolderResolver.Automatic([.. folders.Where(f => !f.IsDeletedOnServer)]),
+            JunkFolderResolver.IsUsable,
+            JunkFolderResolver.IsUsable,
+            "EditAccount_JunkAutomatic",
+            "EditAccount_JunkAutomaticNone",
+            "EditAccount_JunkMissing");
+    }
+
+    /// <summary>
+    /// Creates a folder list shared by the archive and junk pickers.
+    /// </summary>
+    /// <param name="saved">The saved folder name, or <see langword="null"/> for automatic.</param>
+    /// <param name="folders">The cached folders of the account.</param>
+    /// <param name="automatic">The folder chosen automatically, if any.</param>
+    /// <param name="isCandidate">Tells whether a folder that exists on the server may be offered.</param>
+    /// <param name="isSavedUsable">Tells whether the saved folder still works as a choice; if not, it is listed as not found.</param>
+    /// <param name="automaticKey">The resource key of the automatic entry.</param>
+    /// <param name="automaticNoneKey">The resource key of the automatic entry when no folder is found.</param>
+    /// <param name="missingKey">The resource key of the entry for a saved folder that no longer exists.</param>
+    /// <returns>The entries.</returns>
+    private List<ArchiveFolderOption> CreateFolderOptions(
+        string? saved,
+        IReadOnlyList<MailFolder> folders,
+        MailFolder? automatic,
+        Func<MailFolder, bool> isCandidate,
+        Func<MailFolder, bool> isSavedUsable,
+        string automaticKey,
+        string automaticNoneKey,
+        string missingKey)
+    {
         var automaticText = automatic is null
-            ? _localizer["EditAccount_ArchiveAutomaticNone"]
-            : _localizer.Format("EditAccount_ArchiveAutomatic", automatic.FullName);
+            ? _localizer[automaticNoneKey]
+            : _localizer.Format(automaticKey, automatic.FullName);
 
         List<ArchiveFolderOption> options = [new(null, automaticText)];
+
+        // The saved folder is listed by its name only while the server still lists it and it still works as a choice.
+        var savedWorks = saved is not null && folders.Any(f => f.FullName == saved && !f.IsDeletedOnServer && isSavedUsable(f));
         options.AddRange(folders
-            .Where(f => f.FullName == saved
-                || (!f.IsDeletedOnServer && f.Role is not (FolderRole.Inbox or FolderRole.Drafts or FolderRole.Junk or FolderRole.Trash)))
+            .Where(f => (savedWorks && f.FullName == saved) || (!f.IsDeletedOnServer && isCandidate(f)))
             .Select(f => f.FullName)
             .Order(StringComparer.CurrentCultureIgnoreCase)
             .Select(name => new ArchiveFolderOption(name, name)));
-        if (saved is not null && options.All(o => o.FullName != saved))
+        if (saved is not null && !savedWorks && options.All(o => o.FullName != saved))
         {
-            options.Add(new ArchiveFolderOption(saved, _localizer.Format("EditAccount_ArchiveMissing", saved)));
+            options.Add(new ArchiveFolderOption(saved, _localizer.Format(missingKey, saved)));
         }
 
         return options;
+    }
+
+    /// <summary>
+    /// Refreshes whether the Junk cleanup has a folder to work on and the hint below its list; follows the junk folder
+    /// choice, because a chosen folder is what the cleanup uses.
+    /// </summary>
+    private void UpdateJunkAvailability()
+    {
+        var chosen = SelectedJunkFolder?.FullName;
+        HasJunkFolder = chosen is null ? _automaticJunkFolderExists : _usableJunkNames.Contains(chosen);
+        JunkRetentionHint = HasJunkFolder
+            ? _localizer["EditAccount_JunkRetentionHint"]
+            : _localizer["EditAccount_JunkRetentionNoJunk"];
+    }
+
+    /// <summary>
+    /// Reacts to a changed junk folder choice.
+    /// </summary>
+    /// <param name="value">The new choice.</param>
+    partial void OnSelectedJunkFolderChanged(ArchiveFolderOption? value)
+    {
+        UpdateJunkAvailability();
     }
 
     /// <summary>

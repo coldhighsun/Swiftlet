@@ -18,6 +18,7 @@ internal sealed class MailAccountConfiguration : IEntityTypeConfiguration<MailAc
         builder.Property(a => a.EmailAddress).IsRequired().HasMaxLength(320);
         builder.Property(a => a.ArchiveFolderName).HasMaxLength(1024);
         builder.Property(a => a.Signature).HasMaxLength(MailAccount.MaxSignatureLength);
+        builder.Property(a => a.JunkFolderName).HasMaxLength(1024);
         builder.Property(a => a.Color).HasMaxLength(7);
         builder.HasIndex(a => a.EmailAddress).IsUnique();
         builder.Property(a => a.AuthMethod).HasConversion<int>();

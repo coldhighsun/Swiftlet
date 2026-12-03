@@ -4143,8 +4143,9 @@ public class UiSmokeTests
                     window.FindControl<Control>("ReaderPane")!.IsVisible.Should().BeFalse();
                     var pane = window.FindControl<Control>("AccountPane")!;
                     pane.IsVisible.Should().BeTrue();
+                    // The arrows of a scroll bar are buttons too; the page may need one at this height.
                     var captions = pane.GetVisualDescendants().OfType<Button>()
-                        .Where(b => b.IsEffectivelyVisible)
+                        .Where(b => b.IsEffectivelyVisible && b.FindAncestorOfType<ScrollBar>() is null)
                         .Select(UiQueries.Caption)
                         .ToList();
                     captions.Should().Contain(sync).And.HaveCount(3, "the password account cannot sign in again in the browser");

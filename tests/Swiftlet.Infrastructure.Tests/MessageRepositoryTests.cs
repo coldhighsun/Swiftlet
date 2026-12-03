@@ -543,6 +543,40 @@ public class MessageRepositoryTests
     }
 
     /// <summary>
+    /// Verifies labelled messages in the junk folder the user chose for the account are left out as well, although the
+    /// folder has no Junk role.
+    /// </summary>
+    [Fact]
+    public async Task LabelQueries_MessageInChosenJunkFolder_IsLeftOut()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, inbox) = await db.SeedAccountAsync(ct);
+        var bulk = MailFolder.Create(account.Id, "Bulk", "Bulk", FolderRole.Other);
+        await db.CreateFolderRepository().AddAsync(bulk, ct);
+        account.ChangeJunkFolder("Bulk");
+        db.Context.Accounts.Update(account);
+        var label = Label.Create("Work", "#112233");
+        db.Context.Labels.Add(label);
+        await db.Context.SaveChangesAsync(ct);
+        var kept = Build(account, inbox, 1, "kept", "b", DateTimeOffset.UtcNow);
+        var gone = Build(account, bulk, 1, "gone", "b", DateTimeOffset.UtcNow);
+        kept.AddLabel(label);
+        gone.AddLabel(label);
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync([kept, gone], ct);
+        await repository.SaveLabelsAsync(kept, ct);
+        await repository.SaveLabelsAsync(gone, ct);
+
+        await using var verify = db.CreateVerifier();
+        var listed = await verify.Messages().GetByLabelAsync(label.Id, 0, 10, ct);
+        var states = await verify.Messages().GetLabeledMessageStatesAsync(ct);
+
+        listed.Should().ContainSingle().Which.Id.Should().Be(kept.Id);
+        states.Should().ContainSingle().Which.MessageId.Should().Be(kept.Id);
+    }
+
+    /// <summary>
     /// Verifies a message moved out of Trash shows up under its label again, because the link was kept.
     /// </summary>
     [Fact]

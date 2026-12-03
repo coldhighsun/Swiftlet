@@ -91,6 +91,17 @@
                 </StackPanel>
               </Grid>
               <Grid ColumnDefinitions="120,*">
+                <TextBlock Text="{loc:Loc EditAccount_JunkFolder}" VerticalAlignment="Top" Margin="0,8,0,0" TextWrapping="Wrap" />
+                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding JunkFolderOptions}"
+                          SelectedItem="{Binding SelectedJunkFolder}" AutomationProperties.Name="{loc:Loc EditAccount_JunkFolder}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate DataType="vm:ArchiveFolderOption">
+                      <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+              <Grid ColumnDefinitions="120,*">
                 <TextBlock Text="{loc:Loc EditAccount_JunkRetention}" VerticalAlignment="Top" Margin="0,8,0,0" TextWrapping="Wrap" />
                 <StackPanel Grid.Column="1" Spacing="4">
                   <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding JunkRetentionOptions}"

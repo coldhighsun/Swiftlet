@@ -215,6 +215,11 @@ public static class SqliteSchemaInitializer
             "SELECT COUNT(*) AS Value FROM pragma_table_info('Accounts') WHERE name = 'JunkCleanupEnabledAt'",
             "ALTER TABLE Accounts ADD COLUMN JunkCleanupEnabledAt INTEGER NULL;",
             cancellationToken);
+        await EnsureColumnAsync(
+            context,
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Accounts') WHERE name = 'JunkFolderName'",
+            "ALTER TABLE Accounts ADD COLUMN JunkFolderName TEXT NULL;",
+            cancellationToken);
     }
 
     /// <summary>

@@ -130,6 +130,10 @@
   <data name="EditAccount_ArchiveAutomatic" xml:space="preserve"><value>自動（{0}）</value></data>
   <data name="EditAccount_ArchiveAutomaticNone" xml:space="preserve"><value>自動（未找到歸檔資料夾）</value></data>
   <data name="EditAccount_ArchiveMissing" xml:space="preserve"><value>{0}（未找到）</value></data>
+  <data name="EditAccount_JunkFolder" xml:space="preserve"><value>垃圾郵件資料夾</value></data>
+  <data name="EditAccount_JunkAutomatic" xml:space="preserve"><value>自動（{0}）</value></data>
+  <data name="EditAccount_JunkAutomaticNone" xml:space="preserve"><value>自動（未找到垃圾郵件資料夾）</value></data>
+  <data name="EditAccount_JunkMissing" xml:space="preserve"><value>{0}（未找到）</value></data>
   <data name="EditAccount_TrashRetention" xml:space="preserve"><value>清理已刪除郵件</value></data>
   <data name="EditAccount_TrashRetentionHint" xml:space="preserve"><value>郵件在“已刪除”中滿所選時間後，將從伺服器上永久刪除。時間從 Swiftlet 首次在其中看到該郵件時起算。</value></data>
   <data name="EditAccount_TrashRetentionNoTrash" xml:space="preserve"><value>沒有找到此賬號的“已刪除”資料夾。</value></data>
@@ -144,6 +148,10 @@
   <data name="Confirm_JunkRetention_Title" xml:space="preserve"><value>自動清空垃圾郵件</value></data>
   <data name="Confirm_JunkRetention_Message" xml:space="preserve"><value>{0} 的“垃圾郵件”中存放滿 {1} 天的郵件將從伺服器上永久刪除，無法恢復。</value></data>
   <data name="Confirm_JunkRetention_Ok" xml:space="preserve"><value>確認開啟</value></data>
+  <data name="Confirm_JunkFolder_Title" xml:space="preserve"><value>更換垃圾郵件資料夾</value></data>
+  <data name="Confirm_JunkFolder_Message" xml:space="preserve"><value>{0} 上“{1}”中存放滿 {2} 天的郵件將被自動清理從伺服器上永久刪除，無法恢復。</value></data>
+  <data name="Confirm_JunkFolder_Ok" xml:space="preserve"><value>確認更換</value></data>
+  <data name="EditAccount_FolderConflict" xml:space="preserve"><value>“{0}”不能同時作為歸檔資料夾和垃圾郵件資料夾，否則歸檔的郵件會被垃圾郵件清理刪除。</value></data>
   <data name="Menu_Message_MarkUnread" xml:space="preserve"><value>標記為未讀</value></data>
   <data name="Error_MarkUnread" xml:space="preserve"><value>標記未讀失敗</value></data>
   <data name="Menu_Folder_MarkAllRead" xml:space="preserve"><value>全部標為已讀</value></data>

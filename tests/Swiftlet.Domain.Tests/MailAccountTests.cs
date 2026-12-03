@@ -174,6 +174,26 @@ public class MailAccountTests
     }
 
     /// <summary>
+    /// Verifies the junk folder name is kept exactly, and a blank one means automatic.
+    /// </summary>
+    /// <param name="value">The new value.</param>
+    /// <param name="expected">The stored value.</param>
+    [Theory]
+    [InlineData("Bulk Mail/2026 ", "Bulk Mail/2026 ")]
+    [InlineData("  ", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void ChangeJunkFolder_Value_KeepsNameOrMeansAutomatic(string? value, string? expected)
+    {
+        var account = MailAccount.Create("Me", "me@example.com", AuthMethod.Password, Imap, Smtp, DateTimeOffset.UtcNow);
+        account.ChangeJunkFolder("Old");
+
+        account.ChangeJunkFolder(value);
+
+        account.JunkFolderName.Should().Be(expected);
+    }
+
+    /// <summary>
     /// Verifies a new account starts expanded and can be moved and collapsed.
     /// </summary>
     [Fact]

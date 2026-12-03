@@ -203,6 +203,26 @@ public sealed class AccountPageViewModel(
     }
 
     /// <summary>
+    /// Gets the folder that holds the account's junk mail.
+    /// </summary>
+    public string JunkFolderText
+    {
+        get
+        {
+            var folders = Node.Folders.Select(f => f.Folder).ToList();
+            var resolved = JunkFolderResolver.Resolve(Node.Account, folders);
+            if (Node.Account.JunkFolderName is { } chosen)
+            {
+                return resolved is null ? localizer.Format("EditAccount_JunkMissing", chosen) : chosen;
+            }
+
+            return resolved is null
+                ? localizer["EditAccount_JunkAutomaticNone"]
+                : localizer.Format("EditAccount_JunkAutomatic", resolved.FullName);
+        }
+    }
+
+    /// <summary>
     /// Gets how long mail stays in Trash.
     /// </summary>
     public string TrashRetentionText => Node.Account.TrashRetentionDays is { } days
@@ -217,7 +237,7 @@ public sealed class AccountPageViewModel(
         get
         {
             // Without a usable Junk folder nothing is cleaned up, whatever the stored setting is.
-            if (!Node.Folders.Any(f => f.Folder.Role == Domain.Folders.FolderRole.Junk && !f.Folder.IsDeletedOnServer))
+            if (JunkFolderResolver.Resolve(Node.Account, Node.Folders.Select(f => f.Folder).ToList()) is null)
             {
                 return localizer["EditAccount_JunkRetentionNoJunk"];
             }

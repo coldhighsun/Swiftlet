@@ -23,6 +23,7 @@ namespace Swiftlet.Application.Accounts;
 /// <param name="TrashRetentionDays">After how many days messages in Trash are deleted permanently; omitted to keep them.</param>
 /// <param name="JunkRetentionDays">After how many days messages in Junk are deleted permanently; omitted to keep them.</param>
 /// <param name="Signature">The plain-text signature; omitted to keep the current one, blank for none. Never logged.</param>
+/// <param name="JunkFolderName">The full name of the junk folder; omitted or blank to pick it automatically.</param>
 public sealed record UpdateAccountCommand(
     Guid AccountId,
     string DisplayName,
@@ -34,13 +35,15 @@ public sealed record UpdateAccountCommand(
     string? Color = null,
     int? TrashRetentionDays = null,
     int? JunkRetentionDays = null,
-    string? Signature = null) : ICommand<UpdateAccountResult>, IAccountRequest, ILogDetails
+    string? Signature = null,
+    string? JunkFolderName = null) : ICommand<UpdateAccountResult>, IAccountRequest, ILogDetails
 {
     /// <inheritdoc />
     public string DescribeForLog(LogNames names)
     {
         return $"trash retention days={TrashRetentionDays?.ToString(CultureInfo.InvariantCulture) ?? "off"}, "
-            + $"junk retention days={JunkRetentionDays?.ToString(CultureInfo.InvariantCulture) ?? "off"}";
+            + $"junk retention days={JunkRetentionDays?.ToString(CultureInfo.InvariantCulture) ?? "off"}, "
+            + $"junk folder chosen={!string.IsNullOrWhiteSpace(JunkFolderName)}";
     }
 }
 
@@ -89,6 +92,7 @@ public sealed class UpdateAccountCommandHandler(
         account.ChangeDisplayName(command.DisplayName);
         account.ChangeSyncInterval(command.SyncInterval);
         account.ChangeArchiveFolder(command.ArchiveFolderName);
+        account.ChangeJunkFolder(command.JunkFolderName);
         if (command.Signature is { } signature)
         {
             account.ChangeSignature(signature);
