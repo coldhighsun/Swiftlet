@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Swiftlet.Desktop.ViewModels.Ai;
 using Swiftlet.Desktop.ViewModels.Compose;
@@ -52,12 +53,14 @@ public partial class ComposeWindow : Window
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= OnViewModelChanged;
+            _viewModel.ReadEditorAsync = null;
         }
 
         _viewModel = DataContext as ComposeViewModel;
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged += OnViewModelChanged;
+            _viewModel.ReadEditorAsync = HtmlEditor.ReadAsync;
         }
 
         _assist = _viewModel?.Assist;
@@ -79,6 +82,66 @@ public partial class ComposeWindow : Window
             // Posted, because the field cannot take the focus before the binding has made it visible.
             Dispatcher.UIThread.Post(() => CcBox.Focus());
         }
+    }
+
+    /// <summary>
+    /// Makes the selected text bold.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private async void OnBold(object? sender, RoutedEventArgs e)
+    {
+        await HtmlEditor.ExecuteAsync("bold");
+    }
+
+    /// <summary>
+    /// Makes the selected text italic.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private async void OnItalic(object? sender, RoutedEventArgs e)
+    {
+        await HtmlEditor.ExecuteAsync("italic");
+    }
+
+    /// <summary>
+    /// Turns the selected lines into a bulleted list.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private async void OnBulletList(object? sender, RoutedEventArgs e)
+    {
+        await HtmlEditor.ExecuteAsync("insertUnorderedList");
+    }
+
+    /// <summary>
+    /// Turns the selected lines into a numbered list.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private async void OnNumberList(object? sender, RoutedEventArgs e)
+    {
+        await HtmlEditor.ExecuteAsync("insertOrderedList");
+    }
+
+    /// <summary>
+    /// Turns the selected lines into a quotation, or back.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private async void OnQuote(object? sender, RoutedEventArgs e)
+    {
+        await HtmlEditor.ExecuteAsync("quote");
+    }
+
+    /// <summary>
+    /// Sets the selected text as code.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private async void OnCode(object? sender, RoutedEventArgs e)
+    {
+        await HtmlEditor.ExecuteAsync("code");
     }
 
     /// <summary>

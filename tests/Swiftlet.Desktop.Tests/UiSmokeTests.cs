@@ -1158,6 +1158,50 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies the compose window starts as plain text with the formatting buttons off, and that choosing HTML turns them
+    /// on and shows the rich text editor instead of the text box.
+    /// </summary>
+    [Fact]
+    public async Task ComposeWindow_HtmlRadio_EnablesToolbarAndShowsEditor()
+    {
+        await Session.Dispatch(
+            () =>
+            {
+                var account = TestData.Account();
+                var request = new ComposeRequest(ComposeMode.New, account.Id, string.Empty, string.Empty, "hello", null);
+                var viewModel = new ComposeViewModel(new FakeDispatcher(), new FakeDialogService(), TestLocalizer.Chinese(), [account], request);
+                var window = new ComposeWindow { DataContext = viewModel };
+                Render(window, "compose-html");
+
+                var radios = window.GetVisualDescendants().OfType<RadioButton>().ToList();
+                var bold = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "BoldButton");
+                var body = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "BodyBox");
+                var editor = window.GetVisualDescendants().OfType<HtmlEditorView>().Single();
+                radios.Select(r => r.IsChecked).Should().Equal(true, false);
+                bold.IsEnabled.Should().BeFalse();
+                body.IsVisible.Should().BeTrue();
+                editor.IsVisible.Should().BeFalse();
+
+                radios[1].IsChecked = true;
+
+                viewModel.FormatAsHtml.Should().BeTrue();
+                radios[0].IsChecked.Should().BeFalse();
+                bold.IsEnabled.Should().BeTrue();
+                body.IsVisible.Should().BeFalse();
+                editor.IsVisible.Should().BeTrue();
+                editor.Request!.Html.Should().Be("hello");
+
+                editor.IsDark.Should().BeFalse();
+                window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+                editor.IsDark.Should().BeTrue();
+                window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+                editor.IsDark.Should().BeFalse();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies the Cc and Bcc fields appear only on request, and the focus then moves to Cc.
     /// </summary>
     /// <param name="language">The UI language.</param>
