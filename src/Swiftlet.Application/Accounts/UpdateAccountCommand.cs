@@ -22,6 +22,7 @@ namespace Swiftlet.Application.Accounts;
 /// <param name="Color">The new color as <c>#RRGGBB</c>; omitted to keep the current one.</param>
 /// <param name="TrashRetentionDays">After how many days messages in Trash are deleted permanently; omitted to keep them.</param>
 /// <param name="JunkRetentionDays">After how many days messages in Junk are deleted permanently; omitted to keep them.</param>
+/// <param name="Signature">The plain-text signature; omitted to keep the current one, blank for none. Never logged.</param>
 public sealed record UpdateAccountCommand(
     Guid AccountId,
     string DisplayName,
@@ -32,7 +33,8 @@ public sealed record UpdateAccountCommand(
     string? ArchiveFolderName = null,
     string? Color = null,
     int? TrashRetentionDays = null,
-    int? JunkRetentionDays = null) : ICommand<UpdateAccountResult>, IAccountRequest, ILogDetails
+    int? JunkRetentionDays = null,
+    string? Signature = null) : ICommand<UpdateAccountResult>, IAccountRequest, ILogDetails
 {
     /// <inheritdoc />
     public string DescribeForLog(LogNames names)
@@ -87,6 +89,11 @@ public sealed class UpdateAccountCommandHandler(
         account.ChangeDisplayName(command.DisplayName);
         account.ChangeSyncInterval(command.SyncInterval);
         account.ChangeArchiveFolder(command.ArchiveFolderName);
+        if (command.Signature is { } signature)
+        {
+            account.ChangeSignature(signature);
+        }
+
         var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
         account.ChangeTrashRetention(command.TrashRetentionDays, now);
         account.ChangeJunkRetention(command.JunkRetentionDays, now);

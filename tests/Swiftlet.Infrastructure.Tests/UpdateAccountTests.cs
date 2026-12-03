@@ -66,6 +66,30 @@ public class UpdateAccountTests
     }
 
     [Fact]
+    public async Task Handle_Signature_SavesTrimmedKeepsWhenOmittedAndClearsWhenBlank()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await Scenario.CreateAsync(ct);
+        s.Factory.Failure = new IOException("offline");
+        var command = new UpdateAccountCommand(s.Account.Id, string.Empty, TimeSpan.FromMinutes(5), Signature: "  Best,\nMe  ");
+
+        // Act
+        var result = await s.Handler.Handle(command, ct);
+        var chosen = (await s.StoredAsync(ct)).Signature;
+        await s.Handler.Handle(new UpdateAccountCommand(s.Account.Id, string.Empty, TimeSpan.FromMinutes(5)), ct);
+        var kept = (await s.StoredAsync(ct)).Signature;
+        await s.Handler.Handle(command with { Signature = "  " }, ct);
+
+        // Assert
+        result.ConnectionChanged.Should().BeFalse();
+        s.Factory.ConnectCount.Should().Be(0);
+        chosen.Should().Be("Best,\nMe");
+        kept.Should().Be("Best,\nMe");
+        (await s.StoredAsync(ct)).Signature.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Handle_Color_SavesWithoutConnectingAndKeepsItWhenOmitted()
     {
         // Arrange

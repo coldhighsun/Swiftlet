@@ -74,6 +74,11 @@ public sealed partial class EditAccountViewModel : ObservableObject
     private readonly ILocalizer _localizer;
 
     /// <summary>
+    /// The signature the account had when the dialog opened; only a different one is saved.
+    /// </summary>
+    private string _loadedSignature = string.Empty;
+
+    /// <summary>
     /// The color the account had when the dialog opened; only a different one is saved.
     /// </summary>
     private string? _loadedColor;
@@ -102,6 +107,7 @@ public sealed partial class EditAccountViewModel : ObservableObject
         Email = string.Empty;
         DisplayName = string.Empty;
         DisplayNamePlaceholder = string.Empty;
+        Signature = string.Empty;
         IntervalOptions = [];
         ArchiveFolderOptions = [];
         TrashRetentionOptions = [];
@@ -132,6 +138,12 @@ public sealed partial class EditAccountViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial string DisplayName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the plain-text signature added to new messages; empty if the account has none.
+    /// </summary>
+    [ObservableProperty]
+    public partial string Signature { get; set; }
 
     /// <summary>
     /// Gets or sets the sender name used while the name box is empty.
@@ -300,6 +312,8 @@ public sealed partial class EditAccountViewModel : ObservableObject
             : [.. AccountColors.Palette, _loadedColor];
         Color = _loadedColor;
         Email = account.EmailAddress;
+        _loadedSignature = account.Signature ?? string.Empty;
+        Signature = _loadedSignature;
         DisplayName = account.HasCustomDisplayName ? account.DisplayName : string.Empty;
         DisplayNamePlaceholder = account.HasCustomDisplayName ? account.EmailAddress.Split('@')[0] : account.DisplayName;
 
@@ -408,7 +422,8 @@ public sealed partial class EditAccountViewModel : ObservableObject
             SelectedArchiveFolder?.FullName,
             Color == _loadedColor ? null : Color,
             retention,
-            junkRetention);
+            junkRetention,
+            Signature.Trim() == _loadedSignature ? null : Signature);
         IsBusy = true;
         using var cancellation = new CancellationTokenSource();
         _saveCancellation = cancellation;

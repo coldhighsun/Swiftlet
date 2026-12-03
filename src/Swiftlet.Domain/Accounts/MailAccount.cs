@@ -60,6 +60,16 @@ public sealed partial class MailAccount
     public string? ArchiveFolderName { get; private set; }
 
     /// <summary>
+    /// The maximum length of <see cref="Signature"/> in characters.
+    /// </summary>
+    public const int MaxSignatureLength = 2000;
+
+    /// <summary>
+    /// Gets the plain-text signature added to new messages written from this account, or <see langword="null"/> for none.
+    /// </summary>
+    public string? Signature { get; private set; }
+
+    /// <summary>
     /// Gets how many days a message stays in the Trash folder before it is deleted permanently, or
     /// <see langword="null"/> to keep it.
     /// </summary>
@@ -223,6 +233,22 @@ public sealed partial class MailAccount
     public void ChangeArchiveFolder(string? folderName)
     {
         ArchiveFolderName = string.IsNullOrWhiteSpace(folderName) ? null : folderName;
+    }
+
+    /// <summary>
+    /// Changes the signature added to new messages.
+    /// </summary>
+    /// <param name="signature">The plain text; surrounding whitespace is removed and blank means none.</param>
+    /// <exception cref="ArgumentException">The signature is longer than <see cref="MaxSignatureLength"/>.</exception>
+    public void ChangeSignature(string? signature)
+    {
+        var trimmed = signature?.Trim();
+        if (trimmed is { Length: > MaxSignatureLength })
+        {
+            throw new ArgumentException($"A signature can have at most {MaxSignatureLength} characters.", nameof(signature));
+        }
+
+        Signature = string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 
     /// <summary>

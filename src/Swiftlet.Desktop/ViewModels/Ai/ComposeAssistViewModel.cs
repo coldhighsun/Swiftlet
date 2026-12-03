@@ -48,6 +48,11 @@ public sealed partial class ComposeAssistViewModel : ObservableObject, IDisposab
     private readonly (Guid AccountId, Guid MessageId)? _source;
 
     /// <summary>
+    /// Reads the signature block the window added to the body, or an empty string; it is never sent to the AI service.
+    /// </summary>
+    private readonly Func<string>? _getSignature;
+
+    /// <summary>
     /// The logger, if any.
     /// </summary>
     private readonly ILogger? _logger;
@@ -82,6 +87,7 @@ public sealed partial class ComposeAssistViewModel : ObservableObject, IDisposab
     /// <param name="quote">The quote the window was opened with; may be empty.</param>
     /// <param name="source">The account and message being replied to, if any.</param>
     /// <param name="logger">The logger; optional.</param>
+    /// <param name="getSignature">Reads the signature block the window added to the body; optional.</param>
     public ComposeAssistViewModel(
         IRequestDispatcher dispatcher,
         ILocalizer localizer,
@@ -89,8 +95,10 @@ public sealed partial class ComposeAssistViewModel : ObservableObject, IDisposab
         Action<string> setBody,
         string quote,
         (Guid AccountId, Guid MessageId)? source,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        Func<string>? getSignature = null)
     {
+        _getSignature = getSignature;
         _dispatcher = dispatcher;
         _localizer = localizer;
         _getBody = getBody;
@@ -191,7 +199,7 @@ public sealed partial class ComposeAssistViewModel : ObservableObject, IDisposab
     private void DraftReply()
     {
         var (accountId, messageId) = _source!.Value;
-        Start(new DraftReplyQuery(accountId, messageId, Notes), ComposeBodyParts.Split(_getBody(), _quote).Own);
+        Start(new DraftReplyQuery(accountId, messageId, Notes), SplitBody().Own);
     }
 
     /// <summary>
@@ -201,7 +209,7 @@ public sealed partial class ComposeAssistViewModel : ObservableObject, IDisposab
     [RelayCommand(CanExecute = nameof(CanStartRewrite))]
     private void Rewrite(AiWritingAction action)
     {
-        var own = ComposeBodyParts.Split(_getBody(), _quote).Own;
+        var own = SplitBody().Own;
         if (string.IsNullOrWhiteSpace(own))
         {
             Cancel();
@@ -229,14 +237,14 @@ public sealed partial class ComposeAssistViewModel : ObservableObject, IDisposab
     [RelayCommand(CanExecute = nameof(CanUse))]
     private void Replace()
     {
-        var parts = ComposeBodyParts.Split(_getBody(), _quote);
+        var parts = SplitBody();
         if (parts.Own != _asked)
         {
             SetError(() => _localizer["Ai_TextChanged"]);
             return;
         }
 
-        _setBody(ComposeBodyParts.Join(Result, parts.Quote));
+        _setBody(ComposeBodyParts.Join(Result, parts.Quote, parts.Signature));
         Clear();
     }
 
@@ -246,9 +254,9 @@ public sealed partial class ComposeAssistViewModel : ObservableObject, IDisposab
     [RelayCommand(CanExecute = nameof(CanUse))]
     private void Insert()
     {
-        var parts = ComposeBodyParts.Split(_getBody(), _quote);
+        var parts = SplitBody();
         var own = parts.Own.Length == 0 ? Result : $"{Result.TrimEnd()}\n\n{parts.Own}";
-        _setBody(ComposeBodyParts.Join(own, parts.Quote));
+        _setBody(ComposeBodyParts.Join(own, parts.Quote, parts.Signature));
         Clear();
     }
 
@@ -260,6 +268,15 @@ public sealed partial class ComposeAssistViewModel : ObservableObject, IDisposab
     {
         Cancel();
         Clear();
+    }
+
+    /// <summary>
+    /// Splits the current body into the user's text, the signature and the quote.
+    /// </summary>
+    /// <returns>The parts.</returns>
+    private ComposeBodyParts SplitBody()
+    {
+        return ComposeBodyParts.Split(_getBody(), _quote, _getSignature?.Invoke() ?? string.Empty);
     }
 
     /// <summary>

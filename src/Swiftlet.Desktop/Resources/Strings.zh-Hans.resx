@@ -125,6 +125,8 @@
   <data name="Status_ArchiveQueued" xml:space="preserve"><value>正在后台归档 {0} 封邮件</value></data>
   <data name="Error_ArchiveMessage" xml:space="preserve"><value>归档邮件失败</value></data>
   <data name="EditAccount_ArchiveFolder" xml:space="preserve"><value>归档文件夹</value></data>
+  <data name="EditAccount_Signature" xml:space="preserve"><value>签名档</value></data>
+  <data name="EditAccount_SignatureHint" xml:space="preserve"><value>纯文本，会加在新邮件、回复和转发的正文下方（最多 2000 个字符）。</value></data>
   <data name="EditAccount_ArchiveAutomatic" xml:space="preserve"><value>自动（{0}）</value></data>
   <data name="EditAccount_ArchiveAutomaticNone" xml:space="preserve"><value>自动（未找到归档文件夹）</value></data>
   <data name="EditAccount_ArchiveMissing" xml:space="preserve"><value>{0}（未找到）</value></data>

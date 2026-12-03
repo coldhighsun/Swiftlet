@@ -1115,11 +1115,12 @@ public class UiSmokeTests
                 var visible = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
                 visible.Should().Contain(viewModel.Email);
                 visible.Contains("IMAP").Should().Be(!oauth);
-                window.GetVisualDescendants().OfType<TextBox>().Count(t => t.IsEffectivelyVisible).Should().Be(oauth ? 1 : 6);
+                window.GetVisualDescendants().OfType<TextBox>().Count(t => t.IsEffectivelyVisible).Should().Be(oauth ? 2 : 7);
                 window.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).Should().Contain(save);
                 window.GetVisualDescendants().OfType<ComboBox>().Select(c => c.SelectedItem).Should()
                     .Contain(viewModel.ArchiveFolderOptions[0]);
                 visible.Should().Contain(localizer["EditAccount_ArchiveFolder"]);
+                visible.Should().Contain(localizer["EditAccount_Signature"]).And.Contain(localizer["EditAccount_SignatureHint"]);
                 visible.Should().Contain(localizer["EditAccount_TrashRetention"]);
                 visible.Should().Contain(viewModel.TrashRetentionHint);
                 visible.Should().Contain(localizer["EditAccount_JunkRetention"]);

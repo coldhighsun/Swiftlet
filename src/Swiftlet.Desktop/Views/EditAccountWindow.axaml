@@ -35,6 +35,14 @@
                 <ListBox Grid.Column="1" x:Name="ColorSwatches" Classes="swatches" ItemsSource="{Binding ColorOptions}"
                          SelectedItem="{Binding Color}" AutomationProperties.Name="{loc:Loc Account_Color}" />
               </Grid>
+              <Grid ColumnDefinitions="120,*">
+                <TextBlock Text="{loc:Loc EditAccount_Signature}" VerticalAlignment="Top" Margin="0,8,0,0" TextWrapping="Wrap" />
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBox x:Name="SignatureBox" Text="{Binding Signature}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80"
+                           MaxHeight="160" MaxLength="2000" AutomationProperties.Name="{loc:Loc EditAccount_Signature}" />
+                  <TextBlock Classes="caption" Text="{loc:Loc EditAccount_SignatureHint}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
             </StackPanel>
           </Border>
 
