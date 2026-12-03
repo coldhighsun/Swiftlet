@@ -210,6 +210,16 @@
   <data name="Compose_Subject" xml:space="preserve"><value>主题</value></data>
   <data name="Compose_RecipientsPlaceholder" xml:space="preserve"><value>多个地址用逗号或分号分隔</value></data>
   <data name="Compose_AddAttachment" xml:space="preserve"><value>添加附件…</value></data>
+  <data name="Compose_FormatPlain" xml:space="preserve"><value>纯文本</value></data>
+  <data name="Compose_FormatHtml" xml:space="preserve"><value>HTML</value></data>
+  <data name="Compose_FormatHtmlTip" xml:space="preserve"><value>撰写带格式的文字并以 HTML 发送，同时附带纯文本版本。切回 HTML 时会恢复格式，除非期间改过纯文本。</value></data>
+  <data name="Compose_EditorUnreadable" xml:space="preserve"><value>无法读取格式化编辑器中的文字，内容未作任何更改，请重试。</value></data>
+  <data name="Compose_Bold" xml:space="preserve"><value>粗体</value></data>
+  <data name="Compose_Italic" xml:space="preserve"><value>斜体</value></data>
+  <data name="Compose_BulletList" xml:space="preserve"><value>无序列表</value></data>
+  <data name="Compose_NumberList" xml:space="preserve"><value>有序列表</value></data>
+  <data name="Compose_Quote" xml:space="preserve"><value>引用</value></data>
+  <data name="Compose_Code" xml:space="preserve"><value>代码</value></data>
   <data name="Compose_Send" xml:space="preserve"><value>发送</value></data>
   <data name="Compose_NoRecipients" xml:space="preserve"><value>请填写收件人</value></data>
   <data name="Compose_InvalidRecipient" xml:space="preserve"><value>收件人地址无效：{0}</value></data>

@@ -95,6 +95,26 @@ public sealed partial class ComposeViewModel : ObservableObject
     private readonly NameOrder _nameOrder;
 
     /// <summary>
+    /// The HTML the rich text editor held when the message was last switched to plain text, so that switching back restores it.
+    /// </summary>
+    private string? _savedHtml;
+
+    /// <summary>
+    /// The plain text that belongs to <see cref="_savedHtml"/>; the HTML is restored only while the plain text is unchanged.
+    /// </summary>
+    private string? _savedText;
+
+    /// <summary>
+    /// The number of the last request made to the rich text editor.
+    /// </summary>
+    private int _editorVersion;
+
+    /// <summary>
+    /// The task that reads the text of the rich text editor after a switch to plain text, if one is running.
+    /// </summary>
+    private Task? _takeTextTask;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="ComposeViewModel"/> class.
     /// </summary>
     /// <param name="dispatcher">The request dispatcher.</param>
@@ -224,6 +244,51 @@ public sealed partial class ComposeViewModel : ObservableObject
     public partial string Body { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the message is written and sent as formatted HTML (with its plain text as
+    /// the alternative). Off, which is the default, the message is plain text only.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanFormat))]
+    [NotifyPropertyChangedFor(nameof(CanUseAssist))]
+    public partial bool FormatAsHtml { get; set; }
+
+    /// <summary>
+    /// Gets the request the rich text editor starts from: the plain text typed so far, converted each time the HTML mode is
+    /// chosen (or the formatted text saved before).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EditorHtml))]
+    public partial HtmlEditorRequest? EditorRequest { get; private set; }
+
+    /// <summary>
+    /// Gets the HTML the rich text editor starts with.
+    /// </summary>
+    public string? EditorHtml => EditorRequest?.Html;
+
+    /// <summary>
+    /// Gets a value indicating whether the text of the rich text editor is still being read after a switch to plain text.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanUseAssist))]
+    public partial bool IsTakingText { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the writing help can work on the plain text, which it can while the message is
+    /// plain text and the text of the editor has been taken over.
+    /// </summary>
+    public bool CanUseAssist => !FormatAsHtml && !IsTakingText;
+
+    /// <summary>
+    /// Gets or sets the function that reads the content of the rich text editor, set by the window while it shows one.
+    /// </summary>
+    public Func<Task<HtmlEditorContent?>>? ReadEditorAsync { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the formatting buttons work, which they do only while the message is written as HTML.
+    /// </summary>
+    public bool CanFormat => FormatAsHtml;
+
+    /// <summary>
     /// Gets or sets the last error to show to the user.
     /// </summary>
     [ObservableProperty]
@@ -282,6 +347,12 @@ public sealed partial class ComposeViewModel : ObservableObject
         IsSending = true;
         try
         {
+            if (_takeTextTask is not null)
+            {
+                // The switch to plain text is still reading the editor; the text it takes over is what is sent.
+                await _takeTextTask;
+            }
+
             var attachments = new List<OutgoingAttachment>();
             foreach (var attachment in Attachments)
             {
@@ -289,13 +360,15 @@ public sealed partial class ComposeViewModel : ObservableObject
                 attachments.Add(new OutgoingAttachment(attachment.FileName, "application/octet-stream", content));
             }
 
+            var html = FormatAsHtml ? await ReadHtmlContentAsync() : null;
             var message = new OutgoingMessage
             {
                 To = to,
                 Cc = cc,
                 Bcc = bcc,
                 Subject = Subject,
-                TextBody = Body,
+                TextBody = html?.Text ?? Body,
+                HtmlBody = html is null ? null : ToDocument(html.Html),
                 Attachments = attachments,
                 InReplyTo = _inReplyTo,
             };
@@ -310,6 +383,93 @@ public sealed partial class ComposeViewModel : ObservableObject
         finally
         {
             IsSending = false;
+        }
+    }
+
+    /// <summary>
+    /// Reads what the rich text editor holds. Without a loaded page the content is still the one that was requested, so
+    /// that is used.
+    /// </summary>
+    /// <returns>The content of the editor.</returns>
+    /// <exception cref="InvalidOperationException">The editor could not be read; sending it anyway could send old text.</exception>
+    private async Task<HtmlEditorContent> ReadHtmlContentAsync()
+    {
+        HtmlEditorContent? content;
+        try
+        {
+            content = ReadEditorAsync is null ? null : await ReadEditorAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "The rich text editor could not be read for sending");
+            throw new InvalidOperationException(_localizer["Compose_EditorUnreadable"], ex);
+        }
+
+        return content ?? new HtmlEditorContent(EditorHtml ?? PlainTextHtml.FromPlainText(Body), Body);
+    }
+
+    /// <summary>
+    /// Wraps an HTML fragment into the complete document that is sent.
+    /// </summary>
+    /// <param name="fragment">The HTML of the body.</param>
+    /// <returns>A complete HTML document.</returns>
+    private static string ToDocument(string fragment)
+    {
+        // The wrapper keeps runs of spaces and line breaks the way they were typed; it carries no colors.
+        return $"<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><div style=\"white-space:pre-wrap\">{fragment}</div></body></html>";
+    }
+
+    /// <summary>
+    /// Moves the text between the two editors when the mode changes. Choosing HTML restores the formatted text the editor
+    /// held before, as long as the plain text was not changed in between; otherwise the editor starts from the plain text.
+    /// Going back to plain text keeps the text of the editor and remembers its formatting.
+    /// </summary>
+    /// <param name="value">Whether the message is written as HTML.</param>
+    partial void OnFormatAsHtmlChanged(bool value)
+    {
+        if (!value)
+        {
+            IsTakingText = true;
+            _takeTextTask = TakeTextFromEditorAsync();
+        }
+        else if (!IsTakingText)
+        {
+            // While the text is still being read the editor was never left, so it keeps what it has.
+            var html = _savedHtml is not null && string.Equals(_savedText, Body, StringComparison.Ordinal)
+                ? _savedHtml
+                : PlainTextHtml.FromPlainText(Body);
+            EditorRequest = new HtmlEditorRequest(html, ++_editorVersion);
+        }
+    }
+
+    /// <summary>
+    /// Copies the text of the rich text editor into the plain text body, and remembers its formatting. When the editor
+    /// cannot be read the message stays in HTML mode with its text untouched, and the user is told.
+    /// </summary>
+    /// <returns>A task that completes when the text was taken over, or the switch was undone.</returns>
+    private async Task TakeTextFromEditorAsync()
+    {
+        try
+        {
+            var content = ReadEditorAsync is null ? null : await ReadEditorAsync();
+            if (content is not null && !FormatAsHtml)
+            {
+                _savedHtml = content.Html;
+                _savedText = content.Text;
+                Body = content.Text;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Taking the plain text of an editor that cannot be read would lose what was typed, so stay in HTML mode.
+            _logger?.LogWarning(ex, "The text of the rich text editor could not be read");
+            ErrorMessage = _localizer["Compose_EditorUnreadable"];
+            FormatAsHtml = true;
+        }
+        finally
+        {
+            IsTakingText = false;
+            _takeTextTask = null;
         }
     }
 

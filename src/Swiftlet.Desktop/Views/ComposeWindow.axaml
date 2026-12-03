@@ -32,6 +32,7 @@
         <Button Content="{loc:Loc Compose_AddAttachment}" Command="{Binding AddAttachmentsCommand}" />
         <!-- Present only while AI is switched on and set up. -->
         <Button Command="{Binding Assist.ToggleCommand}" IsVisible="{Binding Assist, Converter={x:Static ObjectConverters.IsNotNull}}"
+                IsEnabled="{Binding CanUseAssist}"
                 AutomationProperties.Name="{loc:Loc Ai_Writing}">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <PathIcon Data="{StaticResource Icon.Sparkle}" />
@@ -120,8 +121,43 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <TextBox x:Name="BodyBox" Classes="flat" Text="{Binding Body}" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
-                 Margin="0,8,0,0" />
+        <!-- Formatting toolbar: plain text by default; the buttons work while the message is written as HTML. -->
+        <StackPanel x:Name="FormatBar" DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="0,8,0,0">
+          <RadioButton x:Name="PlainTextRadio" GroupName="BodyFormat" Content="{loc:Loc Compose_FormatPlain}"
+                       IsChecked="{Binding !FormatAsHtml, Mode=OneWay}" VerticalAlignment="Center" />
+          <RadioButton x:Name="HtmlRadio" GroupName="BodyFormat" Content="{loc:Loc Compose_FormatHtml}"
+                       IsChecked="{Binding FormatAsHtml, Mode=TwoWay}" VerticalAlignment="Center"
+                       ToolTip.Tip="{loc:Loc Compose_FormatHtmlTip}" />
+          <Border Width="1" Margin="4,4" Background="{DynamicResource Brush.Border}" />
+          <Button x:Name="BoldButton" Classes="icon" Padding="8,4" MinWidth="32" Content="B" FontWeight="Bold"
+                  IsEnabled="{Binding CanFormat}" Click="OnBold"
+                  ToolTip.Tip="{loc:Loc Compose_Bold}" AutomationProperties.Name="{loc:Loc Compose_Bold}" />
+          <Button x:Name="ItalicButton" Classes="icon" Padding="8,4" MinWidth="32" Content="I" FontStyle="Italic"
+                  IsEnabled="{Binding CanFormat}" Click="OnItalic"
+                  ToolTip.Tip="{loc:Loc Compose_Italic}" AutomationProperties.Name="{loc:Loc Compose_Italic}" />
+          <Button x:Name="BulletButton" Classes="icon" Padding="8,4" MinWidth="32" Content="•"
+                  IsEnabled="{Binding CanFormat}" Click="OnBulletList"
+                  ToolTip.Tip="{loc:Loc Compose_BulletList}" AutomationProperties.Name="{loc:Loc Compose_BulletList}" />
+          <Button x:Name="NumberButton" Classes="icon" Padding="8,4" MinWidth="32" Content="1."
+                  IsEnabled="{Binding CanFormat}" Click="OnNumberList"
+                  ToolTip.Tip="{loc:Loc Compose_NumberList}" AutomationProperties.Name="{loc:Loc Compose_NumberList}" />
+          <Button x:Name="QuoteButton" Classes="icon" Padding="8,4" MinWidth="32" Content="&gt;"
+                  IsEnabled="{Binding CanFormat}" Click="OnQuote"
+                  ToolTip.Tip="{loc:Loc Compose_Quote}" AutomationProperties.Name="{loc:Loc Compose_Quote}" />
+          <Button x:Name="CodeButton" Classes="icon" Padding="8,4" MinWidth="32" Content="&lt;/&gt;" FontFamily="{DynamicResource Font.Mono}"
+                  IsEnabled="{Binding CanFormat}" Click="OnCode"
+                  ToolTip.Tip="{loc:Loc Compose_Code}" AutomationProperties.Name="{loc:Loc Compose_Code}" />
+        </StackPanel>
+
+        <Grid Margin="0,8,0,0">
+          <TextBox x:Name="BodyBox" Classes="flat" Text="{Binding Body}" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                   IsVisible="{Binding !FormatAsHtml}" />
+          <!-- A rich text editor in the platform web view; it replaces the text box while the message is written as HTML. -->
+          <Border IsVisible="{Binding FormatAsHtml}" Padding="2" CornerRadius="8" BorderThickness="1"
+                  BorderBrush="{DynamicResource Brush.Border}">
+            <ctl:HtmlEditorView x:Name="HtmlEditor" Request="{Binding EditorRequest}" IsVisible="{Binding FormatAsHtml}" />
+          </Border>
+        </Grid>
       </DockPanel>
     </Border>
   </DockPanel>

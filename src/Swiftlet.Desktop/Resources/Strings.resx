@@ -210,6 +210,16 @@
   <data name="Compose_Subject" xml:space="preserve"><value>Subject</value></data>
   <data name="Compose_RecipientsPlaceholder" xml:space="preserve"><value>Separate addresses with commas or semicolons</value></data>
   <data name="Compose_AddAttachment" xml:space="preserve"><value>Add attachment…</value></data>
+  <data name="Compose_FormatPlain" xml:space="preserve"><value>Plain text</value></data>
+  <data name="Compose_FormatHtml" xml:space="preserve"><value>HTML</value></data>
+  <data name="Compose_FormatHtmlTip" xml:space="preserve"><value>Write formatted text and send it as HTML, with the plain text as the alternative. The formatting comes back when you switch back to HTML, unless you changed the plain text meanwhile.</value></data>
+  <data name="Compose_EditorUnreadable" xml:space="preserve"><value>The text of the formatted editor could not be read, so nothing was changed. Try again.</value></data>
+  <data name="Compose_Bold" xml:space="preserve"><value>Bold</value></data>
+  <data name="Compose_Italic" xml:space="preserve"><value>Italic</value></data>
+  <data name="Compose_BulletList" xml:space="preserve"><value>Bulleted list</value></data>
+  <data name="Compose_NumberList" xml:space="preserve"><value>Numbered list</value></data>
+  <data name="Compose_Quote" xml:space="preserve"><value>Quote</value></data>
+  <data name="Compose_Code" xml:space="preserve"><value>Code</value></data>
   <data name="Compose_Send" xml:space="preserve"><value>Send</value></data>
   <data name="Compose_NoRecipients" xml:space="preserve"><value>Please enter at least one recipient</value></data>
   <data name="Compose_InvalidRecipient" xml:space="preserve"><value>Invalid recipient address: {0}</value></data>
