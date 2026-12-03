@@ -2448,6 +2448,17 @@ public class UiSmokeTests
                     list.ItemCount.Should().Be(2);
                     Snapshot(window, $"main-window-local-drafts-page-{language}");
 
+                    // Every draft has the same height, whatever it holds and whether the buttons replace the time.
+                    var rowBorders = page.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("draftRow")).ToList();
+                    rowBorders.Should().HaveCount(2);
+                    rowBorders.Select(b => b.Bounds.Height).Should().AllBeEquivalentTo(88);
+                    var hoverPoint = rowBorders[0].TranslatePoint(new Point(rowBorders[0].Bounds.Width / 2, 10), window)!.Value;
+                    window.MouseMove(hoverPoint, RawInputModifiers.None);
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    rowBorders[0].GetVisualDescendants().OfType<Panel>().Single(p => p.Name == "Actions").IsVisible.Should().BeTrue();
+                    rowBorders.Select(b => b.Bounds.Height).Should().AllBeEquivalentTo(88);
+
                     var viewModel = scenario.ViewModel.LocalDraftsPage!;
                     list.SelectedIndex = 0;
                     window.UpdateLayout();

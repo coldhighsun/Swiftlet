@@ -50,7 +50,7 @@
              ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnDraftDoubleTapped" KeyDown="OnDraftKeyDown">
       <ListBox.ItemTemplate>
         <DataTemplate DataType="main:LocalDraftRow">
-          <Border Classes="draftRow" Padding="8" Background="Transparent">
+          <Border Classes="draftRow" Padding="8" Height="88" Background="Transparent">
             <Border.ContextMenu>
               <ContextMenu>
                 <MenuItem Header="{loc:Loc LocalDrafts_Edit}"
@@ -61,16 +61,16 @@
                           CommandParameter="{Binding}" />
               </ContextMenu>
             </Border.ContextMenu>
-            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="2">
+            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="30,20,18" RowSpacing="2">
               <Border Grid.RowSpan="3" Width="32" Height="32" CornerRadius="16" Margin="0,2,12,0" VerticalAlignment="Top"
                       Background="{Binding AvatarBrush}">
                 <TextBlock Text="{Binding Initial}" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
 
-              <TextBlock Grid.Column="1" Text="{Binding Recipients}" TextTrimming="CharacterEllipsis"
+              <TextBlock Grid.Column="1" Text="{Binding Recipients}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                          Classes.secondary="{Binding !HasRecipients}" ToolTip.Tip="{Binding Recipients}" />
-              <!-- Reserves the height of the buttons, so the row does not grow when they replace the time. -->
-              <Grid Grid.Column="2" Margin="8,0,0,0" MinHeight="28" VerticalAlignment="Center">
+              <!-- The row heights are fixed, so the buttons replacing the time never change the height of a row. -->
+              <Grid Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center">
                 <TextBlock x:Name="TimeText" Classes="caption mono" Text="{Binding TimeText}" HorizontalAlignment="Right" />
                 <Panel x:Name="Actions" HorizontalAlignment="Right">
                   <StackPanel Orientation="Horizontal" Spacing="4">
