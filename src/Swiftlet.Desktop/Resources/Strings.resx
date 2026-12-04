@@ -555,8 +555,7 @@
   <data name="About_Downloading" xml:space="preserve"><value>Downloading version {0}…</value></data>
   <data name="About_CheckFailed" xml:space="preserve"><value>Could not check for updates: {0}</value></data>
   <data name="Settings_PageAi" xml:space="preserve"><value>AI</value></data>
-  <data name="Ai_Enable" xml:space="preserve"><value>Enable AI features</value></data>
-  <data name="Ai_Hint" xml:space="preserve"><value>Off by default. Message content is sent to the service below when you ask for an AI action, and for every new message if you also switch on automatic classification. Attachments are not sent.</value></data>
+  <data name="Ai_Hint" xml:space="preserve"><value>Message content is sent to the service below when you ask for an AI action, and for every new message if you also switch on automatic classification. AI is turned on only after the service has answered a test. Attachments are not sent.</value></data>
   <data name="Ai_AutoClassify" xml:space="preserve"><value>Classify new mail automatically</value></data>
   <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>The content of every new unread inbox message is sent to the service above, and the labels it suggests are applied at once, without asking. Labels stay on this computer.</value></data>
   <data name="Ai_AutoCreateLabels" xml:space="preserve"><value>Allow creating new labels</value></data>
@@ -574,11 +573,17 @@
   <data name="Ai_RemoveKey" xml:space="preserve"><value>Remove saved key</value></data>
   <data name="Ai_MaxInput" xml:space="preserve"><value>Characters of message text sent at most</value></data>
   <data name="Ai_MaxInputHint" xml:space="preserve"><value>Counted in characters, not tokens, and it is not the model's context window. Longer mail is cut at this limit. Roughly 1 token is 4 English characters or 1 to 2 Chinese characters, and the prompt and the answer need room too. Recommended: 12,000 (default); 4,000 to 8,000 for small local models (Ollama, LM Studio; they often have only 4K to 8K tokens of context and silently drop the excess); 30,000 to 100,000 for 128K-token cloud models, which is slower and costs more.</value></data>
-  <data name="Ai_Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Ai_StatusOff" xml:space="preserve"><value>AI is off</value></data>
+  <data name="Ai_StatusOn" xml:space="preserve"><value>AI is on</value></data>
+  <data name="Ai_Disable" xml:space="preserve"><value>Turn off</value></data>
+  <data name="Ai_TestAndEnable" xml:space="preserve"><value>Test and turn on</value></data>
+  <data name="Ai_TestAndSave" xml:space="preserve"><value>Test and save changes</value></data>
+  <data name="Ai_EnabledNow" xml:space="preserve"><value>The service answered. AI is on.</value></data>
+  <data name="Ai_Disabled" xml:space="preserve"><value>AI is off.</value></data>
+  <data name="Ai_PendingChanges" xml:space="preserve"><value>These changes are not in use yet. AI keeps using the saved service until the new one passes the test.</value></data>
   <data name="Ai_Test" xml:space="preserve"><value>Test connection</value></data>
   <data name="Ai_Testing" xml:space="preserve"><value>Testing the connection…</value></data>
   <data name="Ai_TestSucceeded" xml:space="preserve"><value>The service answered.</value></data>
-  <data name="Ai_Saved" xml:space="preserve"><value>Saved.</value></data>
   <data name="Ai_KeyRemoved" xml:space="preserve"><value>The saved key was removed.</value></data>
   <data name="Ai_InvalidEndpoint" xml:space="preserve"><value>Enter an https address, or an http address on this computer.</value></data>
   <data name="Ai_ModelRequired" xml:space="preserve"><value>Enter a model.</value></data>
@@ -626,7 +631,6 @@
   <data name="Ai_Replace" xml:space="preserve"><value>Replace my text</value></data>
   <data name="Ai_Insert" xml:space="preserve"><value>Insert above</value></data>
   <data name="Ai_Discard" xml:space="preserve"><value>Discard</value></data>
-  <data name="Ai_Unsaved" xml:space="preserve"><value>Unsaved changes</value></data>
   <data name="Ai_UnsavedTitle" xml:space="preserve"><value>Unsaved changes</value></data>
   <data name="Ai_UnsavedMessage" xml:space="preserve"><value>The service settings on the AI page have not been saved. Discard them?</value></data>
   <data name="Ai_NothingToRewrite" xml:space="preserve"><value>Write some text first; quoted mail is not rewritten.</value></data>

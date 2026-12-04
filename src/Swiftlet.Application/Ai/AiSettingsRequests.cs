@@ -5,33 +5,27 @@ using Swiftlet.Application.Logging;
 namespace Swiftlet.Application.Ai;
 
 /// <summary>
-/// Saves the AI settings. Switching AI on records the destination as confirmed, so the caller must have asked the user
-/// first when that destination is new.
+/// Switches AI on for a service, or saves a changed service while AI is on. The service is asked for a tiny answer
+/// first, and nothing is saved unless it answers: AI counts as enabled only after a successful test. Switching on
+/// records the destination as confirmed, so the caller must have asked the user first when that destination is new.
 /// </summary>
-/// <param name="IsEnabled">Whether the AI features are switched on.</param>
 /// <param name="Provider">The kind of service.</param>
 /// <param name="Endpoint">The base address.</param>
 /// <param name="Model">The model identifier.</param>
 /// <param name="MaxInputCharacters">The largest amount of message text sent with one request.</param>
-/// <param name="ApiKey">A newly typed API key, or <see langword="null"/> to keep the stored one.</param>
-/// <param name="AutoClassifyNewMail">Whether new mail is classified and labelled automatically.</param>
-/// <param name="AutoCreateLabels">Whether the automatic classification may create labels.</param>
-public sealed record SaveAiSettingsCommand(
-    bool IsEnabled,
+/// <param name="ApiKey">A newly typed API key, or <see langword="null"/> to use and keep the stored one.</param>
+public sealed record EnableAiCommand(
     AiProvider Provider,
     string Endpoint,
     string Model,
     int MaxInputCharacters,
-    string? ApiKey,
-    bool AutoClassifyNewMail = false,
-    bool AutoCreateLabels = true) : ICommand<Unit>, ILogDetails
+    string? ApiKey) : ICommand<Unit>, ILogDetails
 {
     /// <inheritdoc />
     public string DescribeForLog(LogNames names)
     {
         var host = AiEndpoint.TryParse(Endpoint, out var endpoint) ? endpoint.Host : "invalid";
-        return $"enabled {IsEnabled}, provider {Provider}, host {host}, model {Model}, new key {ApiKey is not null}, "
-            + $"auto classify {AutoClassifyNewMail}, auto create labels {AutoCreateLabels}";
+        return $"provider {Provider}, host {host}, model {Model}, new key {ApiKey is not null}";
     }
 
     /// <summary>
@@ -45,67 +39,87 @@ public sealed record SaveAiSettingsCommand(
 }
 
 /// <summary>
-/// Handles <see cref="SaveAiSettingsCommand"/>.
+/// Handles <see cref="EnableAiCommand"/>; it fails with <see cref="AiException"/> when the service does not answer, and
+/// then changes nothing.
 /// </summary>
 /// <param name="settings">The settings store.</param>
 /// <param name="keys">The API key store.</param>
-public sealed class SaveAiSettingsCommandHandler(IAiSettings settings, AiKeyStore keys)
-    : ICommandHandler<SaveAiSettingsCommand, Unit>
+/// <param name="clients">The client factory.</param>
+public sealed class EnableAiCommandHandler(IAiSettings settings, AiKeyStore keys, IAiClientFactory clients)
+    : ICommandHandler<EnableAiCommand, Unit>
 {
     /// <inheritdoc />
-    public async ValueTask<Unit> Handle(SaveAiSettingsCommand command, CancellationToken cancellationToken)
+    public async ValueTask<Unit> Handle(EnableAiCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var valid = AiEndpoint.TryParse(command.Endpoint, out var endpoint);
-        if (command.IsEnabled)
+        if (!AiEndpoint.TryParse(command.Endpoint, out var endpoint))
         {
-            if (!valid)
-            {
-                throw new ArgumentException("The address is not acceptable.", nameof(command));
-            }
-
-            ArgumentException.ThrowIfNullOrWhiteSpace(command.Model);
+            throw new ArgumentException("The address is not acceptable.", nameof(command));
         }
 
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.Model);
         var apiKey = command.ApiKey?.Trim();
-        if (valid && !string.IsNullOrEmpty(apiKey))
+        await AiConnectionProbe.RunAsync(
+            clients, keys, command.Provider, endpoint, command.Model.Trim(), apiKey, cancellationToken);
+
+        // The service answered: only now is anything stored. A caller that gave up meanwhile (for example one that
+        // switched AI off) must not see AI switched on afterwards.
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!string.IsNullOrEmpty(apiKey))
         {
-            await keys.SetAsync(command.Provider, endpoint!, apiKey, cancellationToken);
+            await keys.SetAsync(command.Provider, endpoint, apiKey, cancellationToken);
         }
 
-        // Switching off keeps the earlier consent, so switching on again for the same destination does not ask again.
-        var confirmed = command.IsEnabled
-            ? AiEndpoint.Destination(command.Provider, endpoint!)
-            : settings.Ai.ConfirmedDestination;
-        settings.SetAi(new AiConfiguration(
-            command.IsEnabled,
-            command.Provider,
-            command.Endpoint.Trim(),
-            command.Model.Trim(),
-            Math.Clamp(
+        cancellationToken.ThrowIfCancellationRequested();
+
+        settings.SetAi(settings.Ai with
+        {
+            IsEnabled = true,
+            Provider = command.Provider,
+            Endpoint = command.Endpoint.Trim(),
+            Model = command.Model.Trim(),
+            MaxInputCharacters = Math.Clamp(
                 command.MaxInputCharacters, AiConfiguration.MinInputCharacters, AiConfiguration.MaxAllowedInputCharacters),
-            confirmed,
-            command.AutoClassifyNewMail,
-            command.AutoCreateLabels));
+            ConfirmedDestination = AiEndpoint.Destination(command.Provider, endpoint),
+        });
         return Unit.Value;
     }
 }
 
 /// <summary>
-/// Saves the three switches of the AI settings and leaves the service settings and the agreed destination as they were.
-/// Switching on here sends nothing: the features stay unavailable until the service was saved with the user's agreement
-/// (see <see cref="AiConfiguration.IsReady"/>).
+/// Switches AI off. The service settings, the stored key and the agreed destination stay, so switching on again for the
+/// same service needs only a successful test.
 /// </summary>
-/// <param name="IsEnabled">Whether the AI features are switched on.</param>
+public sealed record DisableAiCommand : ICommand<Unit>;
+
+/// <summary>
+/// Handles <see cref="DisableAiCommand"/>.
+/// </summary>
+/// <param name="settings">The settings store.</param>
+public sealed class DisableAiCommandHandler(IAiSettings settings) : ICommandHandler<DisableAiCommand, Unit>
+{
+    /// <inheritdoc />
+    public ValueTask<Unit> Handle(DisableAiCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        settings.SetAi(settings.Ai with { IsEnabled = false });
+        return ValueTask.FromResult(Unit.Value);
+    }
+}
+
+/// <summary>
+/// Saves the two switches of the automatic classification and leaves everything else as it was. It never switches AI on:
+/// that happens only through <see cref="EnableAiCommand"/>.
+/// </summary>
 /// <param name="AutoClassifyNewMail">Whether new mail is classified and labelled automatically.</param>
 /// <param name="AutoCreateLabels">Whether the automatic classification may create labels.</param>
-public sealed record SetAiOptionsCommand(bool IsEnabled, bool AutoClassifyNewMail, bool AutoCreateLabels)
+public sealed record SetAiOptionsCommand(bool AutoClassifyNewMail, bool AutoCreateLabels)
     : ICommand<Unit>, ILogDetails
 {
     /// <inheritdoc />
     public string DescribeForLog(LogNames names)
     {
-        return $"enabled {IsEnabled}, auto classify {AutoClassifyNewMail}, auto create labels {AutoCreateLabels}";
+        return $"auto classify {AutoClassifyNewMail}, auto create labels {AutoCreateLabels}";
     }
 }
 
@@ -121,7 +135,6 @@ public sealed class SetAiOptionsCommandHandler(IAiSettings settings) : ICommandH
         ArgumentNullException.ThrowIfNull(command);
         settings.SetAi(settings.Ai with
         {
-            IsEnabled = command.IsEnabled,
             AutoClassifyNewMail = command.AutoClassifyNewMail,
             AutoCreateLabels = command.AutoCreateLabels,
         });
@@ -193,11 +206,6 @@ public sealed record TestAiConnectionCommand(AiProvider Provider, string Endpoin
 public sealed class TestAiConnectionCommandHandler(IAiClientFactory clients, AiKeyStore keys)
     : ICommandHandler<TestAiConnectionCommand, Unit>
 {
-    /// <summary>
-    /// The output limit of the test request; models that think before answering count that too, so it is not tiny.
-    /// </summary>
-    private const int TestOutputTokens = 1_024;
-
     /// <inheritdoc />
     public async ValueTask<Unit> Handle(TestAiConnectionCommand command, CancellationToken cancellationToken)
     {
@@ -208,17 +216,8 @@ public sealed class TestAiConnectionCommandHandler(IAiClientFactory clients, AiK
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Model);
-        var apiKey = command.ApiKey?.Trim();
-        if (string.IsNullOrEmpty(apiKey))
-        {
-            apiKey = await keys.GetAsync(command.Provider, endpoint, cancellationToken);
-        }
-
-        using var client = clients.Create(new AiConnection(command.Provider, endpoint, command.Model.Trim(), apiKey));
-        await client.GetResponseAsync(
-            "Reply with the single word OK.",
-            new ChatOptions { MaxOutputTokens = TestOutputTokens },
-            cancellationToken);
+        await AiConnectionProbe.RunAsync(
+            clients, keys, command.Provider, endpoint, command.Model.Trim(), command.ApiKey?.Trim(), cancellationToken);
         return Unit.Value;
     }
 }
@@ -242,5 +241,48 @@ public sealed class HasAiKeyQueryHandler(AiKeyStore keys) : IQueryHandler<HasAiK
         ArgumentNullException.ThrowIfNull(query);
         return AiEndpoint.TryParse(query.Endpoint, out var endpoint)
             && await keys.GetAsync(query.Provider, endpoint, cancellationToken) is not null;
+    }
+}
+
+/// <summary>
+/// Sends the tiny test request that decides whether a service is usable.
+/// </summary>
+internal static class AiConnectionProbe
+{
+    /// <summary>
+    /// The output limit of the test request; models that think before answering count that too, so it is not tiny.
+    /// </summary>
+    private const int TestOutputTokens = 1_024;
+
+    /// <summary>
+    /// Asks the service for a tiny answer that holds no mail content.
+    /// </summary>
+    /// <param name="clients">The client factory.</param>
+    /// <param name="keys">The API key store, used when no key was typed.</param>
+    /// <param name="provider">The kind of service.</param>
+    /// <param name="endpoint">The base address.</param>
+    /// <param name="model">The model identifier.</param>
+    /// <param name="apiKey">The typed key, or <see langword="null"/> or empty to use the stored one.</param>
+    /// <param name="cancellationToken">A token that cancels the request.</param>
+    /// <returns>A task that completes when the service answered; it fails with <see cref="AiException"/> otherwise.</returns>
+    public static async Task RunAsync(
+        IAiClientFactory clients,
+        AiKeyStore keys,
+        AiProvider provider,
+        Uri endpoint,
+        string model,
+        string? apiKey,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            apiKey = await keys.GetAsync(provider, endpoint, cancellationToken);
+        }
+
+        using var client = clients.Create(new AiConnection(provider, endpoint, model, apiKey));
+        await client.GetResponseAsync(
+            "Reply with the single word OK.",
+            new ChatOptions { MaxOutputTokens = TestOutputTokens },
+            cancellationToken);
     }
 }

@@ -1965,11 +1965,12 @@ public class UiSmokeTests
     }
 
     /// <summary>
-    /// Verifies the service settings of the AI page are greyed out while AI is off, the save and test buttons have the
-    /// same size, and leaving the page with unsaved changes is held back until the user agrees.
+    /// Verifies the AI page offers only "test and turn on" while AI is off, shows the status card with a turn-off
+    /// button and a retest button once a test passed, and holds back leaving the page with unsaved changes until the
+    /// user agrees.
     /// </summary>
     [Fact]
-    public async Task SettingsWindow_AiPage_GreysServiceAndGuardsUnsavedChanges()
+    public async Task SettingsWindow_AiPage_EnablesOnlyAfterTestAndGuardsUnsavedChanges()
     {
         await Session.Dispatch(
             () =>
@@ -1979,6 +1980,7 @@ public class UiSmokeTests
                 var dispatcher = new FakeDispatcher();
                 dispatcher.On<Swiftlet.Application.Ai.HasAiKeyQuery>(_ => false);
                 dispatcher.On<Swiftlet.Application.Ai.SetAiOptionsCommand>(_ => Mediator.Unit.Value);
+                dispatcher.On<Swiftlet.Application.Ai.EnableAiCommand>(_ => Mediator.Unit.Value);
                 var ai = new AiSettingsViewModel(
                     new Swiftlet.Application.Ai.DisabledAiSettings(), dispatcher, dialogs, LocalizationManager.Instance);
                 var viewModel = new SettingsViewModel(
@@ -1989,16 +1991,19 @@ public class UiSmokeTests
                 tabs.SelectedIndex = 4;
                 Snapshot(window, "settings-ai-off");
 
-                var service = window.GetVisualDescendants().OfType<Border>()
-                    .Single(b => b.Classes.Contains("card") && b.IsVisible && b.GetVisualDescendants().OfType<ComboBox>().Any());
-                service.IsEnabled.Should().BeFalse("AI is off");
                 var buttons = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("action")).ToList();
-                buttons.Should().HaveCount(2);
-                buttons[0].Bounds.Width.Should().Be(buttons[1].Bounds.Width);
-                buttons[0].Bounds.Height.Should().Be(buttons[1].Bounds.Height);
+                buttons.Where(b => b.IsEffectivelyVisible).Should().ContainSingle("only the test-and-turn-on button is shown")
+                    .Which.Content.Should().Be("Test and turn on");
 
-                ai.IsEnabled = true;
-                service.IsEnabled.Should().BeTrue();
+                ai.ApiKey = "key";
+                dialogs.ConfirmResult = true;
+                ai.EnableCommand.Execute(null);
+                ai.EnableCommand.ExecutionTask?.Wait(TestContext.Current.CancellationToken);
+                ai.IsActive.Should().BeTrue();
+                dialogs.Confirmations.Should().ContainSingle("the new destination was asked about once");
+                dialogs.Confirmations.Clear();
+                Snapshot(window, "settings-ai-on");
+                buttons.Where(b => b.IsEffectivelyVisible).Select(b => b.Content).Should().BeEquivalentTo(["Turn off", "Test connection"]);
 
                 ai.Endpoint = "https://example.com";
                 dialogs.ConfirmResult = false;
