@@ -1,6 +1,5 @@
 using Serilog;
 using Serilog.Core;
-using Serilog.Events;
 using Swiftlet.Application.Logging;
 
 namespace Swiftlet.Desktop.Hosting;
@@ -35,16 +34,18 @@ internal static class LogSetup
     /// <param name="logDirectory">The directory that receives the log files.</param>
     /// <param name="fileSizeLimitBytes">The size limit of one file.</param>
     /// <param name="retainedFiles">The number of files to keep.</param>
+    /// <param name="levels">The minimum levels, changeable while the logger runs; the default is information.</param>
     /// <returns>The configured logger.</returns>
     public static Logger Create(
         string logDirectory,
         long fileSizeLimitBytes = FileSizeLimitBytes,
-        int retainedFiles = RetainedFiles)
+        int retainedFiles = RetainedFiles,
+        LogLevelController? levels = null)
     {
+        levels ??= new LogLevelController();
         return new LoggerConfiguration()
-            .MinimumLevel.Information()
-            .MinimumLevel.Override("Swiftlet", LogEventLevel.Debug)
-            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+            .MinimumLevel.ControlledBy(levels.Application)
+            .MinimumLevel.Override("Microsoft", levels.Framework)
             .WriteTo.File(
                 Path.Combine(logDirectory, "swiftlet-.log"),
                 rollingInterval: RollingInterval.Day,

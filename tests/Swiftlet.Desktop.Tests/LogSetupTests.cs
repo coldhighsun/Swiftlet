@@ -62,19 +62,83 @@ public sealed class LogSetupTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies Swiftlet debug messages are written while framework noise below Warning is not.
+    /// Verifies the default level writes information but neither debug messages nor framework information.
     /// </summary>
     [Fact]
-    public void Create_Levels_WritesSwiftletDebugButNotFrameworkInformation()
+    public void Create_DefaultLevel_WritesInformationButNotDebugOrFrameworkInformation()
     {
         using (var logger = LogSetup.Create(_directory))
         {
             logger.ForContext("SourceContext", "Swiftlet.Application.Thing").Debug("swiftlet-debug-marker");
+            logger.ForContext("SourceContext", "Swiftlet.Application.Thing").Information("swiftlet-info-marker");
             logger.ForContext("SourceContext", "Microsoft.EntityFrameworkCore.Query").Information("framework-info-marker");
         }
 
-        var text = string.Concat(Directory.GetFiles(_directory).Select(File.ReadAllText));
-        text.Should().Contain("swiftlet-debug-marker").And.NotContain("framework-info-marker");
+        var text = ReadLogs();
+        text.Should().Contain("swiftlet-info-marker").And.NotContain("swiftlet-debug-marker")
+            .And.NotContain("framework-info-marker");
+    }
+
+    /// <summary>
+    /// Verifies switching to debug while the logger runs writes debug messages at once, still without framework
+    /// information.
+    /// </summary>
+    [Fact]
+    public void Apply_Debug_WritesDebugAtOnceButNotFrameworkInformation()
+    {
+        var levels = new LogLevelController();
+        using (var logger = LogSetup.Create(_directory, levels: levels))
+        {
+            var source = logger.ForContext("SourceContext", "Swiftlet.Application.Thing");
+            source.Debug("before-marker");
+            levels.Apply("debug");
+            source.Debug("after-marker");
+            logger.ForContext("SourceContext", "Microsoft.EntityFrameworkCore.Query").Information("framework-info-marker");
+        }
+
+        ReadLogs().Should().Contain("after-marker").And.NotContain("before-marker").And.NotContain("framework-info-marker");
+    }
+
+    /// <summary>
+    /// Verifies switching to errors only silences warnings of the application and of the framework.
+    /// </summary>
+    [Fact]
+    public void Apply_Error_SilencesWarningsEverywhere()
+    {
+        var levels = new LogLevelController();
+        using (var logger = LogSetup.Create(_directory, levels: levels))
+        {
+            levels.Apply("error");
+            logger.ForContext("SourceContext", "Swiftlet.Application.Thing").Warning("swiftlet-warning-marker");
+            logger.ForContext("SourceContext", "Microsoft.EntityFrameworkCore.Query").Warning("framework-warning-marker");
+            logger.ForContext("SourceContext", "Microsoft.EntityFrameworkCore.Query").Error("framework-error-marker");
+        }
+
+        ReadLogs().Should().Contain("framework-error-marker").And.NotContain("swiftlet-warning-marker")
+            .And.NotContain("framework-warning-marker");
+    }
+
+    /// <summary>
+    /// Verifies an unknown stored level counts as information.
+    /// </summary>
+    [Fact]
+    public void Apply_UnknownValue_UsesInformation()
+    {
+        var levels = new LogLevelController();
+
+        levels.Apply("debug");
+        levels.Apply("nonsense");
+
+        levels.Application.MinimumLevel.Should().Be(Serilog.Events.LogEventLevel.Information);
+    }
+
+    /// <summary>
+    /// Reads everything the logger wrote.
+    /// </summary>
+    /// <returns>The text of all log files.</returns>
+    private string ReadLogs()
+    {
+        return string.Concat(Directory.GetFiles(_directory).Select(File.ReadAllText));
     }
 
     /// <summary>

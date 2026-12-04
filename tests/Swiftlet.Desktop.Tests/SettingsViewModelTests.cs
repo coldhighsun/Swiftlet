@@ -404,6 +404,40 @@ public class SettingsViewModelTests
     }
 
     /// <summary>
+    /// Verifies choosing a log level saves it, and the names follow the language.
+    /// </summary>
+    [Fact]
+    public void SelectedLogLevel_Changed_SavesAndFollowsLanguage()
+    {
+        var settings = new FakeAppSettings();
+        var localizer = TestLocalizer.English();
+        var viewModel = new SettingsViewModel(settings, localizer, new FakeRemoteImageRules());
+        viewModel.SelectedLogLevel.Code.Should().Be("information");
+
+        viewModel.SelectedLogLevel = viewModel.LogLevelOptions.Single(o => o.Code == "debug");
+
+        settings.LogLevel.Should().Be("debug");
+        viewModel.SelectedLogLevel.DisplayName.Should().Be("Debug (most detail)");
+        localizer.SetPreference("zh-Hans");
+        viewModel.SelectedLogLevel.DisplayName.Should().Be("调试（最详细）");
+    }
+
+    /// <summary>
+    /// Verifies a failed save of the log level is reported and the picker returns to the stored value.
+    /// </summary>
+    [Fact]
+    public void SelectedLogLevel_SaveFails_ShowsErrorAndRevertsValue()
+    {
+        var settings = new FakeAppSettings { Failure = new IOException("disk full") };
+        var viewModel = new SettingsViewModel(settings, TestLocalizer.English(), new FakeRemoteImageRules());
+
+        viewModel.SelectedLogLevel = viewModel.LogLevelOptions.Single(o => o.Code == "debug");
+
+        viewModel.SelectedLogLevel.Code.Should().Be("information");
+        viewModel.ErrorText.Should().Contain("disk full");
+    }
+
+    /// <summary>
     /// Verifies choosing a name order saves it, and the option names follow the language.
     /// </summary>
     [Fact]

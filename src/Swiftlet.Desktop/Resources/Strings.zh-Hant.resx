@@ -387,6 +387,11 @@
   <data name="Settings_TrayUnread" xml:space="preserve"><value>托盤未讀提示</value></data>
   <data name="Settings_TrayUnreadDot" xml:space="preserve"><value>右下角紅點</value></data>
   <data name="Settings_TrayUnreadBlink" xml:space="preserve"><value>圖示閃爍</value></data>
+  <data name="Settings_LogLevel" xml:space="preserve"><value>日誌級別</value></data>
+  <data name="Settings_LogLevelDebug" xml:space="preserve"><value>偵錯（最詳細）</value></data>
+  <data name="Settings_LogLevelInformation" xml:space="preserve"><value>資訊</value></data>
+  <data name="Settings_LogLevelWarning" xml:space="preserve"><value>警告和錯誤</value></data>
+  <data name="Settings_LogLevelError" xml:space="preserve"><value>僅錯誤</value></data>
   <data name="Notification_NewMessage" xml:space="preserve"><value>新郵件</value></data>
   <data name="Notification_NewMessages" xml:space="preserve"><value>{0} 封新郵件</value></data>
   <data name="Notification_Position" xml:space="preserve"><value>第 {0} / {1} 封</value></data>

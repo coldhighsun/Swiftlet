@@ -83,7 +83,8 @@ internal static class Program
             ContentRootPath = AppContext.BaseDirectory,
         });
         var paths = new AppPaths(dataDirectory);
-        var logger = LogSetup.Create(paths.LogDirectory);
+        var logLevels = new LogLevelController();
+        var logger = LogSetup.Create(paths.LogDirectory, levels: logLevels);
         builder.Services.AddSerilog(logger, dispose: true);
         LogProcessWideFailures(logger);
         logger.Information(
@@ -98,6 +99,10 @@ internal static class Program
         builder.Services.AddApplication();
         builder.Services.AddInfrastructure(dataDirectory);
         var settings = builder.Services.AddAppSettings(Path.Combine(dataDirectory, "settings.json"));
+
+        // The logger exists before the settings are read, so the saved level is applied now and follows later changes.
+        logLevels.Apply(settings.LogLevel);
+        settings.LogLevelChanged += (_, _) => logLevels.Apply(settings.LogLevel);
         LocalizationManager.Instance.SetPreference(settings.Load());
         builder.Services.AddSingleton<ILocalizer>(LocalizationManager.Instance);
         builder.Services.AddSingleton<IUiLanguage, LocalizerUiLanguage>();

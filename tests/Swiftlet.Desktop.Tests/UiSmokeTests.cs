@@ -1746,7 +1746,8 @@ public class UiSmokeTests
                         viewModel.SelectedTheme,
                         viewModel.SelectedColorScheme,
                         viewModel.SelectedContactNameOrder,
-                        viewModel.SelectedTrayUnreadStyle);
+                        viewModel.SelectedTrayUnreadStyle,
+                        viewModel.SelectedLogLevel);
                 var generalBoxes = window.GetVisualDescendants().OfType<CheckBox>().ToList();
                 generalBoxes.Should().HaveCount(5);
                 generalBoxes.Take(2).Should().OnlyContain(
