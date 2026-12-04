@@ -6,7 +6,7 @@
         x:Class="Swiftlet.Desktop.Views.NewMailWindow"
         Icon="avares://Swiftlet/Assets/swiftlet.ico"
         x:DataType="vm:NewMailViewModel"
-        Title="Swiftlet" Width="360" SizeToContent="Height" CanResize="False"
+        Title="Swiftlet" Width="400" SizeToContent="Height" CanResize="False"
         WindowDecorations="None" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
         WindowStartupLocation="Manual"
         Background="Transparent" TransparencyLevelHint="Transparent">
@@ -44,14 +44,59 @@
       </Grid>
 
       <!-- The text area keeps its height from message to message, so the action buttons stay where they are. -->
-      <Button x:Name="OpenButton" Classes="icon" Padding="16,4" Height="112" HorizontalAlignment="Stretch"
+      <Button x:Name="OpenButton" Classes="icon" Padding="16,4" Height="248" HorizontalAlignment="Stretch"
               HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Command="{Binding OpenCommand}"
               ToolTip.Tip="{loc:Loc Notification_Open}" AutomationProperties.Name="{loc:Loc Notification_Open}">
-        <StackPanel Spacing="4">
-          <TextBlock Text="{Binding Sender}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="1"
-                     ToolTip.Tip="{Binding Sender}" />
-          <TextBlock Text="{Binding Subject}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
-          <TextBlock Classes="secondary" Text="{Binding Preview}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="Auto,*,Auto" Height="32">
+            <Border Width="32" Height="32" CornerRadius="16" Background="{Binding SenderBrush}">
+              <TextBlock Text="{Binding SenderInitial}" Foreground="White" FontWeight="SemiBold"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Grid.Column="1" Text="{Binding Sender}" FontWeight="SemiBold" Margin="8,0" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="{Binding Sender}" />
+            <TextBlock Grid.Column="2" Classes="caption mono" Text="{Binding SentAtText}" VerticalAlignment="Center" />
+          </Grid>
+          <TextBlock Text="{Binding Subject}" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                     MaxLines="2" Height="40" />
+          <!-- A page of the message: the beginning of its text, faded out at the bottom. -->
+          <Border x:Name="Page" Height="116" CornerRadius="8" BorderThickness="1" ClipToBounds="True"
+                  Background="{DynamicResource Brush.WindowBg}" BorderBrush="{DynamicResource Brush.Border}">
+            <Grid>
+              <TextBlock Classes="secondary" Text="{Binding Excerpt}" Margin="10,8" TextWrapping="Wrap"
+                         TextTrimming="CharacterEllipsis" MaxLines="5" IsVisible="{Binding HasExcerpt}">
+                <TextBlock.OpacityMask>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0.7" Color="Black" />
+                    <GradientStop Offset="1" Color="Transparent" />
+                  </LinearGradientBrush>
+                </TextBlock.OpacityMask>
+              </TextBlock>
+            </Grid>
+          </Border>
+          <!-- The row keeps its height without attachments. -->
+          <StackPanel Orientation="Horizontal" Spacing="4" Height="24">
+            <ItemsControl ItemsSource="{Binding AttachmentChips}" IsVisible="{Binding HasAttachments}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="4" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <Border Height="22" Padding="6,0" CornerRadius="4" BorderThickness="1" MaxWidth="96"
+                          Background="{DynamicResource Brush.WindowBg}" BorderBrush="{DynamicResource Brush.Border}">
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                      <PathIcon Data="{StaticResource Icon.Attach}" Width="12" Height="12" />
+                      <TextBlock Classes="caption" Text="{Binding}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="caption" Text="{Binding MoreAttachmentsText}" VerticalAlignment="Center"
+                       IsVisible="{Binding HasMoreAttachments}" />
+          </StackPanel>
         </StackPanel>
       </Button>
 

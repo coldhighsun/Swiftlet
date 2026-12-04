@@ -53,8 +53,53 @@ public class NewMailAnnouncementTests
         var folder = (await db.CreateFolderRepository().GetByAccountAsync(scenario.AccountId, ct)).Single();
         var cached = (await db.CreateMessageRepository().GetByFolderAsync(scenario.AccountId, folder.Id, 0, 10, ct))
             .Single(m => m.Uid == 2);
-        arrival.Messages.Should().ContainSingle().Which.Should().Be(new NewMailSummary(
-            "Alice", "alice@example.com", "Lunch?", TestData.Remote(2).SentAt, cached.Id, folder.Id, cached.Preview));
+        var summary = arrival.Messages.Should().ContainSingle().Subject;
+        summary.Should().BeEquivalentTo(new NewMailSummary(
+            "Alice", "alice@example.com", "Lunch?", TestData.Remote(2).SentAt, cached.Id, folder.Id, cached.Preview,
+            MailExcerpt.Build(cached.BodyText), []));
+    }
+
+    /// <summary>
+    /// Verifies the announcement names the attachments but not the small pictures of a signature.
+    /// </summary>
+    [Fact]
+    public async Task Sync_NewUnreadInboxMailWithAttachments_AnnouncesTheFileNames()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var scenario = await Scenario.CreateAsync(db, FolderRole.Inbox, [TestData.Remote(1)], ct);
+        await scenario.SyncAsync(ct);
+        scenario.Server.Add(TestData.Remote(2) with
+        {
+            Attachments =
+            [
+                new RemoteAttachment("report.pdf", "application/pdf", 50_000),
+                new RemoteAttachment("image001.png", "image/png", 3_000),
+            ],
+        });
+
+        await scenario.SyncAsync(ct);
+
+        var summary = scenario.Announced.Should().ContainSingle().Subject.Messages.Should().ContainSingle().Subject;
+        summary.Attachments.Should().Equal("report.pdf");
+    }
+
+    /// <summary>
+    /// Verifies the announcement carries a multi-line excerpt of the text for the page-like preview.
+    /// </summary>
+    [Fact]
+    public async Task Sync_NewUnreadInboxMail_AnnouncesTheExcerptOfTheBody()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var scenario = await Scenario.CreateAsync(db, FolderRole.Inbox, [TestData.Remote(1)], ct);
+        await scenario.SyncAsync(ct);
+        scenario.Server.Add(TestData.Remote(2, "Lunch?") with { BodyText = "Hi,\n\nShall we meet at noon?\nBob" });
+
+        await scenario.SyncAsync(ct);
+
+        var summary = scenario.Announced.Should().ContainSingle().Subject.Messages.Should().ContainSingle().Subject;
+        summary.Excerpt.Should().Be("Hi,\n\nShall we meet at noon?\nBob");
     }
 
     /// <summary>

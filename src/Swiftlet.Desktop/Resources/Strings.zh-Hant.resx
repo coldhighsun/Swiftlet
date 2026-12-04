@@ -391,6 +391,7 @@
   <data name="Notification_NewMessages" xml:space="preserve"><value>{0} 封新郵件</value></data>
   <data name="Notification_Position" xml:space="preserve"><value>第 {0} / {1} 封</value></data>
   <data name="Notification_Previous" xml:space="preserve"><value>上一封</value></data>
+  <data name="Notification_MoreAttachments" xml:space="preserve"><value>另 {0} 個</value></data>
   <data name="Notification_Next" xml:space="preserve"><value>下一封</value></data>
   <data name="Notification_MarkRead" xml:space="preserve"><value>標記已讀</value></data>
   <data name="Notification_Star" xml:space="preserve"><value>加星標並標記已讀</value></data>

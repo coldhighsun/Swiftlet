@@ -116,6 +116,112 @@ public class NewMailTests
     }
 
     /// <summary>
+    /// Verifies the page-like preview exposes the excerpt, the avatar and the attachment chips of the shown message.
+    /// </summary>
+    [Fact]
+    public async Task ViewModel_MessageWithExcerptAndAttachments_ExposesThePagePreview()
+    {
+        var arrival = new NewMailEventArgs(
+            Guid.NewGuid(),
+            "me@example.com",
+            [new NewMailSummary(
+                "Alice", "alice@example.com", "Hello", DateTimeOffset.UnixEpoch, Guid.NewGuid(), Guid.NewGuid(), "Hi there",
+                "Hi\n\nthere", ["a.pdf", "b.png", "c.txt", "d.doc", "e.zip"])]);
+
+        using var viewModel = await CreateAsync(Dispatcher(), arrival);
+
+        viewModel.Excerpt.Should().Be("Hi\n\nthere");
+        viewModel.HasExcerpt.Should().BeTrue();
+        viewModel.SenderInitial.Should().Be("A");
+        viewModel.HasAttachments.Should().BeTrue();
+        viewModel.AttachmentChips.Should().Equal("a.pdf", "b.png", "c.txt");
+        viewModel.MoreAttachmentsText.Should().Be("+2 more");
+        viewModel.HasMoreAttachments.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies exactly as many attachments as there are chips show no "more" text.
+    /// </summary>
+    [Fact]
+    public async Task ViewModel_AttachmentsFillTheChipsExactly_ShowsNoMoreText()
+    {
+        var arrival = new NewMailEventArgs(
+            Guid.NewGuid(),
+            "me@example.com",
+            [new NewMailSummary(
+                "Alice", "alice@example.com", "Hello", DateTimeOffset.UnixEpoch, Guid.NewGuid(), Guid.NewGuid(), "p",
+                "text", ["a.pdf", "b.png", "c.txt"])]);
+
+        using var viewModel = await CreateAsync(Dispatcher(), arrival);
+
+        viewModel.AttachmentChips.Should().HaveCount(NewMailViewModel.MaxAttachmentChips);
+        viewModel.HasMoreAttachments.Should().BeFalse();
+        viewModel.MoreAttachmentsText.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies the time of the shown message is taken from the given clock: the time of day today, "Yesterday" after midnight.
+    /// </summary>
+    [Fact]
+    public async Task ViewModel_SentAtText_FollowsTheClock()
+    {
+        var clock = new FakeClock();
+        var sentAt = new DateTimeOffset(2026, 1, 1, 9, 30, 0, TimeSpan.Zero);
+        var arrival = new NewMailEventArgs(
+            Guid.NewGuid(),
+            "me@example.com",
+            [new NewMailSummary("Alice", "alice@example.com", "Hello", sentAt, Guid.NewGuid(), Guid.NewGuid(), "p")]);
+        using var viewModel = new NewMailViewModel(
+            arrival, Dispatcher(), TestLocalizer.English(), () => { }, timeProvider: clock);
+        await viewModel.AvailabilityLoad;
+
+        var sameDay = viewModel.SentAtText;
+        clock.Advance(TimeSpan.FromDays(1));
+        viewModel.Add(new NewMailEventArgs(Guid.NewGuid(), "me@example.com", []));
+
+        sameDay.Should().Be("09:30");
+        viewModel.SentAtText.Should().Be("Yesterday");
+    }
+
+    /// <summary>
+    /// Verifies a message without excerpt or attachments shows neither.
+    /// </summary>
+    [Fact]
+    public async Task ViewModel_MessageWithoutExcerptOrAttachments_ShowsNeither()
+    {
+        using var viewModel = await CreateAsync(Dispatcher(), Arrival("me@example.com", ("Hello", 1)));
+
+        viewModel.HasExcerpt.Should().BeFalse();
+        viewModel.HasAttachments.Should().BeFalse();
+        viewModel.AttachmentChips.Should().BeEmpty();
+        viewModel.MoreAttachmentsText.Should().BeEmpty();
+        viewModel.HasMoreAttachments.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies moving to the next message changes the excerpt and the chips with it.
+    /// </summary>
+    [Fact]
+    public async Task ViewModel_Next_ShowsTheExcerptOfTheNextMessage()
+    {
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var arrival = new NewMailEventArgs(
+            Guid.NewGuid(),
+            "me@example.com",
+            [
+                new NewMailSummary("A", "a@example.com", "new", start.AddMinutes(2), Guid.NewGuid(), Guid.NewGuid(), "p", "first", ["x.pdf"]),
+                new NewMailSummary("B", "b@example.com", "old", start.AddMinutes(1), Guid.NewGuid(), Guid.NewGuid(), "p", "second"),
+            ]);
+        using var viewModel = await CreateAsync(Dispatcher(), arrival);
+
+        viewModel.NextCommand.Execute(null);
+
+        viewModel.Excerpt.Should().Be("second");
+        viewModel.HasAttachments.Should().BeFalse();
+        viewModel.SenderInitial.Should().Be("B");
+    }
+
+    /// <summary>
     /// Verifies a sender and a receiving account in the address book show with their contact names, loading the address
     /// book if needed.
     /// </summary>
