@@ -9,22 +9,19 @@
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="16" Spacing="12">
       <TextBlock Classes="title" Text="{loc:Loc Settings_PageAi}" />
+      <!-- AI is on only after the service passed a test; this card shows which of the two states it is in. -->
       <Border Classes="card">
-        <StackPanel Spacing="8">
-          <CheckBox Content="{loc:Loc Ai_Enable}" IsChecked="{Binding IsEnabled}" />
-          <TextBlock Classes="caption" Text="{loc:Loc Ai_Hint}" TextWrapping="Wrap" Margin="28,0,0,0" />
-        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="section" Text="{Binding StatusTitle}" />
+            <TextBlock Classes="secondary" Text="{Binding ActiveSummary}" TextWrapping="Wrap" IsVisible="{Binding IsActive}" />
+            <TextBlock Classes="caption" Text="{loc:Loc Ai_Hint}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="action" Margin="12,0,0,0" VerticalAlignment="Top"
+                  Content="{loc:Loc Ai_Disable}" Command="{Binding DisableCommand}" IsVisible="{Binding IsActive}" />
+        </Grid>
       </Border>
       <Border Classes="card">
-        <StackPanel Spacing="8">
-          <CheckBox Content="{loc:Loc Ai_AutoClassify}" IsChecked="{Binding AutoClassifyNewMail}"
-                    IsEnabled="{Binding CanChooseAutoClassify}" />
-          <TextBlock Classes="caption" Text="{loc:Loc Ai_AutoClassifyHint}" TextWrapping="Wrap" Margin="28,0,0,0" />
-          <CheckBox Content="{loc:Loc Ai_AutoCreateLabels}" IsChecked="{Binding AutoCreateLabels}"
-                    IsEnabled="{Binding CanChooseAutoCreateLabels}" Margin="28,0,0,0" />
-        </StackPanel>
-      </Border>
-      <Border Classes="card" IsEnabled="{Binding CanEditService}">
         <StackPanel Spacing="8">
           <TextBlock Classes="section" Text="{loc:Loc Ai_Service}" />
           <TextBlock Classes="secondary" Text="{loc:Loc Ai_Provider}" />
@@ -59,26 +56,27 @@
           <TextBlock Classes="caption" Text="{loc:Loc Ai_MaxInputHint}" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
-      <!-- The shared size group makes both buttons as wide as the wider caption, whatever the language. -->
-      <Grid Grid.IsSharedSizeScope="True">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton" />
-          <ColumnDefinition Width="8" />
-          <ColumnDefinition Width="Auto" SharedSizeGroup="ActionButton" />
-          <ColumnDefinition Width="12" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Button Classes="accent action" Content="{loc:Loc Ai_Save}" Command="{Binding SaveCommand}"
-                HorizontalAlignment="Stretch" />
-        <Button Grid.Column="2" Classes="action" Content="{loc:Loc Ai_Test}" Command="{Binding TestCommand}"
-                HorizontalAlignment="Stretch" />
-        <TextBlock Grid.Column="4" Classes="caption" VerticalAlignment="Center" Text="{loc:Loc Ai_Unsaved}"
-                   IsVisible="{Binding HasUnsavedChanges}" />
-      </Grid>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Classes="accent action" Content="{Binding PrimaryActionText}" Command="{Binding EnableCommand}"
+                IsVisible="{Binding ShowPrimaryAction}" />
+        <Button Classes="action" Content="{loc:Loc Ai_Test}" Command="{Binding TestCommand}"
+                IsVisible="{Binding ShowRetest}" />
+      </StackPanel>
+      <TextBlock Classes="caption" Text="{loc:Loc Ai_PendingChanges}" TextWrapping="Wrap"
+                 IsVisible="{Binding ShowPendingNotice}" />
       <TextBlock Classes="secondary" Text="{Binding StatusText}" TextWrapping="Wrap"
                  IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
                  IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <CheckBox Content="{loc:Loc Ai_AutoClassify}" IsChecked="{Binding AutoClassifyNewMail}"
+                    IsEnabled="{Binding CanChooseAutoClassify}" />
+          <TextBlock Classes="caption" Text="{loc:Loc Ai_AutoClassifyHint}" TextWrapping="Wrap" Margin="28,0,0,0" />
+          <CheckBox Content="{loc:Loc Ai_AutoCreateLabels}" IsChecked="{Binding AutoCreateLabels}"
+                    IsEnabled="{Binding CanChooseAutoCreateLabels}" Margin="28,0,0,0" />
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

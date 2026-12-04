@@ -555,8 +555,7 @@
   <data name="About_Downloading" xml:space="preserve"><value>正在下載版本 {0}…</value></data>
   <data name="About_CheckFailed" xml:space="preserve"><value>檢查更新失敗：{0}</value></data>
   <data name="Settings_PageAi" xml:space="preserve"><value>AI</value></data>
-  <data name="Ai_Enable" xml:space="preserve"><value>啟用 AI 功能</value></data>
-  <data name="Ai_Hint" xml:space="preserve"><value>預設關閉。你使用某個 AI 操作時，郵件內容會傳送到下面的服務；如果同時開啟自動分類，每封新郵件的內容也會傳送。附件不會傳送。</value></data>
+  <data name="Ai_Hint" xml:space="preserve"><value>你使用某個 AI 操作時，郵件內容會傳送到下面的服務；如果同時開啟自動分類，每封新郵件的內容也會傳送。服務通過測試後才會啟用 AI。附件不會傳送。</value></data>
   <data name="Ai_AutoClassify" xml:space="preserve"><value>自動分類新郵件</value></data>
   <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>每封新的未讀收件匣郵件的內容都會傳送到上面的服務，AI 建議的標籤會立即套用，不再詢問。標籤僅儲存在本機。</value></data>
   <data name="Ai_AutoCreateLabels" xml:space="preserve"><value>允許自動建立新標籤</value></data>
@@ -574,11 +573,17 @@
   <data name="Ai_RemoveKey" xml:space="preserve"><value>刪除已儲存的金鑰</value></data>
   <data name="Ai_MaxInput" xml:space="preserve"><value>單次最多傳送的正文字元數</value></data>
   <data name="Ai_MaxInputHint" xml:space="preserve"><value>依字元數計算，不是 token，也不是模型的上下文視窗；超出的正文會被截斷。大致換算：1 個 token 約等於 4 個英文字元，或 1 到 2 個漢字，提示詞和回答也要佔用空間。建議值：12,000（預設）；本機小型模型（Ollama、LM Studio，上下文常只有 4K 到 8K token，超出部分會被悄悄丟棄）設 4,000 到 8,000；128K token 的雲端模型可設 30,000 到 100,000，但更慢也更貴。</value></data>
-  <data name="Ai_Save" xml:space="preserve"><value>儲存</value></data>
+  <data name="Ai_StatusOff" xml:space="preserve"><value>AI 未啟用</value></data>
+  <data name="Ai_StatusOn" xml:space="preserve"><value>AI 已啟用</value></data>
+  <data name="Ai_Disable" xml:space="preserve"><value>停用</value></data>
+  <data name="Ai_TestAndEnable" xml:space="preserve"><value>測試並啟用</value></data>
+  <data name="Ai_TestAndSave" xml:space="preserve"><value>測試並儲存修改</value></data>
+  <data name="Ai_EnabledNow" xml:space="preserve"><value>服務已回應，AI 已啟用。</value></data>
+  <data name="Ai_Disabled" xml:space="preserve"><value>AI 已停用。</value></data>
+  <data name="Ai_PendingChanges" xml:space="preserve"><value>這些修改尚未生效。新服務通過測試之前，AI 會繼續使用已儲存的服務。</value></data>
   <data name="Ai_Test" xml:space="preserve"><value>測試連線</value></data>
   <data name="Ai_Testing" xml:space="preserve"><value>正在測試連線…</value></data>
   <data name="Ai_TestSucceeded" xml:space="preserve"><value>連線成功。</value></data>
-  <data name="Ai_Saved" xml:space="preserve"><value>已儲存。</value></data>
   <data name="Ai_KeyRemoved" xml:space="preserve"><value>已刪除儲存的金鑰。</value></data>
   <data name="Ai_InvalidEndpoint" xml:space="preserve"><value>請輸入 https 地址，或本機的 http 地址。</value></data>
   <data name="Ai_ModelRequired" xml:space="preserve"><value>請填寫模型。</value></data>
@@ -626,7 +631,6 @@
   <data name="Ai_Replace" xml:space="preserve"><value>替換我的內容</value></data>
   <data name="Ai_Insert" xml:space="preserve"><value>插入到上方</value></data>
   <data name="Ai_Discard" xml:space="preserve"><value>丟棄</value></data>
-  <data name="Ai_Unsaved" xml:space="preserve"><value>有未儲存的修改</value></data>
   <data name="Ai_UnsavedTitle" xml:space="preserve"><value>未儲存的修改</value></data>
   <data name="Ai_UnsavedMessage" xml:space="preserve"><value>AI 頁中的服務設定尚未儲存，確定放棄嗎？</value></data>
   <data name="Ai_NothingToRewrite" xml:space="preserve"><value>請先寫一些內容；引用的郵件不會被改寫。</value></data>

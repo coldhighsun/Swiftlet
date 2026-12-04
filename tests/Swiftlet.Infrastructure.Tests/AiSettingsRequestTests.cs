@@ -10,7 +10,7 @@ namespace Swiftlet.Infrastructure.Tests;
 /// <summary>
 /// Tests the AI settings commands and the API key store.
 /// </summary>
-public sealed class AiSettingsRequestTests
+public sealed class AiSettingsRequestTests : IDisposable
 {
     /// <summary>
     /// The settings the commands change.
@@ -23,13 +23,18 @@ public sealed class AiSettingsRequestTests
     private readonly DictionarySecrets _secrets = new();
 
     /// <summary>
-    /// Switching on saves the settings, confirms the destination and keeps the key out of the settings.
+    /// The client factory that stands in for the service.
+    /// </summary>
+    private readonly RecordingClientFactory _clients = new();
+
+    /// <summary>
+    /// Switching on tests the service, saves the settings, confirms the destination and keeps the key out of the settings.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task SaveAiSettings_Enabled_ConfirmsTheDestinationAndStoresTheKey()
+    public async Task EnableAi_ServiceAnswers_ConfirmsTheDestinationAndStoresTheKey()
     {
-        await SaveAsync(true, "https://api.anthropic.com", " key-1 ");
+        await EnableAsync("https://api.anthropic.com", " key-1 ");
 
         _settings.Ai.IsReady.Should().BeTrue();
         _settings.Ai.ConfirmedDestination.Should().Be("Claude|https://api.anthropic.com");
@@ -37,24 +42,81 @@ public sealed class AiSettingsRequestTests
         var stored = await Keys().GetAsync(
             AiProvider.Claude, new Uri("https://api.anthropic.com/v1"), TestContext.Current.CancellationToken);
         stored.Should().Be("key-1");
+        _clients.Connections.Should().ContainSingle().Which.ApiKey.Should().Be("key-1");
     }
 
     /// <summary>
-    /// The automatic classification choices are saved, and are off and allowed by default.
+    /// A service that does not answer leaves the settings, the agreement and the key store untouched, so AI is not on.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task SaveAiSettings_AutoClassify_IsSavedAndOffByDefault()
+    public async Task EnableAi_ServiceFails_ChangesNothing()
     {
-        await SaveAsync(true, "https://api.anthropic.com", "key-1");
+        _clients.Failure = new AiException(AiFailure.Unauthorized, 401);
+
+        var act = () => EnableAsync("https://api.anthropic.com", "key-1");
+
+        await act.Should().ThrowAsync<AiException>();
+        _settings.Ai.Should().Be(AiConfiguration.Default);
+        _settings.Ai.IsReady.Should().BeFalse();
+        _secrets.Values.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A failed test of a changed service keeps the service that is in use.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task EnableAi_ChangedServiceFails_KeepsTheServiceInUse()
+    {
+        await EnableAsync("https://api.anthropic.com", "key-1");
+        var before = _settings.Ai;
+        _clients.Failure = new AiException(AiFailure.Unavailable, null);
+
+        var act = () => EnableAsync("https://gateway.example.com", "key-2");
+
+        await act.Should().ThrowAsync<AiException>();
+        _settings.Ai.Should().Be(before);
+        _settings.Ai.IsReady.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// A caller that gave up while the service was being tested sees nothing saved, so AI cannot switch itself on after
+    /// it was switched off.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task EnableAi_CancelledDuringTest_SavesNothing()
+    {
+        using var source = new CancellationTokenSource();
+        _clients.OnRequest = source.Cancel;
+        var command = new EnableAiCommand(AiProvider.Claude, "https://api.anthropic.com", "m", 12_000, "key-1");
+
+        var act = async () => await new EnableAiCommandHandler(_settings, Keys(), _clients).Handle(command, source.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        _settings.Ai.Should().Be(AiConfiguration.Default);
+        _secrets.Values.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The automatic classification choices are saved without touching whether AI is on, and are off and allowed by
+    /// default.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task SetAiOptions_AutoClassify_IsSavedAndOffByDefault()
+    {
+        await EnableAsync("https://api.anthropic.com", "key-1");
         _settings.Ai.Should().Match<AiConfiguration>(a => !a.AutoClassifyNewMail && a.AutoCreateLabels && !a.IsAutoClassifyActive);
 
-        var command = new SaveAiSettingsCommand(
-            true, AiProvider.Claude, "https://api.anthropic.com", "m", 12_000, null, true, false);
-        await new SaveAiSettingsCommandHandler(_settings, Keys()).Handle(command, TestContext.Current.CancellationToken);
+        await new SetAiOptionsCommandHandler(_settings)
+            .Handle(new SetAiOptionsCommand(true, false), TestContext.Current.CancellationToken);
 
-        _settings.Ai.Should().Match<AiConfiguration>(a => a.AutoClassifyNewMail && !a.AutoCreateLabels && a.IsAutoClassifyActive);
-        command.DescribeForLog(new LogNames()).Should().Contain("auto classify True").And.Contain("auto create labels False");
+        _settings.Ai.Should().Match<AiConfiguration>(a =>
+            a.IsReady && a.AutoClassifyNewMail && !a.AutoCreateLabels && a.IsAutoClassifyActive);
+        new SetAiOptionsCommand(true, false).DescribeForLog(new LogNames())
+            .Should().Contain("auto classify True").And.Contain("auto create labels False");
     }
 
     /// <summary>
@@ -64,9 +126,9 @@ public sealed class AiSettingsRequestTests
     [Fact]
     public async Task IsAutoClassifyActive_AiNotReady_IsFalse()
     {
-        var command = new SaveAiSettingsCommand(
-            true, AiProvider.Claude, "https://api.anthropic.com", "m", 12_000, "key-1", true);
-        await new SaveAiSettingsCommandHandler(_settings, Keys()).Handle(command, TestContext.Current.CancellationToken);
+        await EnableAsync("https://api.anthropic.com", "key-1");
+        await new SetAiOptionsCommandHandler(_settings)
+            .Handle(new SetAiOptionsCommand(true, true), TestContext.Current.CancellationToken);
         _settings.Ai.IsAutoClassifyActive.Should().BeTrue();
 
         (_settings.Ai with { IsEnabled = false }).IsAutoClassifyActive.Should().BeFalse();
@@ -74,19 +136,18 @@ public sealed class AiSettingsRequestTests
     }
 
     /// <summary>
-    /// Saving only the switches keeps the service settings and the agreed destination, so switching on for a destination
-    /// nobody agreed to leaves AI not ready.
+    /// Saving only the switches never switches AI on, even for a destination nobody agreed to.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task SetAiOptions_SwitchOnWithoutAgreement_KeepsServiceAndStaysNotReady()
+    public async Task SetAiOptions_AiOff_StaysOffAndKeepsTheService()
     {
         var handler = new SetAiOptionsCommandHandler(_settings);
 
-        await handler.Handle(new SetAiOptionsCommand(true, true, false), TestContext.Current.CancellationToken);
+        await handler.Handle(new SetAiOptionsCommand(true, false), TestContext.Current.CancellationToken);
 
         _settings.Ai.Should().Match<AiConfiguration>(a =>
-            a.IsEnabled && a.AutoClassifyNewMail && !a.AutoCreateLabels
+            !a.IsEnabled && a.AutoClassifyNewMail && !a.AutoCreateLabels
             && a.Endpoint == AiConfiguration.Default.Endpoint && a.Model == AiConfiguration.Default.Model
             && a.ConfirmedDestination == null);
         _settings.Ai.IsReady.Should().BeFalse();
@@ -99,7 +160,7 @@ public sealed class AiSettingsRequestTests
     [Fact]
     public async Task GetAsync_OtherHost_ReturnsNoKey()
     {
-        await SaveAsync(true, "https://api.anthropic.com", "key-1");
+        await EnableAsync("https://api.anthropic.com", "key-1");
 
         var key = await Keys().GetAsync(
             AiProvider.Claude, new Uri("https://gateway.example.com"), TestContext.Current.CancellationToken);
@@ -112,12 +173,13 @@ public sealed class AiSettingsRequestTests
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task SaveAiSettings_NoKeyTyped_KeepsTheStoredKey()
+    public async Task EnableAi_NoKeyTyped_UsesAndKeepsTheStoredKey()
     {
-        await SaveAsync(true, "https://api.anthropic.com", "key-1");
+        await EnableAsync("https://api.anthropic.com", "key-1");
 
-        await SaveAsync(true, "https://api.anthropic.com", null);
+        await EnableAsync("https://api.anthropic.com", null);
 
+        _clients.Connections.Last().ApiKey.Should().Be("key-1");
         _secrets.Values.Values.Should().ContainSingle().Which.Should().Contain("key-1");
     }
 
@@ -126,14 +188,16 @@ public sealed class AiSettingsRequestTests
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task SaveAiSettings_Disabled_KeepsTheConsentAndIsNotReady()
+    public async Task DisableAi_Enabled_KeepsTheConsentAndServiceAndIsNotReady()
     {
-        await SaveAsync(true, "https://api.anthropic.com", null);
+        await EnableAsync("https://api.anthropic.com", "key-1");
 
-        await SaveAsync(false, "https://other.example.com", null);
+        await new DisableAiCommandHandler(_settings).Handle(new DisableAiCommand(), TestContext.Current.CancellationToken);
 
         _settings.Ai.IsReady.Should().BeFalse();
         _settings.Ai.ConfirmedDestination.Should().Be("Claude|https://api.anthropic.com");
+        _settings.Ai.Endpoint.Should().Be("https://api.anthropic.com");
+        _secrets.Values.Should().ContainSingle();
     }
 
     /// <summary>
@@ -141,13 +205,14 @@ public sealed class AiSettingsRequestTests
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task SaveAiSettings_PlainHttpToAnotherHost_Throws()
+    public async Task EnableAi_PlainHttpToAnotherHost_ThrowsWithoutAskingTheService()
     {
-        var act = () => SaveAsync(true, "http://example.com/v1", "key");
+        var act = () => EnableAsync("http://example.com/v1", "key");
 
         await act.Should().ThrowAsync<ArgumentException>();
         _settings.Ai.IsEnabled.Should().BeFalse();
         _secrets.Values.Should().BeEmpty();
+        _clients.Connections.Should().BeEmpty();
     }
 
     /// <summary>
@@ -156,7 +221,7 @@ public sealed class AiSettingsRequestTests
     [Fact]
     public void Commands_WithKey_DescribeWithoutIt()
     {
-        var save = new SaveAiSettingsCommand(true, AiProvider.Claude, "https://api.anthropic.com", "m", 1000, "key-1");
+        var save = new EnableAiCommand(AiProvider.Claude, "https://api.anthropic.com", "m", 1000, "key-1");
         var test = new TestAiConnectionCommand(AiProvider.Claude, "https://api.anthropic.com", "m", "key-1");
         var connection = new AiConnection(AiProvider.Claude, new Uri("https://api.anthropic.com"), "m", "key-1");
 
@@ -171,16 +236,17 @@ public sealed class AiSettingsRequestTests
     [Fact]
     public async Task TestAiConnection_NoKeyTyped_UsesTheStoredKey()
     {
-        await SaveAsync(true, "https://api.anthropic.com", "key-1");
-        var clients = new RecordingClientFactory();
+        await EnableAsync("https://api.anthropic.com", "key-1");
+        var clients = _clients;
         var handler = new TestAiConnectionCommandHandler(clients, Keys());
 
         await handler.Handle(
             new TestAiConnectionCommand(AiProvider.Claude, "https://api.anthropic.com", "m", " "),
             TestContext.Current.CancellationToken);
 
-        clients.Connections.Should().ContainSingle().Which.ApiKey.Should().Be("key-1");
-        clients.Prompts.Should().ContainSingle().Which.Should().Be("Reply with the single word OK.");
+        clients.Connections.Last().ApiKey.Should().Be("key-1");
+        clients.Prompts.Should().NotBeEmpty();
+        clients.Prompts.Last().Should().Be("Reply with the single word OK.");
     }
 
     /// <summary>
@@ -190,7 +256,7 @@ public sealed class AiSettingsRequestTests
     [Fact]
     public async Task RemoveAiKey_StoredKey_IsRemoved()
     {
-        await SaveAsync(true, "https://api.anthropic.com", "key-1");
+        await EnableAsync("https://api.anthropic.com", "key-1");
 
         await new RemoveAiKeyCommandHandler(Keys())
             .Handle(new RemoveAiKeyCommand(AiProvider.Claude), TestContext.Current.CancellationToken);
@@ -236,6 +302,12 @@ public sealed class AiSettingsRequestTests
         settings.IsReady.Should().BeFalse();
     }
 
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _clients.Dispose();
+    }
+
     /// <summary>
     /// Creates a key store over the test secrets.
     /// </summary>
@@ -246,16 +318,15 @@ public sealed class AiSettingsRequestTests
     }
 
     /// <summary>
-    /// Runs the save command for Claude.
+    /// Runs the enable command for Claude.
     /// </summary>
-    /// <param name="enabled">Whether AI is switched on.</param>
     /// <param name="endpoint">The address.</param>
     /// <param name="key">The typed key.</param>
     /// <returns>A task that completes when the command ran.</returns>
-    private async Task SaveAsync(bool enabled, string endpoint, string? key)
+    private async Task EnableAsync(string endpoint, string? key)
     {
-        var command = new SaveAiSettingsCommand(enabled, AiProvider.Claude, endpoint, "m", 12_000, key);
-        await new SaveAiSettingsCommandHandler(_settings, Keys()).Handle(command, TestContext.Current.CancellationToken);
+        var command = new EnableAiCommand(AiProvider.Claude, endpoint, "m", 12_000, key);
+        await new EnableAiCommandHandler(_settings, Keys(), _clients).Handle(command, TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -304,6 +375,16 @@ public sealed class AiSettingsRequestTests
         /// </summary>
         public List<string> Prompts { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the failure every request ends with, or <see langword="null"/> when the service answers.
+        /// </summary>
+        public AiException? Failure { get; set; }
+
+        /// <summary>
+        /// Gets or sets an action run when a request arrives, or <see langword="null"/>.
+        /// </summary>
+        public Action? OnRequest { get; set; }
+
         /// <inheritdoc />
         public IChatClient Create(AiConnection connection)
         {
@@ -318,6 +399,12 @@ public sealed class AiSettingsRequestTests
             CancellationToken cancellationToken = default)
         {
             Prompts.AddRange(messages.Select(m => m.Text));
+            OnRequest?.Invoke();
+            if (Failure is not null)
+            {
+                throw Failure;
+            }
+
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "OK")));
         }
 

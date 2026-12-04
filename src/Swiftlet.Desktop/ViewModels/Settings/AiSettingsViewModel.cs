@@ -8,8 +8,9 @@ using Swiftlet.Desktop.Services;
 namespace Swiftlet.Desktop.ViewModels.Settings;
 
 /// <summary>
-/// The view model of the AI page of the settings window. Unlike the other pages it saves only on request, because
-/// sending mail content to a new destination needs the user's agreement.
+/// The view model of the AI page of the settings window. AI is enabled only through a successful connection test: the
+/// service is tested with the values shown, and only then are they saved and AI switched on. Sending mail content to a
+/// new destination also needs the user's agreement first.
 /// </summary>
 public sealed partial class AiSettingsViewModel : ObservableObject
 {
@@ -39,14 +40,25 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     private bool _loading = true;
 
     /// <summary>
-    /// The three switches as they were last saved.
+    /// The two automatic classification switches as they were last saved.
     /// </summary>
-    private (bool Enabled, bool AutoClassify, bool AutoCreateLabels) _savedOptions;
+    private (bool AutoClassify, bool AutoCreateLabels) _savedOptions;
 
     /// <summary>
     /// The service values as they were last saved or loaded; what the form is compared with.
     /// </summary>
     private (string Provider, string Endpoint, string Model, decimal Limit) _baseline;
+
+    /// <summary>
+    /// The provider, address and model that are in use while AI is active; shown in the status card.
+    /// </summary>
+    private (string Provider, string Endpoint, string Model) _active;
+
+    /// <summary>
+    /// The destination (see <see cref="AiEndpoint.Destination"/>) of the service in use while AI is active. Keys are bound
+    /// to destinations, so this is what decides whether a key belongs to the service in use, not the typed text.
+    /// </summary>
+    private string? _activeDestination;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AiSettingsViewModel"/> class with the saved settings.
@@ -73,7 +85,7 @@ public sealed partial class AiSettingsViewModel : ObservableObject
         ];
 
         var saved = settings.Ai;
-        IsEnabled = saved.IsEnabled;
+        IsActive = saved.IsReady;
         AutoClassifyNewMail = saved.AutoClassifyNewMail;
         AutoCreateLabels = saved.AutoCreateLabels;
 
@@ -82,8 +94,12 @@ public sealed partial class AiSettingsViewModel : ObservableObject
         Endpoint = saved.Endpoint;
         Model = saved.Model;
         MaxInputCharacters = saved.MaxInputCharacters;
-        _savedOptions = (saved.IsEnabled, saved.AutoClassifyNewMail, saved.AutoCreateLabels);
+        _savedOptions = (saved.AutoClassifyNewMail, saved.AutoCreateLabels);
         _baseline = (saved.Provider.ToString(), saved.Endpoint.Trim(), saved.Model.Trim(), saved.MaxInputCharacters);
+        _active = (saved.Provider.ToString(), saved.Endpoint.Trim(), saved.Model.Trim());
+        _activeDestination = saved.IsReady && AiEndpoint.TryParse(saved.Endpoint, out var savedEndpoint)
+            ? AiEndpoint.Destination(saved.Provider, savedEndpoint)
+            : null;
         _loading = false;
         KeyCheck = RefreshStoredKeyAsync();
     }
@@ -94,17 +110,33 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     public IReadOnlyList<ChoiceOptionViewModel> ProviderOptions { get; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the AI features are switched on.
+    /// Gets a value indicating whether the AI features are on: the saved service was tested successfully and the user
+    /// agreed to send content to it. It changes only through a successful test or by switching AI off.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChooseAutoClassify))]
     [NotifyPropertyChangedFor(nameof(CanChooseAutoCreateLabels))]
-    [NotifyPropertyChangedFor(nameof(CanEditService))]
-    [NotifyPropertyChangedFor(nameof(CanRemoveKey))]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyPropertyChangedFor(nameof(StatusTitle))]
+    [NotifyPropertyChangedFor(nameof(ActiveSummary))]
+    [NotifyPropertyChangedFor(nameof(PrimaryActionText))]
+    [NotifyPropertyChangedFor(nameof(ShowPrimaryAction))]
+    [NotifyPropertyChangedFor(nameof(ShowRetest))]
+    [NotifyPropertyChangedFor(nameof(ShowPendingNotice))]
+    public partial bool IsActive { get; private set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a connection test or a "test and turn on" is running; only one runs at a
+    /// time, because both report into the same status lines.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(EnableCommand))]
     [NotifyCanExecuteChangedFor(nameof(TestCommand))]
-    [NotifyCanExecuteChangedFor(nameof(RemoveKeyCommand))]
-    public partial bool IsEnabled { get; set; }
+    private partial bool IsChecking { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a test can start.
+    /// </summary>
+    private bool CanStartCheck => !IsChecking;
 
     /// <summary>
     /// Gets or sets a value indicating whether new mail is classified and labelled automatically. Ticking it is the
@@ -123,22 +155,59 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     /// <summary>
     /// Gets a value indicating whether the automatic classification can be chosen: it needs AI to be switched on.
     /// </summary>
-    public bool CanChooseAutoClassify => IsEnabled;
+    public bool CanChooseAutoClassify => IsActive;
 
     /// <summary>
     /// Gets a value indicating whether creating labels automatically can be chosen: it needs the automatic classification.
     /// </summary>
-    public bool CanChooseAutoCreateLabels => IsEnabled && AutoClassifyNewMail;
+    public bool CanChooseAutoCreateLabels => IsActive && AutoClassifyNewMail;
 
     /// <summary>
-    /// Gets a value indicating whether the service settings can be edited, saved and tested: they need AI to be on.
+    /// Gets the headline of the status card.
     /// </summary>
-    public bool CanEditService => IsEnabled;
+    public string StatusTitle => IsActive ? _localizer["Ai_StatusOn"] : _localizer["Ai_StatusOff"];
+
+    /// <summary>
+    /// Gets the service in use while AI is on (host and model), or an empty text.
+    /// </summary>
+    public string ActiveSummary
+    {
+        get
+        {
+            if (!IsActive)
+            {
+                return string.Empty;
+            }
+
+            var host = AiEndpoint.TryParse(_active.Endpoint, out var endpoint) ? endpoint.Authority : _active.Endpoint;
+            return $"{host} · {_active.Model}";
+        }
+    }
+
+    /// <summary>
+    /// Gets the caption of the main button: it tests the shown service and then switches AI on or saves the change.
+    /// </summary>
+    public string PrimaryActionText => IsActive ? _localizer["Ai_TestAndSave"] : _localizer["Ai_TestAndEnable"];
+
+    /// <summary>
+    /// Gets a value indicating whether the main button is shown: AI is off, or the shown service was changed.
+    /// </summary>
+    public bool ShowPrimaryAction => !IsActive || HasUnsavedChanges;
+
+    /// <summary>
+    /// Gets a value indicating whether the button that only tests the service in use is shown.
+    /// </summary>
+    public bool ShowRetest => IsActive && !HasUnsavedChanges;
+
+    /// <summary>
+    /// Gets a value indicating whether the notice that the shown changes are not in use yet is shown.
+    /// </summary>
+    public bool ShowPendingNotice => IsActive && HasUnsavedChanges;
 
     /// <summary>
     /// Gets a value indicating whether the stored key can be removed.
     /// </summary>
-    public bool CanRemoveKey => IsEnabled && HasStoredKey;
+    public bool CanRemoveKey => HasStoredKey;
 
     /// <summary>
     /// Gets a value indicating whether the service settings shown differ from the saved ones.
@@ -268,6 +337,7 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     public void Detach()
     {
         TestCommand.Cancel();
+        EnableCommand.Cancel();
     }
 
     /// <summary>
@@ -281,6 +351,23 @@ public sealed partial class AiSettingsViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(KeyPlaceholder));
+        OnPropertyChanged(nameof(StatusTitle));
+        OnPropertyChanged(nameof(PrimaryActionText));
+    }
+
+    /// <summary>
+    /// Announces the properties that depend on <see cref="HasUnsavedChanges"/>, which is computed.
+    /// </summary>
+    /// <param name="e">The change.</param>
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(HasUnsavedChanges))
+        {
+            OnPropertyChanged(nameof(ShowPrimaryAction));
+            OnPropertyChanged(nameof(ShowRetest));
+            OnPropertyChanged(nameof(ShowPendingNotice));
+        }
     }
 
     /// <summary>
@@ -313,21 +400,6 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     partial void OnEndpointChanged(string value)
     {
         KeyCheck = RefreshStoredKeyAsync();
-    }
-
-    /// <summary>
-    /// Saves the switches at once.
-    /// </summary>
-    /// <param name="value">The new value.</param>
-    partial void OnIsEnabledChanged(bool value)
-    {
-        if (!value)
-        {
-            // The buttons are disabled now; a test still running would only report into a greyed-out page.
-            TestCommand.Cancel();
-        }
-
-        SaveOptionsIfChosen();
     }
 
     /// <summary>
@@ -371,10 +443,10 @@ public sealed partial class AiSettingsViewModel : ObservableObject
         ErrorText = null;
 
         // Read after the wait: an earlier save that failed has put its switch back by now.
-        var options = (IsEnabled, AutoClassifyNewMail, AutoCreateLabels);
+        var options = (AutoClassifyNewMail, AutoCreateLabels);
         try
         {
-            await _dispatcher.SendAsync(new SetAiOptionsCommand(options.IsEnabled, options.AutoClassifyNewMail, options.AutoCreateLabels));
+            await _dispatcher.SendAsync(new SetAiOptionsCommand(options.AutoClassifyNewMail, options.AutoCreateLabels));
             _savedOptions = options;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -385,11 +457,6 @@ public sealed partial class AiSettingsViewModel : ObservableObject
             _loading = true;
             try
             {
-                if (IsEnabled == options.IsEnabled)
-                {
-                    IsEnabled = _savedOptions.Enabled;
-                }
-
                 if (AutoClassifyNewMail == options.AutoClassifyNewMail)
                 {
                     AutoClassifyNewMail = _savedOptions.AutoClassify;
@@ -408,49 +475,124 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Validates the values, asks before content could reach a new destination, and saves.
+    /// Validates the values, asks before content could reach a new destination, tests the service and only then saves
+    /// the values and switches AI on. Any failure leaves the saved settings, and so the state of AI, as they were.
     /// </summary>
-    /// <returns>A task that completes when the settings are saved or the problem is shown.</returns>
-    [RelayCommand(CanExecute = nameof(CanEditService))]
-    private async Task SaveAsync()
+    /// <param name="cancellationToken">Cancelled when the window closes.</param>
+    /// <returns>A task that completes when AI is on or the problem is shown.</returns>
+    [RelayCommand(CanExecute = nameof(CanStartCheck))]
+    private async Task EnableAsync(CancellationToken cancellationToken)
     {
         ClearOutcome();
+        IsChecking = true;
         var provider = Provider;
         var address = Endpoint;
         var model = Model?.Trim() ?? string.Empty;
-        var key = string.IsNullOrWhiteSpace(ApiKey) ? null : ApiKey.Trim();
-        var enabled = IsEnabled;
+        var typedKey = ApiKey;
+        var typedLimit = MaxInputCharacters;
+        var key = string.IsNullOrWhiteSpace(typedKey) ? null : typedKey.Trim();
 
         try
         {
-            if (enabled)
+            if (await ValidateAsync(provider, address, model, key) is not { } endpoint)
             {
-                if (await ValidateAsync(provider, address, model, key) is not { } endpoint)
-                {
-                    return;
-                }
-
-                if (_settings.Ai.ConfirmedDestination != AiEndpoint.Destination(provider, endpoint)
-                    && !await _dialogs.ConfirmAsync(
-                        _localizer["Ai_ConsentTitle"],
-                        _localizer.Format("Ai_ConsentMessage", endpoint.Authority),
-                        _localizer["Ai_ConsentAllow"]))
-                {
-                    return;
-                }
+                return;
             }
 
-            var limit = MaxInputCharacters is { } typed
+            // Asked before the test: the test sends the key to the address.
+            if (_settings.Ai.ConfirmedDestination != AiEndpoint.Destination(provider, endpoint)
+                && !await _dialogs.ConfirmAsync(
+                    _localizer["Ai_ConsentTitle"],
+                    _localizer.Format("Ai_ConsentMessage", endpoint.Authority),
+                    _localizer["Ai_ConsentAllow"]))
+            {
+                return;
+            }
+
+            var limit = typedLimit is { } typed
                 ? (int)Math.Clamp(typed, AiConfiguration.MinInputCharacters, AiConfiguration.MaxAllowedInputCharacters)
                 : AiConfiguration.DefaultMaxInputCharacters;
-            await _dispatcher.SendAsync(new SaveAiSettingsCommand(
-                enabled, provider, address, model, limit, key, AutoClassifyNewMail, AutoCreateLabels));
-            MaxInputCharacters = limit;
-            ApiKey = string.Empty;
+            StatusText = _localizer["Ai_Testing"];
+            await _dispatcher.SendAsync(new EnableAiCommand(provider, address, model, limit, key), cancellationToken);
+
+            // The test can take minutes: what the user typed meanwhile is theirs and stays.
+            if (MaxInputCharacters == typedLimit)
+            {
+                MaxInputCharacters = limit;
+            }
+
+            if (ApiKey == typedKey)
+            {
+                ApiKey = string.Empty;
+            }
+
             _baseline = (provider.ToString(), address.Trim(), model, limit);
+            _active = (provider.ToString(), address.Trim(), model);
+            _activeDestination = AiEndpoint.Destination(provider, endpoint);
+            IsActive = true;
             OnPropertyChanged(nameof(HasUnsavedChanges));
+            OnPropertyChanged(nameof(ActiveSummary));
             await RefreshStoredKeyAsync();
-            StatusText = _localizer["Ai_Saved"];
+            StatusText = _localizer["Ai_EnabledNow"];
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The window closed; there is nobody to tell.
+            StatusText = null;
+        }
+        catch (AiException ex)
+        {
+            StatusText = null;
+            ErrorText = AiFailureText.Describe(_localizer, ex.Failure);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // This is the UI boundary: saving or reading the stored key can fail too.
+            StatusText = null;
+            ErrorText = _localizer.Format("Error_Format", _localizer["Ai_ErrorUnknown"], ex.Message);
+        }
+        finally
+        {
+            IsChecking = false;
+        }
+    }
+
+    /// <summary>
+    /// Switches AI off. The service settings, the key and the agreement are kept.
+    /// </summary>
+    /// <returns>A task that completes when AI is off or the problem is shown.</returns>
+    [RelayCommand]
+    private async Task DisableAsync()
+    {
+        ClearOutcome();
+        TestCommand.Cancel();
+        EnableCommand.Cancel();
+
+        // A "test and turn on" that is ending must have finished before AI is switched off, or it could switch AI back
+        // on afterwards; a cancelled test must have finished so that it cannot clear the message set below.
+        foreach (var running in new[] { EnableCommand.ExecutionTask, TestCommand.ExecutionTask })
+        {
+            if (running is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                await running;
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancelling it is the point.
+            }
+        }
+
+        ClearOutcome();
+        try
+        {
+            await _dispatcher.SendAsync(new DisableAiCommand());
+            IsActive = false;
+            StatusText = _localizer["Ai_Disabled"];
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -464,10 +606,11 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     /// </summary>
     /// <param name="cancellationToken">Cancelled when the window closes.</param>
     /// <returns>A task that completes when the outcome is shown.</returns>
-    [RelayCommand(CanExecute = nameof(CanEditService))]
+    [RelayCommand(CanExecute = nameof(CanStartCheck))]
     private async Task TestAsync(CancellationToken cancellationToken)
     {
         ClearOutcome();
+        IsChecking = true;
         var provider = Provider;
         var address = Endpoint;
         var model = Model?.Trim() ?? string.Empty;
@@ -500,6 +643,10 @@ public sealed partial class AiSettingsViewModel : ObservableObject
             StatusText = null;
             ErrorText = _localizer.Format("Error_Format", _localizer["Ai_ErrorUnknown"], ex.Message);
         }
+        finally
+        {
+            IsChecking = false;
+        }
     }
 
     /// <summary>
@@ -512,6 +659,17 @@ public sealed partial class AiSettingsViewModel : ObservableObject
         ClearOutcome();
         try
         {
+            // The service in use cannot work without its key, so AI goes off with it.
+            var inUse = IsActive
+                && _activeDestination is not null
+                && AiEndpoint.TryParse(Endpoint, out var shown)
+                && AiEndpoint.Destination(Provider, shown) == _activeDestination;
+            if (inUse)
+            {
+                await _dispatcher.SendAsync(new DisableAiCommand());
+                IsActive = false;
+            }
+
             await _dispatcher.SendAsync(new RemoveAiKeyCommand(Provider));
             await RefreshStoredKeyAsync();
             StatusText = _localizer["Ai_KeyRemoved"];
