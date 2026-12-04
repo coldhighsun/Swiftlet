@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,11 @@ namespace Swiftlet.Desktop.ViewModels;
 /// </summary>
 public sealed partial class NewMailViewModel : ObservableObject, IDisposable
 {
+    /// <summary>
+    /// The maximum number of attachment names shown as chips.
+    /// </summary>
+    internal const int MaxAttachmentChips = 3;
+
     /// <summary>
     /// Runs the actions.
     /// </summary>
@@ -84,6 +90,11 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
     private readonly IContactDirectory? _contacts;
 
     /// <summary>
+    /// Supplies the current time and the local time zone for <see cref="SentAtText"/>.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="NewMailViewModel"/> class.
     /// </summary>
     /// <param name="arrival">The first arrived mail.</param>
@@ -92,13 +103,15 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
     /// <param name="changed">Told after an action changed a cached message.</param>
     /// <param name="logger">The logger; optional.</param>
     /// <param name="contacts">The address book whose names are shown; optional.</param>
+    /// <param name="timeProvider">Supplies the current time for the time of the shown message; optional.</param>
     public NewMailViewModel(
         NewMailEventArgs arrival,
         IRequestDispatcher dispatcher,
         ILocalizer localizer,
         Action changed,
         ILogger? logger = null,
-        IContactDirectory? contacts = null)
+        IContactDirectory? contacts = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(arrival);
         ArgumentNullException.ThrowIfNull(dispatcher);
@@ -109,6 +122,7 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
         _changed = changed;
         _logger = logger ?? NullLogger.Instance;
         _contacts = contacts;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         Enqueue(arrival);
         localizer.LanguageChanged += OnLanguageChanged;
         AvailabilityLoad = LoadAvailabilityAsync();
@@ -170,6 +184,58 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
     /// Gets the beginning of the text of the shown message.
     /// </summary>
     public string Preview => Current?.Message.Preview ?? string.Empty;
+
+    /// <summary>
+    /// Gets the longer, multi-line beginning of the shown message that the page-like preview shows.
+    /// </summary>
+    public string Excerpt => Current?.Message.Excerpt ?? string.Empty;
+
+    /// <summary>
+    /// Gets a value indicating whether the shown message has an excerpt to show.
+    /// </summary>
+    public bool HasExcerpt => !string.IsNullOrWhiteSpace(Excerpt);
+
+    /// <summary>
+    /// Gets the initial shown in the sender's avatar.
+    /// </summary>
+    public string SenderInitial => Current is not { } entry
+        ? string.Empty
+        : Avatar.Initial(entry.Message.FromName, entry.Message.FromAddress);
+
+    /// <summary>
+    /// Gets the color of the sender's avatar, derived from the address.
+    /// </summary>
+    public IBrush SenderBrush => new SolidColorBrush(Color.Parse(Avatar.Color(Current?.Message.FromAddress)));
+
+    /// <summary>
+    /// Gets when the shown message was sent, in the style of the message list.
+    /// </summary>
+    public string SentAtText => Current is not { } entry
+        ? string.Empty
+        : MessageTimeFormatter.Format(entry.Message.SentAt, _timeProvider, _localizer);
+
+    /// <summary>
+    /// Gets the file names of the first attachments of the shown message, at most <see cref="MaxAttachmentChips"/>.
+    /// </summary>
+    public IReadOnlyList<string> AttachmentChips =>
+        Current?.Message.Attachments is { Count: > 0 } names ? [.. names.Take(MaxAttachmentChips)] : [];
+
+    /// <summary>
+    /// Gets a value indicating whether the shown message has attachments.
+    /// </summary>
+    public bool HasAttachments => Current?.Message.Attachments is { Count: > 0 };
+
+    /// <summary>
+    /// Gets how many attachments do not fit among the chips, as <c>+N</c>, or an empty string when all are shown.
+    /// </summary>
+    public string MoreAttachmentsText => Current?.Message.Attachments is { } names && names.Count > MaxAttachmentChips
+        ? _localizer.Format("Notification_MoreAttachments", names.Count - MaxAttachmentChips)
+        : string.Empty;
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="MoreAttachmentsText"/> is to be shown.
+    /// </summary>
+    public bool HasMoreAttachments => MoreAttachmentsText.Length > 0;
 
     /// <summary>
     /// Gets the account that received the shown message: <c>Name &lt;address&gt;</c> when the address book has a name
@@ -543,6 +609,15 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Sender));
         OnPropertyChanged(nameof(Subject));
         OnPropertyChanged(nameof(Preview));
+        OnPropertyChanged(nameof(Excerpt));
+        OnPropertyChanged(nameof(HasExcerpt));
+        OnPropertyChanged(nameof(SenderInitial));
+        OnPropertyChanged(nameof(SenderBrush));
+        OnPropertyChanged(nameof(SentAtText));
+        OnPropertyChanged(nameof(AttachmentChips));
+        OnPropertyChanged(nameof(HasAttachments));
+        OnPropertyChanged(nameof(MoreAttachmentsText));
+        OnPropertyChanged(nameof(HasMoreAttachments));
         OnPropertyChanged(nameof(AccountAddress));
         OnPropertyChanged(nameof(Position));
         OnPropertyChanged(nameof(HasSeveral));

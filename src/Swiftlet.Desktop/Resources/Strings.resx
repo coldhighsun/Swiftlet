@@ -391,6 +391,7 @@
   <data name="Notification_NewMessages" xml:space="preserve"><value>{0} new messages</value></data>
   <data name="Notification_Position" xml:space="preserve"><value>{0} of {1}</value></data>
   <data name="Notification_Previous" xml:space="preserve"><value>Previous message</value></data>
+  <data name="Notification_MoreAttachments" xml:space="preserve"><value>+{0} more</value></data>
   <data name="Notification_Next" xml:space="preserve"><value>Next message</value></data>
   <data name="Notification_MarkRead" xml:space="preserve"><value>Mark as read</value></data>
   <data name="Notification_Star" xml:space="preserve"><value>Star and mark as read</value></data>

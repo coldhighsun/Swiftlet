@@ -27,7 +27,9 @@ public sealed class AccountSyncedEventArgs(Guid accountId, int newMessages) : Ev
 /// <param name="SentAt">When the message was sent.</param>
 /// <param name="MessageId">The identifier of the cached message.</param>
 /// <param name="FolderId">The folder the message arrived in.</param>
-/// <param name="Preview">The beginning of the message text; may be empty.</param>
+/// <param name="Preview">The beginning of the message text on one line; may be empty.</param>
+/// <param name="Excerpt">A longer, multi-line beginning of the message text (see <see cref="MailExcerpt"/>); may be empty.</param>
+/// <param name="Attachments">The file names of the attachments; may be <see langword="null"/> for none.</param>
 public sealed record NewMailSummary(
     string FromName,
     string FromAddress,
@@ -35,7 +37,22 @@ public sealed record NewMailSummary(
     DateTimeOffset SentAt,
     Guid MessageId,
     Guid FolderId,
-    string Preview);
+    string Preview,
+    string Excerpt = "",
+    IReadOnlyList<string>? Attachments = null)
+{
+    /// <summary>
+    /// Prints the members for <see cref="object.ToString"/> without the text excerpt and the file names, so a summary
+    /// that is logged by mistake does not leak the content of the mail.
+    /// </summary>
+    /// <param name="builder">The builder that receives the text.</param>
+    /// <returns><see langword="true"/> if members were printed.</returns>
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("MessageId = ").Append(MessageId).Append(", FolderId = ").Append(FolderId);
+        return true;
+    }
+}
 
 /// <summary>
 /// Event data raised when unread mail arrived in the inbox of an account.

@@ -27,4 +27,19 @@ public class SyncEventsTests
 
         received.Should().ContainSingle().Which.Should().BeSameAs(args);
     }
+
+    /// <summary>
+    /// Verifies the text of a summary does not contain the excerpt or the file names, so logging it cannot leak them.
+    /// </summary>
+    [Fact]
+    public void NewMailSummary_ToString_DoesNotContainTheContent()
+    {
+        var summary = new NewMailSummary(
+            "Alice", "alice@example.com", "Hello", DateTimeOffset.UnixEpoch, Guid.NewGuid(), Guid.NewGuid(), "Hi",
+            "secret excerpt", ["secret-file.pdf"]);
+
+        var text = summary.ToString();
+
+        text.Should().NotContain("secret");
+    }
 }

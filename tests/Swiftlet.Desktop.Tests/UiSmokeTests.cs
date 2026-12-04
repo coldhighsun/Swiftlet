@@ -5171,7 +5171,9 @@ public class UiSmokeTests
             sentAt,
             Guid.NewGuid(),
             Guid.NewGuid(),
-            "Shall we meet at noon? I booked a table near the office, tell me whether that works for you.");
+            "Shall we meet at noon? I booked a table near the office, tell me whether that works for you.",
+            "Hi,\n\nShall we meet at noon? I booked a table near the office, tell me whether that works for you.\n\nThe menu is attached, the vegetarian options are marked.\nIf you prefer another place, say so before ten.\n\nBest,\nAlice",
+            ["menu.pdf", "map.png", "directions-to-the-restaurant.docx", "extra.txt"]);
     }
 
     /// <summary>
