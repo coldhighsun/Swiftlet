@@ -73,6 +73,17 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
           </Grid>
+          <Grid ColumnDefinitions="120,*">
+            <TextBlock Text="{loc:Loc Settings_LogLevel}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding LogLevelOptions}"
+                      SelectedItem="{Binding SelectedLogLevel}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate DataType="settings:ChoiceOptionViewModel">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
           <StackPanel Spacing="8">
             <CheckBox Content="{loc:Loc Settings_StartAtLogin}" IsChecked="{Binding StartAtLogin}"
                       IsVisible="{Binding IsAutoStartSupported}" />

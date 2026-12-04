@@ -299,6 +299,42 @@ public class SettingsStoreTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies the log level defaults to information, is saved and announced.
+    /// </summary>
+    [Fact]
+    public void LogLevel_DefaultsToInformationAndIsSavedAndAnnounced()
+    {
+        var store = new AppSettings(StorePath);
+        store.LogLevel.Should().Be("information");
+        var announced = 0;
+        store.LogLevelChanged += (_, _) => announced++;
+
+        store.SetLogLevel("debug");
+        store.Save("en");
+
+        announced.Should().Be(1);
+        new AppSettings(StorePath).LogLevel.Should().Be("debug");
+    }
+
+    /// <summary>
+    /// Verifies an unusable log level falls back to information without losing other settings.
+    /// </summary>
+    /// <param name="stored">The stored JSON value.</param>
+    [Theory]
+    [InlineData("\"verbose\"")]
+    [InlineData("5")]
+    public void LogLevel_UnusableValue_FallsBackAndKeepsOtherSettings(string stored)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
+        File.WriteAllText(StorePath, $$"""{"language":"zh-Hans","logLevel":{{stored}}}""");
+
+        var store = new AppSettings(StorePath);
+
+        store.LogLevel.Should().Be("information");
+        store.Load().Should().Be("zh-Hans");
+    }
+
+    /// <summary>
     /// Verifies the contact name order defaults to automatic, is saved and announced.
     /// </summary>
     [Fact]

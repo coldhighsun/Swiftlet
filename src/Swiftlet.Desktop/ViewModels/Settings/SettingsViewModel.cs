@@ -133,6 +133,14 @@ public sealed partial class SettingsViewModel : ObservableObject
             new ChoiceOptionViewModel(TrayUnreadStyle.Blink, () => localizer["Settings_TrayUnreadBlink"]),
         ];
         SelectedTrayUnreadStyle = TrayUnreadStyleOptions.First(o => o.Code == settings.TrayUnreadStyle);
+        LogLevelOptions =
+        [
+            new ChoiceOptionViewModel(LogLevelSetting.Debug, () => localizer["Settings_LogLevelDebug"]),
+            new ChoiceOptionViewModel(LogLevelSetting.Information, () => localizer["Settings_LogLevelInformation"]),
+            new ChoiceOptionViewModel(LogLevelSetting.Warning, () => localizer["Settings_LogLevelWarning"]),
+            new ChoiceOptionViewModel(LogLevelSetting.Error, () => localizer["Settings_LogLevelError"]),
+        ];
+        SelectedLogLevel = LogLevelOptions.First(o => o.Code == settings.LogLevel);
         ContactNameOrderOptions =
         [
             new ChoiceOptionViewModel(ContactNameOrder.Auto, () => localizer["Settings_ContactNameOrderAuto"]),
@@ -191,6 +199,17 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial ChoiceOptionViewModel SelectedTrayUnreadStyle { get; set; }
+
+    /// <summary>
+    /// Gets the log levels the user can choose.
+    /// </summary>
+    public IReadOnlyList<ChoiceOptionViewModel> LogLevelOptions { get; }
+
+    /// <summary>
+    /// Gets or sets the selected log level.
+    /// </summary>
+    [ObservableProperty]
+    public partial ChoiceOptionViewModel SelectedLogLevel { get; set; }
 
     /// <summary>
     /// Gets the orders in which contact names can be shown.
@@ -303,6 +322,30 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Saves a newly selected log level; the logger follows at once.
+    /// </summary>
+    /// <param name="value">The new selection.</param>
+    partial void OnSelectedLogLevelChanged(ChoiceOptionViewModel value)
+    {
+        if (value is null || value.Code == _settings.LogLevel)
+        {
+            return;
+        }
+
+        ErrorText = null;
+        try
+        {
+            _settings.SetLogLevel(value.Code);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The file could not be written; show it and put the picker back so it matches what is stored.
+            ErrorText = _localizer.Format("Error_Format", _localizer["Settings_SaveFailed"], ex.Message);
+            SelectedLogLevel = LogLevelOptions.First(o => o.Code == _settings.LogLevel);
+        }
+    }
+
+    /// <summary>
     /// Saves a newly selected contact name order.
     /// </summary>
     /// <param name="value">The new selection.</param>
@@ -348,7 +391,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         foreach (var option in ThemeOptions.Concat(ColorSchemeOptions).Concat(TrayUnreadStyleOptions)
-            .Concat(ContactNameOrderOptions))
+            .Concat(ContactNameOrderOptions).Concat(LogLevelOptions))
         {
             option.RefreshLanguage();
         }

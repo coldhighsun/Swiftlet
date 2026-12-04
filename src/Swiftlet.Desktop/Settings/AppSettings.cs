@@ -127,6 +127,22 @@ public interface IAppSettings : ISyncSettings
     void SetTrayUnreadStyle(string value);
 
     /// <summary>
+    /// Gets how much the application writes to its log, one of the <see cref="LogLevelSetting"/> values.
+    /// </summary>
+    string LogLevel { get; }
+
+    /// <summary>
+    /// Raised after a changed <see cref="LogLevel"/> was saved, so the logger can follow at once.
+    /// </summary>
+    event EventHandler? LogLevelChanged;
+
+    /// <summary>
+    /// Changes the log level, and saves the choice.
+    /// </summary>
+    /// <param name="value">One of the <see cref="LogLevelSetting"/> values.</param>
+    void SetLogLevel(string value);
+
+    /// <summary>
     /// Gets the order in which contact names are shown, one of the <see cref="Settings.ContactNameOrder"/> values.
     /// </summary>
     string ContactNameOrder { get; }
@@ -287,6 +303,11 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     private volatile string _trayUnreadStyle;
 
     /// <summary>
+    /// The in-memory log level.
+    /// </summary>
+    private volatile string _logLevel;
+
+    /// <summary>
     /// The in-memory contact name order.
     /// </summary>
     private volatile string _contactNameOrder;
@@ -335,6 +356,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
             file.ColorScheme is { ValueKind: JsonValueKind.String } scheme ? scheme.GetString() : null);
         _trayUnreadStyle = Settings.TrayUnreadStyle.Normalize(
             file.TrayUnreadStyle is { ValueKind: JsonValueKind.String } style ? style.GetString() : null);
+        _logLevel = LogLevelSetting.Normalize(
+            file.LogLevel is { ValueKind: JsonValueKind.String } level ? level.GetString() : null);
         _contactNameOrder = Settings.ContactNameOrder.Normalize(
             file.ContactNameOrder is { ValueKind: JsonValueKind.String } order ? order.GetString() : null);
         _mainWindowPlacement = ReadPlacement(file.MainWindowPlacement);
@@ -413,6 +436,7 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     /// <param name="ColorScheme">The color scheme; raw JSON for the same reason as the theme.</param>
     /// <param name="CollapsedLabelGroups">The paths of the folded label groups; raw JSON for the same reason as the theme.</param>
     /// <param name="MailFollowsTheme">Whether HTML mail is drawn dark while the application theme is dark.</param>
+    /// <param name="LogLevel">How much is written to the log; raw JSON for the same reason as the theme.</param>
     private sealed record SettingsFile(
         string? Language,
         bool? SyncServerDeletions,
@@ -432,7 +456,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
         bool? EnableAnimations = null,
         JsonElement? ColorScheme = null,
         JsonElement? CollapsedLabelGroups = null,
-        bool? MailFollowsTheme = null);
+        bool? MailFollowsTheme = null,
+        JsonElement? LogLevel = null);
 
     /// <inheritdoc />
     public bool RemoveServerDeletedMessages => _removeServerDeletedMessages;
@@ -478,6 +503,12 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
 
     /// <inheritdoc />
     public event EventHandler? TrayUnreadStyleChanged;
+
+    /// <inheritdoc />
+    public string LogLevel => _logLevel;
+
+    /// <inheritdoc />
+    public event EventHandler? LogLevelChanged;
 
     /// <inheritdoc />
     public string ContactNameOrder => _contactNameOrder;
@@ -687,6 +718,20 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     }
 
     /// <inheritdoc />
+    public void SetLogLevel(string value)
+    {
+        var level = LogLevelSetting.Normalize(value);
+        lock (_gate)
+        {
+            Write(Snapshot() with { LogLevel = JsonSerializer.SerializeToElement(level) });
+            _logLevel = level;
+        }
+
+        // Outside the lock, so a listener may read the settings from any thread.
+        LogLevelChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <inheritdoc />
     public void SetContactNameOrder(string value)
     {
         var order = Settings.ContactNameOrder.Normalize(value);
@@ -747,7 +792,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
             _enableAnimations,
             JsonSerializer.SerializeToElement(_colorScheme),
             JsonSerializer.SerializeToElement(_collapsedLabelGroups.Order(StringComparer.Ordinal)),
-            _mailFollowsTheme);
+            _mailFollowsTheme,
+            JsonSerializer.SerializeToElement(_logLevel));
     }
 
     /// <summary>

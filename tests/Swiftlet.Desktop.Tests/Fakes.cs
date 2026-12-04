@@ -812,6 +812,24 @@ internal sealed class FakeAppSettings : IAppSettings
     }
 
     /// <inheritdoc />
+    public string LogLevel { get; set; } = LogLevelSetting.Information;
+
+    /// <inheritdoc />
+    public event EventHandler? LogLevelChanged;
+
+    /// <inheritdoc />
+    public void SetLogLevel(string value)
+    {
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        LogLevel = value;
+        LogLevelChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <inheritdoc />
     public string ContactNameOrder { get; set; } = Swiftlet.Desktop.Settings.ContactNameOrder.Auto;
 
     /// <inheritdoc />

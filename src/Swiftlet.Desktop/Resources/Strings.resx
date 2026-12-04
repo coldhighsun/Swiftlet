@@ -387,6 +387,11 @@
   <data name="Settings_TrayUnread" xml:space="preserve"><value>Unread in tray</value></data>
   <data name="Settings_TrayUnreadDot" xml:space="preserve"><value>Red dot</value></data>
   <data name="Settings_TrayUnreadBlink" xml:space="preserve"><value>Blinking</value></data>
+  <data name="Settings_LogLevel" xml:space="preserve"><value>Log level</value></data>
+  <data name="Settings_LogLevelDebug" xml:space="preserve"><value>Debug (most detail)</value></data>
+  <data name="Settings_LogLevelInformation" xml:space="preserve"><value>Information</value></data>
+  <data name="Settings_LogLevelWarning" xml:space="preserve"><value>Warnings and errors</value></data>
+  <data name="Settings_LogLevelError" xml:space="preserve"><value>Errors only</value></data>
   <data name="Notification_NewMessage" xml:space="preserve"><value>New message</value></data>
   <data name="Notification_NewMessages" xml:space="preserve"><value>{0} new messages</value></data>
   <data name="Notification_Position" xml:space="preserve"><value>{0} of {1}</value></data>
