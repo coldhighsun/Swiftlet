@@ -627,10 +627,14 @@
   <data name="Ai_LanguageChinese" xml:space="preserve"><value>简体中文</value></data>
   <data name="Ai_LanguageChineseTraditional" xml:space="preserve"><value>繁體中文</value></data>
   <data name="Ai_Stop" xml:space="preserve"><value>Stop</value></data>
-  <data name="Ai_Regenerate" xml:space="preserve"><value>Generate again</value></data>
+  <data name="Ai_Regenerate" xml:space="preserve"><value>Generate again (replaces the saved result)</value></data>
   <data name="Ai_Copy" xml:space="preserve"><value>Copy the answer</value></data>
   <data name="Ai_ClosePanel" xml:space="preserve"><value>Close the AI panel</value></data>
   <data name="Ai_Waiting" xml:space="preserve"><value>Waiting for the answer…</value></data>
+  <data name="Ai_ShowOriginal" xml:space="preserve"><value>Show original</value></data>
+  <data name="Ai_ShowResult" xml:space="preserve"><value>Show result</value></data>
+  <data name="Ai_TranslatingProgress" xml:space="preserve"><value>Translating… {0} of {1} parts</value></data>
+  <data name="Ai_PartlyTranslated" xml:space="preserve"><value>{0} parts could not be translated and are shown in the original language.</value></data>
   <data name="Ai_Stopped" xml:space="preserve"><value>Stopped; the answer is incomplete.</value></data>
   <data name="Ai_InputTruncated" xml:space="preserve"><value>The message is long: only its beginning was sent.</value></data>
   <data name="Ai_OutputTruncated" xml:space="preserve"><value>The answer was cut off at the length limit.</value></data>

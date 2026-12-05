@@ -119,6 +119,187 @@ public sealed class AiAssistViewModelTests
     }
 
     /// <summary>
+    /// A translated HTML message takes the place of the body, the button switches to the original and back, and the
+    /// progress and the untranslated parts are reported.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlResult_ShowsHtmlAndTogglesOriginal()
+    {
+        _dispatcher.OnStream<TranslateMessageQuery, AiOutput>((_, token) =>
+            Parts(
+                [
+                    new AiOutput(AiOutputKind.Text, "你好"),
+                    new AiOutput(AiOutputKind.Progress, Done: 1, Total: 2),
+                    new AiOutput(AiOutputKind.Html, "<p>你好</p>"),
+                    new AiOutput(AiOutputKind.PartlyTranslated, Done: 1),
+                ],
+                token));
+        var viewModel = Create();
+        viewModel.Show(_message);
+
+        viewModel.TranslateCommand.Execute(null);
+        await viewModel.Running;
+
+        viewModel.ResultHtml.Should().Be("<p>你好</p>");
+        viewModel.ResultMessageId.Should().Be(_message.Id);
+        viewModel.ShowsHtmlResult.Should().BeTrue();
+        viewModel.ShowsTextResult.Should().BeFalse();
+        viewModel.ProgressText.Should().Contain("1").And.Contain("2");
+        viewModel.NoticeText.Should().Contain("1");
+        viewModel.ToggleOriginalCommand.Execute(null);
+        viewModel.ShowOriginal.Should().BeTrue();
+        viewModel.ShowsHtmlResult.Should().BeFalse();
+        viewModel.ShowsTextResult.Should().BeFalse();
+        viewModel.ToggleOriginalCommand.Execute(null);
+        viewModel.ShowsHtmlResult.Should().BeTrue();
+        viewModel.CloseCommand.Execute(null);
+        viewModel.ResultHtml.Should().BeNull();
+        viewModel.ResultMessageId.Should().BeNull();
+        viewModel.ShowsHtmlResult.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// The message stays on screen until the first text arrives, and a failure without text keeps it there.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_BeforeTheFirstText_KeepsTheMessageShown()
+    {
+        var source = Channel.CreateUnbounded<AiOutput>();
+        _dispatcher.OnStream<SummarizeMessageQuery, AiOutput>((_, token) => source.Reader.ReadAllAsync(token));
+        var viewModel = Create();
+        viewModel.Show(_message);
+
+        viewModel.SummarizeCommand.Execute(null);
+
+        viewModel.IsOpen.Should().BeTrue();
+        viewModel.ShowsTextResult.Should().BeFalse("nothing has arrived yet");
+        await source.Writer.WriteAsync(new AiOutput(AiOutputKind.Text, "part"), TestContext.Current.CancellationToken);
+        while (!viewModel.HasText)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(5), TestContext.Current.CancellationToken);
+        }
+
+        viewModel.ShowsTextResult.Should().BeTrue();
+        source.Writer.TryComplete();
+        await viewModel.Running;
+        viewModel.ShowsTextResult.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The button that shows the original is disabled until the answer is complete, and after a stop it works.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task ToggleOriginal_WhileRunning_IsDisabledUntilTheAnswerIsComplete()
+    {
+        var source = Channel.CreateUnbounded<AiOutput>();
+        _dispatcher.OnStream<SummarizeMessageQuery, AiOutput>((_, token) => source.Reader.ReadAllAsync(token));
+        var viewModel = Create();
+        viewModel.Show(_message);
+
+        viewModel.SummarizeCommand.Execute(null);
+        viewModel.ToggleOriginalCommand.CanExecute(null).Should().BeFalse("nothing has arrived");
+        await source.Writer.WriteAsync(new AiOutput(AiOutputKind.Text, "part"), TestContext.Current.CancellationToken);
+        while (!viewModel.HasText)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(5), TestContext.Current.CancellationToken);
+        }
+
+        viewModel.ToggleOriginalCommand.CanExecute(null).Should().BeFalse("the answer is still being written");
+        source.Writer.TryComplete();
+        await viewModel.Running;
+        viewModel.ToggleOriginalCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// A stopped answer can be compared with the message.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task ToggleOriginal_AfterStop_IsEnabled()
+    {
+        var (viewModel, source, _) = await StartPendingAsync();
+        viewModel.ToggleOriginalCommand.CanExecute(null).Should().BeFalse();
+
+        viewModel.StopCommand.Execute(null);
+        await viewModel.Running;
+
+        viewModel.ToggleOriginalCommand.CanExecute(null).Should().BeTrue();
+        source.Writer.TryComplete();
+    }
+
+    /// <summary>
+    /// A failure with no text leaves the message shown, and the problem is told in the panel.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_FailureWithoutText_KeepsTheMessageShown()
+    {
+        _dispatcher.OnStream<SummarizeMessageQuery, AiOutput>((_, _) => throw new AiException(AiFailure.Network));
+        var viewModel = Create();
+        viewModel.Show(_message);
+
+        viewModel.SummarizeCommand.Execute(null);
+        await viewModel.Running;
+
+        viewModel.ErrorText.Should().NotBeNull();
+        viewModel.ShowsTextResult.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// While a translation by pieces runs, the message stays shown although its text arrives; the translated message
+    /// replaces it only when it is complete.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_ByPieces_KeepsTheMessageUntilTheHtmlArrives()
+    {
+        var source = Channel.CreateUnbounded<AiOutput>();
+        _dispatcher.OnStream<TranslateMessageQuery, AiOutput>((_, token) => source.Reader.ReadAllAsync(token));
+        var viewModel = Create();
+        viewModel.Show(_message);
+        viewModel.TranslateCommand.Execute(null);
+
+        await source.Writer.WriteAsync(new AiOutput(AiOutputKind.Progress, Done: 0, Total: 2), TestContext.Current.CancellationToken);
+        await source.Writer.WriteAsync(new AiOutput(AiOutputKind.Text, "你好"), TestContext.Current.CancellationToken);
+        while (!viewModel.HasText)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(5), TestContext.Current.CancellationToken);
+        }
+
+        viewModel.ShowsTextResult.Should().BeFalse();
+        viewModel.ShowsHtmlResult.Should().BeFalse();
+        await source.Writer.WriteAsync(new AiOutput(AiOutputKind.Html, "<p>你好</p>"), TestContext.Current.CancellationToken);
+        source.Writer.TryComplete();
+        await viewModel.Running;
+
+        viewModel.ShowsHtmlResult.Should().BeTrue();
+        viewModel.ShowsTextResult.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// A summary is a text result, which the toggle replaces by the message.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_TextResult_ShowsTextInPlaceOfTheBody()
+    {
+        _dispatcher.OnStream<SummarizeMessageQuery, AiOutput>((_, token) =>
+            Parts([new AiOutput(AiOutputKind.Text, "short")], token));
+        var viewModel = Create();
+        viewModel.Show(_message);
+
+        viewModel.SummarizeCommand.Execute(null);
+        await viewModel.Running;
+
+        viewModel.ShowsTextResult.Should().BeTrue();
+        viewModel.ToggleOriginalCommand.Execute(null);
+        viewModel.ShowsTextResult.Should().BeFalse();
+    }
+
+    /// <summary>
     /// The panel opens in Traditional Chinese when the interface is, and the radio property follows.
     /// </summary>
     [Fact]

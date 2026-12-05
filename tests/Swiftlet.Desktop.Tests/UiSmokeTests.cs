@@ -2233,8 +2233,16 @@ public class UiSmokeTests
                 var panel = window.GetVisualDescendants().OfType<AiPanel>().Single();
                 panel.IsEffectivelyVisible.Should().BeTrue();
                 panel.GetVisualDescendants().OfType<TextBlock>().Select(b => b.Text).Should().Contain(title);
-                panel.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text
-                    .Should().StartWith("The answer of the model.");
+                var result = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "AiResultText");
+                result.Classes.Should().Contain("flat", "a focused result box draws no blue frame");
+                result.IsEffectivelyVisible.Should().BeTrue("the answer takes the place of the mail body");
+                result.Text.Should().StartWith("The answer of the model.");
+                result.Bounds.Height.Should().BeGreaterThan(100, "the answer is not squeezed into a small box");
+                window.GetVisualDescendants().OfType<Swiftlet.Desktop.Controls.HtmlBodyView>().Single().IsEffectivelyVisible
+                    .Should().BeFalse("the mail body is hidden while the answer is shown");
+                var toggle = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Command == scenario.ViewModel.AiAssist!.ToggleOriginalCommand);
+                toggle.Command!.Execute(null);
+                result.IsEffectivelyVisible.Should().BeFalse("the original is shown again");
                 panel.GetVisualDescendants().OfType<RadioButton>().Select(b => b.IsChecked)
                     .Should().Equal(language == "zh-Hans", false, language == "en");
                 window.Close();
@@ -3717,7 +3725,8 @@ public class UiSmokeTests
 
                 var aiPanel = window.GetVisualDescendants().OfType<AiPanel>().Single();
                 aiPanel.IsVisible.Should().BeTrue();
-                aiPanel.GetVisualDescendants().OfType<TextBlock>().Should().Contain(t => t.Text == "A short summary");
+                window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "AiResultText").Text
+                    .Should().Be("A short summary");
                 scenario.ViewModel.AiAssist!.IsOpen.Should().BeFalse();
                 window.Close();
             },
@@ -5686,5 +5695,47 @@ public class UiSmokeTests
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         return menu;
+    }
+
+    /// <summary>
+    /// Verifies a translation belongs to the view that asked for it: a second view of the same message item (the reading
+    /// pane and a message window share it) keeps showing the original, and closing the answer restores the first one.
+    /// </summary>
+    [Fact]
+    public async Task MessageView_Translation_StaysInItsOwnView()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario(withAi: true);
+                scenario.Messages[0] = TestData.Message(scenario.Account, scenario.Inbox, 1, "Hello 1", html: "<p>original</p>");
+                scenario.Dispatcher.OnStream<Swiftlet.Application.Ai.TranslateMessageQuery, Swiftlet.Application.Ai.AiOutput>(
+                    (_, token) => AiAssistViewModelTests.Parts(
+                        [new(Swiftlet.Application.Ai.AiOutputKind.Html, "<p>translated</p>")],
+                        token));
+                await scenario.StartAsync();
+                var item = scenario.ViewModel.Messages.Single(m => m.Message.Id == scenario.Messages[0].Id);
+                var assist = scenario.ViewModel.AiAssist!;
+                var translating = new MessageView { DataContext = item, AiAssist = assist };
+                var other = new MessageView { DataContext = item };
+                var window = new Window { Content = new StackPanel { Children = { translating, other } } };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                assist.Show(item.Message);
+                assist.TranslateCommand.Execute(null);
+                await assist.Running;
+                Dispatcher.UIThread.RunJobs();
+
+                translating.BodyDocument.Should().Contain("<p>translated</p>");
+                other.BodyDocument.Should().Contain("<p>original</p>").And.NotContain("translated");
+                item.HtmlDocument.Should().Contain("<p>original</p>");
+                assist.CloseCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                translating.BodyDocument.Should().Contain("<p>original</p>");
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
     }
 }

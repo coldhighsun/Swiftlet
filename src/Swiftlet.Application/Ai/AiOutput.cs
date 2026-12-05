@@ -69,11 +69,28 @@ public enum AiOutputKind
     /// The model declined; any text received before is to be discarded.
     /// </summary>
     Refused,
+
+    /// <summary>
+    /// The translated message as HTML, whole; it replaces an earlier one.
+    /// </summary>
+    Html,
+
+    /// <summary>
+    /// How far a translation of a message by pieces has come.
+    /// </summary>
+    Progress,
+
+    /// <summary>
+    /// Some pieces of the message stayed in their language, because the model gave no usable translation of them.
+    /// </summary>
+    PartlyTranslated,
 }
 
 /// <summary>
 /// A part of a streamed AI answer.
 /// </summary>
 /// <param name="Kind">What the part says.</param>
-/// <param name="Text">The text of an <see cref="AiOutputKind.Text"/> part.</param>
-public sealed record AiOutput(AiOutputKind Kind, string Text = "");
+/// <param name="Text">The text of a <see cref="AiOutputKind.Text"/> part, or the HTML of a <see cref="AiOutputKind.Html"/> part.</param>
+/// <param name="Done">How many pieces are done (<see cref="AiOutputKind.Progress"/>), or how many stayed untranslated (<see cref="AiOutputKind.PartlyTranslated"/>).</param>
+/// <param name="Total">How many pieces there are (<see cref="AiOutputKind.Progress"/>).</param>
+public sealed record AiOutput(AiOutputKind Kind, string Text = "", int Done = 0, int Total = 0);

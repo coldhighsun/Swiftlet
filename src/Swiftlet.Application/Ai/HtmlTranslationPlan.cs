@@ -1,0 +1,482 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
+using AngleSharp.Html.Parser;
+
+namespace Swiftlet.Application.Ai;
+
+/// <summary>
+/// The outcome of putting translations back into a message.
+/// </summary>
+/// <param name="Html">The HTML with the translations.</param>
+/// <param name="Applied">How many pieces of text were replaced.</param>
+/// <param name="Skipped">How many pieces of text stay in the original language, because there was no usable translation.</param>
+public sealed record HtmlTranslationResult(string Html, int Applied, int Skipped);
+
+/// <summary>
+/// Splits an HTML mail into pieces of text for translation and puts the translations back, so the layout, tables,
+/// colors, images and links of the mail stay as they are. A piece is the text of one block (a paragraph, a table cell, a
+/// list item); inline elements inside it (bold, links, line breaks, images) are replaced by numbered markers such as
+/// <c>&lt;x1&gt;…&lt;/x1&gt;</c>, so attributes, addresses and styles never leave the computer and cannot be changed by
+/// the model. A translation that does not carry exactly the same markers is not used.
+/// </summary>
+public sealed partial class HtmlTranslationPlan
+{
+    /// <summary>
+    /// The elements that start a new piece of text. Everything else is inline.
+    /// </summary>
+    private static readonly HashSet<string> BlockNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "address", "article", "aside", "blockquote", "body", "button", "caption", "center", "dd", "details", "dialog",
+        "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6",
+        "header", "hgroup", "hr", "html", "legend", "li", "main", "menu", "nav", "ol", "p", "pre", "section", "summary",
+        "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul",
+    };
+
+    /// <summary>
+    /// The elements whose content is never translated.
+    /// </summary>
+    private static readonly HashSet<string> SkippedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "audio", "canvas", "datalist", "head", "iframe", "input", "math", "noscript", "object", "option", "script",
+        "select", "style", "svg", "template", "textarea", "title", "video",
+    };
+
+    /// <summary>
+    /// The inline elements without content, which become a marker of their own.
+    /// </summary>
+    private static readonly HashSet<string> VoidNames = new(StringComparer.OrdinalIgnoreCase) { "br", "img", "wbr" };
+
+    /// <summary>
+    /// The selector of everything that cannot sit inside a piece of text.
+    /// </summary>
+    private static readonly string NotInlineSelector = string.Join(',', BlockNames.Concat(SkippedNames));
+
+    /// <summary>
+    /// The deepest nesting of elements that is translated; a deeper (hostile) message gets no pieces, so the recursion
+    /// below cannot overflow the stack.
+    /// </summary>
+    private const int MaxDepth = 150;
+
+    /// <summary>
+    /// The largest number of elements that is translated.
+    /// </summary>
+    private const int MaxElements = 20_000;
+
+    /// <summary>
+    /// The parsed message.
+    /// </summary>
+    private readonly IHtmlDocument _document;
+
+    /// <summary>
+    /// The pieces of text, in document order.
+    /// </summary>
+    private readonly List<Piece> _pieces = [];
+
+    /// <summary>
+    /// Whether <see cref="Apply"/> has changed the document.
+    /// </summary>
+    private bool _applied;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="HtmlTranslationPlan"/> class.
+    /// </summary>
+    /// <param name="document">The parsed message.</param>
+    private HtmlTranslationPlan(IHtmlDocument document)
+    {
+        _document = document;
+    }
+
+    /// <summary>
+    /// Gets the texts to translate, with markers for the inline elements in them.
+    /// </summary>
+    public IReadOnlyList<string> Texts => [.. _pieces.Select(p => p.Markup)];
+
+    /// <summary>
+    /// Parses a message and finds the texts in it.
+    /// </summary>
+    /// <param name="html">The HTML of the message.</param>
+    /// <returns>The plan; it has no texts when the message has nothing to translate.</returns>
+    public static HtmlTranslationPlan Create(string html)
+    {
+        ArgumentNullException.ThrowIfNull(html);
+        var document = new HtmlParser().ParseDocument(html);
+        var plan = new HtmlTranslationPlan(document);
+        if (document.Body is { } body && IsWithinLimits(body))
+        {
+            plan.Walk(body, false);
+        }
+
+        return plan;
+    }
+
+    /// <summary>
+    /// Checks the size and nesting of a message without recursion.
+    /// </summary>
+    /// <param name="root">The element to measure.</param>
+    /// <returns><see langword="true"/> when the message is small and shallow enough to be walked.</returns>
+    private static bool IsWithinLimits(IElement root)
+    {
+        var count = 0;
+        var stack = new Stack<(IElement Element, int Depth)>();
+        stack.Push((root, 1));
+        while (stack.Count > 0)
+        {
+            var (element, depth) = stack.Pop();
+            if (depth > MaxDepth || ++count > MaxElements)
+            {
+                return false;
+            }
+
+            foreach (var child in element.Children)
+            {
+                stack.Push((child, depth + 1));
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the readable text of a translation, without its markers.
+    /// </summary>
+    /// <param name="translation">The translation of one text.</param>
+    /// <returns>The plain text.</returns>
+    public static string PlainText(string translation)
+    {
+        ArgumentNullException.ThrowIfNull(translation);
+        return Unescape(Marker().Replace(translation, string.Empty));
+    }
+
+    /// <summary>
+    /// Puts translations into the message. A text without a usable translation stays as it was. Call it once.
+    /// </summary>
+    /// <param name="translations">One entry per text of <see cref="Texts"/>; <see langword="null"/> for none.</param>
+    /// <returns>The message with the translations.</returns>
+    public HtmlTranslationResult Apply(IReadOnlyList<string?> translations)
+    {
+        ArgumentNullException.ThrowIfNull(translations);
+        if (_applied)
+        {
+            throw new InvalidOperationException("The translations were already applied.");
+        }
+
+        _applied = true;
+        var applied = 0;
+        for (var i = 0; i < _pieces.Count; i++)
+        {
+            var translation = i < translations.Count ? translations[i] : null;
+            if (!string.IsNullOrWhiteSpace(translation) && Replace(_pieces[i], translation))
+            {
+                applied++;
+            }
+        }
+
+        return new HtmlTranslationResult(
+            _document.DocumentElement.OuterHtml, applied, _pieces.Count - applied);
+    }
+
+    /// <summary>
+    /// Restores the characters that were escaped for the model.
+    /// </summary>
+    /// <param name="text">The escaped text.</param>
+    /// <returns>The text.</returns>
+    private static string Unescape(string text)
+    {
+        return Entity().Replace(text, m => m.Value switch
+        {
+            "&lt;" => "<",
+            "&gt;" => ">",
+            "&quot;" or "&#34;" => "\"",
+            "&apos;" or "&#39;" => "'",
+            "&nbsp;" => " ",
+            _ => "&",
+        });
+    }
+
+    /// <summary>
+    /// Escapes a text so that it cannot be mistaken for a marker.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The escaped text.</returns>
+    private static string Escape(string text)
+    {
+        return text.Replace("&", "&amp;", StringComparison.Ordinal)
+            .Replace("<", "&lt;", StringComparison.Ordinal)
+            .Replace(">", "&gt;", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Finds the pieces of text of a block.
+    /// </summary>
+    /// <param name="block">The block.</param>
+    /// <param name="preformatted">Whether its whitespace counts.</param>
+    private void Walk(IElement block, bool preformatted)
+    {
+        var run = new List<INode>();
+        foreach (var child in block.ChildNodes.ToList())
+        {
+            if (IsInline(child))
+            {
+                run.Add(child);
+                continue;
+            }
+
+            Flush(run, preformatted);
+            if (child is IElement element && !SkippedNames.Contains(element.LocalName))
+            {
+                Walk(element, preformatted || string.Equals(element.LocalName, "pre", StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        Flush(run, preformatted);
+    }
+
+    /// <summary>
+    /// Determines whether a node is part of the text around it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> for text and inline elements without blocks inside.</returns>
+    private static bool IsInline(INode node)
+    {
+        return node switch
+        {
+            IText => true,
+            IElement element => !BlockNames.Contains(element.LocalName)
+                && !SkippedNames.Contains(element.LocalName)
+                && element.QuerySelector(NotInlineSelector) is null,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Turns the nodes collected so far into a piece of text, if they hold any words.
+    /// </summary>
+    /// <param name="run">The nodes; emptied.</param>
+    /// <param name="preformatted">Whether whitespace counts.</param>
+    private void Flush(List<INode> run, bool preformatted)
+    {
+        if (run.Count == 0)
+        {
+            return;
+        }
+
+        var markers = new Dictionary<int, IElement>();
+        var builder = new StringBuilder();
+        var hasWords = false;
+        foreach (var node in run)
+        {
+            Append(node, builder, markers, preformatted, ref hasWords);
+        }
+
+        if (hasWords)
+        {
+            var raw = builder.ToString();
+            var lead = !preformatted && raw.StartsWith(' ');
+            var trail = !preformatted && raw.EndsWith(' ');
+            var markup = preformatted ? raw : raw.Trim(' ');
+            if (markup.Length > 0)
+            {
+                _pieces.Add(new Piece([.. run], markers, markup, lead, trail, preformatted));
+            }
+        }
+
+        run.Clear();
+    }
+
+    /// <summary>
+    /// Writes a node into the text of a piece.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="builder">The text so far.</param>
+    /// <param name="markers">The elements replaced by markers.</param>
+    /// <param name="preformatted">Whether whitespace counts.</param>
+    /// <param name="hasWords">Set when a letter was written.</param>
+    private static void Append(
+        INode node,
+        StringBuilder builder,
+        Dictionary<int, IElement> markers,
+        bool preformatted,
+        ref bool hasWords)
+    {
+        switch (node)
+        {
+            case IText text:
+                var data = preformatted ? text.Data : Whitespace().Replace(text.Data, " ");
+                hasWords |= data.Any(char.IsLetter);
+                builder.Append(Escape(data));
+                break;
+            case IElement element:
+                var id = markers.Count + 1;
+                markers[id] = element;
+                if (VoidNames.Contains(element.LocalName))
+                {
+                    builder.Append("<x").Append(id).Append("/>");
+                    break;
+                }
+
+                builder.Append("<x").Append(id).Append('>');
+                foreach (var child in element.ChildNodes)
+                {
+                    Append(child, builder, markers, preformatted, ref hasWords);
+                }
+
+                builder.Append("</x").Append(id).Append('>');
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Replaces the nodes of a piece by its translation.
+    /// </summary>
+    /// <param name="piece">The piece.</param>
+    /// <param name="translation">The translation, with the markers of the piece.</param>
+    /// <returns><see langword="true"/> if the translation was used.</returns>
+    private bool Replace(Piece piece, string translation)
+    {
+        var fragment = Rebuild(piece, piece.Preformatted ? translation : translation.Trim());
+        if (fragment is null || piece.Nodes[0].Parent is not { } parent)
+        {
+            return false;
+        }
+
+        var first = piece.Nodes[0];
+        foreach (var node in fragment.ChildNodes.ToList())
+        {
+            parent.InsertBefore(node, first);
+        }
+
+        foreach (var old in piece.Nodes)
+        {
+            parent.RemoveChild(old);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Builds the new nodes of a piece from its translation.
+    /// </summary>
+    /// <param name="piece">The piece.</param>
+    /// <param name="translation">The translation.</param>
+    /// <returns>The nodes, or <see langword="null"/> when the markers do not match the original.</returns>
+    private IDocumentFragment? Rebuild(Piece piece, string translation)
+    {
+        var fragment = _document.CreateDocumentFragment();
+        var open = new Stack<(int Id, INode Element)>();
+        var used = new HashSet<int>();
+        INode current = fragment;
+        if (piece.LeadingSpace)
+        {
+            current.AppendChild(_document.CreateTextNode(" "));
+        }
+
+        var position = 0;
+        foreach (Match marker in Marker().Matches(translation))
+        {
+            AppendText(current, translation[position..marker.Index]);
+            position = marker.Index + marker.Length;
+            var closing = marker.Groups[1].Length > 0;
+            var selfClosing = marker.Groups[3].Length > 0;
+            var id = int.Parse(marker.Groups[2].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
+            if (!piece.Markers.TryGetValue(id, out var original))
+            {
+                return null;
+            }
+
+            var isVoid = VoidNames.Contains(original.LocalName);
+            if (closing)
+            {
+                if (selfClosing || open.Count == 0 || open.Peek().Id != id)
+                {
+                    return null;
+                }
+
+                open.Pop();
+                current = open.Count == 0 ? fragment : open.Peek().Element;
+                continue;
+            }
+
+            // An empty element may be written either way (a model often collapses <x1></x1> to <x1/>); one with content
+            // may not, or its text would be lost, and a void one is always written empty.
+            var collapsedEmpty = selfClosing && !isVoid && !original.HasChildNodes;
+            if (!used.Add(id) || (selfClosing != isVoid && !collapsedEmpty))
+            {
+                return null;
+            }
+
+            var copy = original.Clone(false);
+            current.AppendChild(copy);
+            if (!selfClosing)
+            {
+                open.Push((id, copy));
+                current = copy;
+            }
+        }
+
+        AppendText(current, translation[position..]);
+        if (open.Count > 0 || used.Count != piece.Markers.Count)
+        {
+            return null;
+        }
+
+        if (piece.TrailingSpace)
+        {
+            fragment.AppendChild(_document.CreateTextNode(" "));
+        }
+
+        return fragment;
+    }
+
+    /// <summary>
+    /// Adds text to a node, if there is any.
+    /// </summary>
+    /// <param name="target">The node.</param>
+    /// <param name="escaped">The text as the model wrote it.</param>
+    private void AppendText(INode target, string escaped)
+    {
+        if (escaped.Length > 0)
+        {
+            target.AppendChild(_document.CreateTextNode(Unescape(escaped)));
+        }
+    }
+
+    /// <summary>
+    /// Matches runs of whitespace that HTML shows as one space.
+    /// </summary>
+    /// <returns>The expression.</returns>
+    [GeneratedRegex("[ \t\r\n\f]+", RegexOptions.None, 1000)]
+    private static partial Regex Whitespace();
+
+    /// <summary>
+    /// Matches a marker: group 1 is the slash of a closing one, group 2 its number, group 3 the slash of an empty one.
+    /// </summary>
+    /// <returns>The expression.</returns>
+    [GeneratedRegex("<(/?)x(\\d{1,4})(/?)>", RegexOptions.None, 1000)]
+    private static partial Regex Marker();
+
+    /// <summary>
+    /// Matches the escapes used for the model, and the common ones a model may write on its own.
+    /// </summary>
+    /// <returns>The expression.</returns>
+    [GeneratedRegex("&(?:amp|lt|gt|quot|apos|nbsp|#34|#39);", RegexOptions.None, 1000)]
+    private static partial Regex Entity();
+
+    /// <summary>
+    /// One piece of text of the message.
+    /// </summary>
+    /// <param name="Nodes">The nodes the text came from.</param>
+    /// <param name="Markers">The inline elements behind the markers.</param>
+    /// <param name="Markup">The text with its markers.</param>
+    /// <param name="LeadingSpace">Whether the original started with a space.</param>
+    /// <param name="TrailingSpace">Whether the original ended with a space.</param>
+    /// <param name="Preformatted">Whether whitespace counts in it.</param>
+    private sealed record Piece(
+        IReadOnlyList<INode> Nodes,
+        IReadOnlyDictionary<int, IElement> Markers,
+        string Markup,
+        bool LeadingSpace,
+        bool TrailingSpace,
+        bool Preformatted);
+}

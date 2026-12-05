@@ -49,12 +49,15 @@ public static partial class AiContentBuilder
     /// </summary>
     /// <param name="message">The message.</param>
     /// <param name="maxBodyCharacters">The input limit for the body.</param>
+    /// <param name="keepQuotes">Whether quoted earlier messages stay, as a translation shows them too.</param>
     /// <returns>The content.</returns>
-    public static AiMailContent Build(MailMessage message, int maxBodyCharacters)
+    public static AiMailContent Build(MailMessage message, int maxBodyCharacters, bool keepQuotes = false)
     {
         ArgumentNullException.ThrowIfNull(message);
-        var cleaned = AiBodyCleaner.Clean(
-            message.BodyText.ReplaceLineEndings("\n"), AiBodyCleaner.IsForwardSubject(message.Subject));
+        var text = message.BodyText.ReplaceLineEndings("\n");
+        var cleaned = keepQuotes
+            ? AiBodyCleaner.RemoveInvisible(text)
+            : AiBodyCleaner.Clean(text, AiBodyCleaner.IsForwardSubject(message.Subject));
         var body = BlankLines().Replace(cleaned, "\n\n").Trim();
         var truncated = body.Length > maxBodyCharacters;
         if (truncated)
@@ -63,7 +66,7 @@ public static partial class AiContentBuilder
         }
 
         var tag = $"email-{Guid.NewGuid():N}";
-        var text = new StringBuilder()
+        var wrapped = new StringBuilder()
             .Append('<').Append(tag).Append(">\n")
             .Append("Subject: ").Append(Header(message.Subject)).Append('\n')
             .Append("From: ").Append(Header($"{message.FromName} <{message.FromAddress}>".Trim())).Append('\n')
@@ -72,7 +75,7 @@ public static partial class AiContentBuilder
             .Append(body).Append('\n')
             .Append("</").Append(tag).Append('>')
             .ToString();
-        return new AiMailContent(text, tag, truncated);
+        return new AiMailContent(wrapped, tag, truncated);
     }
 
     /// <summary>

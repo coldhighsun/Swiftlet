@@ -627,10 +627,14 @@
   <data name="Ai_LanguageChinese" xml:space="preserve"><value>簡體中文</value></data>
   <data name="Ai_LanguageChineseTraditional" xml:space="preserve"><value>繁體中文</value></data>
   <data name="Ai_Stop" xml:space="preserve"><value>停止</value></data>
-  <data name="Ai_Regenerate" xml:space="preserve"><value>重新生成</value></data>
+  <data name="Ai_Regenerate" xml:space="preserve"><value>重新生成（覆蓋已儲存的結果）</value></data>
   <data name="Ai_Copy" xml:space="preserve"><value>複製結果</value></data>
   <data name="Ai_ClosePanel" xml:space="preserve"><value>關閉 AI 面板</value></data>
   <data name="Ai_Waiting" xml:space="preserve"><value>正在等待回覆…</value></data>
+  <data name="Ai_ShowOriginal" xml:space="preserve"><value>檢視原文</value></data>
+  <data name="Ai_ShowResult" xml:space="preserve"><value>檢視結果</value></data>
+  <data name="Ai_TranslatingProgress" xml:space="preserve"><value>正在翻譯… {0} / {1} 段</value></data>
+  <data name="Ai_PartlyTranslated" xml:space="preserve"><value>有 {0} 段未能翻譯，已保留原文。</value></data>
   <data name="Ai_Stopped" xml:space="preserve"><value>已停止，結果不完整。</value></data>
   <data name="Ai_InputTruncated" xml:space="preserve"><value>郵件較長，只傳送了開頭部分。</value></data>
   <data name="Ai_OutputTruncated" xml:space="preserve"><value>結果達到長度上限，已被截斷。</value></data>

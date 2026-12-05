@@ -27,6 +27,11 @@ public sealed class AccountDbContext(DbContextOptions<AccountDbContext> options)
     /// </summary>
     public DbSet<MailAttachment> Attachments => Set<MailAttachment>();
 
+    /// <summary>
+    /// Gets the stored AI answers about messages.
+    /// </summary>
+    public DbSet<AiResultRow> AiResults => Set<AiResultRow>();
+
     /// <inheritdoc />
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -41,5 +46,6 @@ public sealed class AccountDbContext(DbContextOptions<AccountDbContext> options)
         modelBuilder.ApplyConfiguration(new MailFolderConfiguration());
         modelBuilder.ApplyConfiguration(new MailMessageConfiguration());
         modelBuilder.ApplyConfiguration(new MailAttachmentConfiguration());
+        modelBuilder.ApplyConfiguration(new AiResultConfiguration());
     }
 }

@@ -352,6 +352,26 @@ public static class SqliteSchemaInitializer
     }
 
     /// <summary>
+    /// The table of stored AI answers, created in place for databases of earlier versions. It matches the EF mapping
+    /// (<c>AiResultConfiguration</c>), so a database created by <c>EnsureCreated</c> is unaffected.
+    /// </summary>
+    private const string AiResultsTable = """
+        CREATE TABLE IF NOT EXISTS AiResults (
+            MessageId TEXT NOT NULL,
+            Task INTEGER NOT NULL,
+            Language INTEGER NOT NULL,
+            Text TEXT NOT NULL,
+            Html BLOB NULL,
+            IsInputTruncated INTEGER NOT NULL,
+            IsOutputTruncated INTEGER NOT NULL,
+            Untranslated INTEGER NOT NULL,
+            CreatedAt INTEGER NOT NULL,
+            CONSTRAINT PK_AiResults PRIMARY KEY (MessageId, Task, Language),
+            CONSTRAINT FK_AiResults_Messages_MessageId FOREIGN KEY (MessageId) REFERENCES Messages (Id) ON DELETE CASCADE
+        );
+        """;
+
+    /// <summary>
     /// Ensures the schema and full-text index of one account's database exist.
     /// </summary>
     /// <param name="context">The account database context.</param>
@@ -380,6 +400,7 @@ public static class SqliteSchemaInitializer
         await context.Database.ExecuteSqlRawAsync(
             "CREATE INDEX IF NOT EXISTS IX_Messages_MessageIdHeader ON Messages (MessageIdHeader);",
             cancellationToken);
+        await context.Database.ExecuteSqlRawAsync(AiResultsTable, cancellationToken);
         await UpgradeUpdateTriggerAsync(context, cancellationToken);
         foreach (var statement in FullTextStatements)
         {
