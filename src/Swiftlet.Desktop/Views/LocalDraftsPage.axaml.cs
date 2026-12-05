@@ -54,7 +54,7 @@ public partial class LocalDraftsPage : UserControl
             viewModel.OpenCommand.Execute(row);
             e.Handled = true;
         }
-        else if (e.Key == Key.Delete)
+        else if (e.Key == Key.Delete || (e.Key == Key.Back && OperatingSystem.IsMacOS()))
         {
             viewModel.DeleteCommand.Execute(row);
             e.Handled = true;
