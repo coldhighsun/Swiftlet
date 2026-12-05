@@ -423,7 +423,9 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         {
             var context = await contexts.GetAsync(id, cancellationToken);
             // Every account returns its newest skip+take matches; the page is cut from the merged list.
-            results.AddRange(await SearchAccountAsync(context, criteria, skip + take, cancellationToken));
+            // A search of one folder is the only one that reaches into Trash or Junk, like a label view never does.
+            var junkFolderName = criteria.FolderId is null ? await GetJunkFolderNameAsync(id, cancellationToken) : null;
+            results.AddRange(await SearchAccountAsync(context, criteria, skip + take, junkFolderName, cancellationToken));
         }
 
         var page = results.OrderByDescending(m => m.SentAt).Skip(skip).Take(take).ToList();
@@ -670,12 +672,14 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
     /// <param name="context">The account's context.</param>
     /// <param name="criteria">The search conditions; the account is the context's.</param>
     /// <param name="take">The maximum number of results.</param>
+    /// <param name="junkFolderName">The junk folder the user chose for the account, or <see langword="null"/> if none; only used when no folder is searched.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The matching messages, newest first.</returns>
     private static async Task<List<MailMessage>> SearchAccountAsync(
         AccountDbContext context,
         MessageSearchCriteria criteria,
         int take,
+        string? junkFolderName,
         CancellationToken cancellationToken)
     {
         var textTerms = SplitTerms(criteria.Text);
@@ -748,12 +752,18 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         }
         else
         {
+            // Trash and Junk are searched only by choosing that folder, so the result agrees with the label views.
+            source = ExcludingTrashAndJunk(source, context, junkFolderName);
+
             // The "All Mail" copy of a message that also lives in another folder would show up twice; keep only the other
-            // copy. Messages without a Message-ID cannot be matched and stay visible.
+            // copy. A copy in Trash or Junk does not count, because it is left out itself and the message would vanish.
+            // Messages without a Message-ID cannot be matched and stay visible.
             source = source.Where(m =>
                 m.MessageIdHeader == null
                 || !context.Folders.Any(f => f.Id == m.FolderId && f.Role == FolderRole.AllMail)
-                || !context.Messages.Any(n => !n.IsDeletePending && n.FolderId != m.FolderId && n.MessageIdHeader == m.MessageIdHeader));
+                || !context.Messages.Any(n => !n.IsDeletePending && n.FolderId != m.FolderId && n.MessageIdHeader == m.MessageIdHeader
+                    && !context.Folders.Any(f => f.Id == n.FolderId
+                        && (f.Role == FolderRole.Trash || f.Role == FolderRole.Junk || (junkFolderName != null && f.FullName == junkFolderName)))));
         }
 
         return await source

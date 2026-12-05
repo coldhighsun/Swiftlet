@@ -998,7 +998,7 @@ public class UiSmokeTests
                 buttons().Should().Contain("Compose").And.Contain("Sync").And.NotContain("写邮件");
                 labels().Should().Contain("From:").And.Contain("Inbox").And.NotContain("发件人：");
                 window.GetVisualDescendants().OfType<TextBox>().Select(t => t.PlaceholderText)
-                    .Should().Contain("Search mail (press Enter)");
+                    .Should().Contain("Search mail");
                 window.Close();
             },
             TestContext.Current.CancellationToken);
@@ -3165,7 +3165,7 @@ public class UiSmokeTests
 
                 var bar = window.FindControl<Control>("TopBar")!;
                 var search = window.FindControl<Control>("SearchBar")!;
-                search.GetVisualDescendants().OfType<TextBox>().Single().PlaceholderText.Should().Be("Search mail (press Enter)");
+                search.GetVisualDescendants().OfType<TextBox>().Single().PlaceholderText.Should().Be("Search mail");
                 bar.GetVisualDescendants().Should().Contain(window.FindControl<ToggleButton>("FilterToggle")!);
                 search.IsEffectivelyVisible.Should().BeTrue();
                 search.Bounds.Width.Should().BeGreaterThanOrEqualTo(300);

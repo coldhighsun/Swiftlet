@@ -479,6 +479,85 @@ public class MessageRepositoryTests
     }
 
     /// <summary>
+    /// Verifies a search of an account or of all accounts leaves out Trash and Junk, while a search of that folder finds them.
+    /// </summary>
+    [Fact]
+    public async Task SearchAsync_TrashAndJunk_OnlyFoundWhenThatFolderIsSearched()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, inbox) = await db.SeedAccountAsync(ct);
+        var trash = MailFolder.Create(account.Id, "Trash", "Trash", FolderRole.Trash);
+        var junk = MailFolder.Create(account.Id, "Junk", "Junk", FolderRole.Junk);
+        await db.CreateFolderRepository().AddAsync(trash, ct);
+        await db.CreateFolderRepository().AddAsync(junk, ct);
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync(
+            [
+                Build(account, inbox, 1, "invoice inbox", "b", DateTimeOffset.UtcNow),
+                Build(account, trash, 1, "invoice trash", "b", DateTimeOffset.UtcNow),
+                Build(account, junk, 1, "invoice junk", "b", DateTimeOffset.UtcNow),
+            ],
+            ct);
+
+        var everywhere = await repository.SearchAsync(new MessageSearchCriteria { Text = "invoice" }, 0, 10, ct);
+        var ofAccount = await repository.SearchAsync(new MessageSearchCriteria { Text = "invoice", AccountId = account.Id }, 0, 10, ct);
+        var inTrash = await repository.SearchAsync(new MessageSearchCriteria { Text = "invoice", AccountId = account.Id, FolderId = trash.Id }, 0, 10, ct);
+        var inJunk = await repository.SearchAsync(new MessageSearchCriteria { Text = "invoice", AccountId = account.Id, FolderId = junk.Id }, 0, 10, ct);
+
+        everywhere.Select(m => m.Subject).Should().Equal("invoice inbox");
+        ofAccount.Select(m => m.Subject).Should().Equal("invoice inbox");
+        inTrash.Select(m => m.Subject).Should().Equal("invoice trash");
+        inJunk.Select(m => m.Subject).Should().Equal("invoice junk");
+    }
+
+    /// <summary>
+    /// Verifies a message whose only other copy sits in Trash is still found through its All Mail copy.
+    /// </summary>
+    [Fact]
+    public async Task SearchAsync_AllMailCopyWithOtherCopyInTrash_StaysVisible()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, inbox) = await db.SeedAccountAsync(ct);
+        var trash = MailFolder.Create(account.Id, "Trash", "Trash", FolderRole.Trash);
+        var allMail = MailFolder.Create(account.Id, "All Mail", "All Mail", FolderRole.AllMail);
+        await db.CreateFolderRepository().AddAsync(trash, ct);
+        await db.CreateFolderRepository().AddAsync(allMail, ct);
+        var inTrash = BuildWithId(account, trash, 1, "report", "<same@x>");
+        var inAllMail = BuildWithId(account, allMail, 1, "report", "<same@x>");
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync([inTrash, inAllMail], ct);
+
+        var found = await repository.SearchAsync(new MessageSearchCriteria { Text = "report" }, 0, 10, ct);
+
+        found.Should().ContainSingle().Which.FolderId.Should().Be(allMail.Id);
+    }
+
+    /// <summary>
+    /// Verifies the junk folder the user chose is left out of an account search although its role is not Junk.
+    /// </summary>
+    [Fact]
+    public async Task SearchAsync_ChosenJunkFolder_IsLeftOut()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, inbox) = await db.SeedAccountAsync(ct);
+        var spam = MailFolder.Create(account.Id, "Spam", "Spam", FolderRole.Other);
+        await db.CreateFolderRepository().AddAsync(spam, ct);
+        account.ChangeJunkFolder("Spam");
+        await db.Context.SaveChangesAsync(ct);
+        var repository = db.CreateMessageRepository();
+        await repository.AddRangeAsync(
+            [Build(account, inbox, 1, "offer inbox", "b", DateTimeOffset.UtcNow), Build(account, spam, 1, "offer spam", "b", DateTimeOffset.UtcNow)],
+            ct);
+
+        var found = await repository.SearchAsync(new MessageSearchCriteria { Text = "offer" }, 0, 10, ct);
+
+        found.Select(m => m.Subject).Should().Equal("offer inbox");
+    }
+
+    /// <summary>
     /// Verifies a message queued for deletion, and a link whose message is not cached, are left out.
     /// </summary>
     [Fact]
