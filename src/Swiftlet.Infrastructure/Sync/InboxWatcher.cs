@@ -203,9 +203,10 @@ public sealed class InboxWatcher(
                 state.IdleUnsupported = true;
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
-            // The account was removed or the application is shutting down.
+            // The account was removed or the application is shutting down. Any exception type is fine here: MailKit wraps a
+            // cancelled TLS handshake in an SslHandshakeException, which must not escape and crash the shutdown.
         }
         finally
         {
