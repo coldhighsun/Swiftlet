@@ -35,7 +35,7 @@
           </TextBox>
           <Border Classes="rules" IsVisible="{Binding HasVisibleRemoteImageRules}">
             <!-- The negative margin hides the separator under the last row behind the frame. -->
-            <ListBox Classes="rules" ItemsSource="{Binding RemoteImageRules}"
+            <ListBox x:Name="RulesList" Classes="rules" ItemsSource="{Binding RemoteImageRules}"
                      SelectedItem="{Binding SelectedRemoteImageRule}" MaxHeight="264" Margin="0,0,0,-1"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.KeyBindings>

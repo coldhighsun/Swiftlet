@@ -60,6 +60,12 @@ public partial class MainWindow : Window
         // Tunnelling runs before the list changes its selection, which is what the view model has to know in advance.
         MessageList.AddHandler(PointerPressedEvent, OnMessagePressed, RoutingStrategies.Tunnel);
 
+        // The key labelled "delete" on a Mac keyboard sends Backspace; Key.Delete is only fn+delete there.
+        if (OperatingSystem.IsMacOS())
+        {
+            MessageList.KeyDown += OnMessageListKeyDown;
+        }
+
         _attachmentHover = AttachmentHoverBehavior.Attach(this, () => DataContext as MainWindowViewModel);
     }
 
@@ -74,6 +80,22 @@ public partial class MainWindow : Window
         {
             viewModel.MessageListFocusRequested -= OnMessageListFocusRequested;
             viewModel.MessageListFocusRequested += OnMessageListFocusRequested;
+        }
+    }
+
+    /// <summary>
+    /// Deletes the selected messages on Backspace, which is the "delete" key of a Mac keyboard.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnMessageListKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Back && e.KeyModifiers == KeyModifiers.None
+            && DataContext is MainWindowViewModel viewModel
+            && viewModel.DeleteSelectedCommand.CanExecute(null))
+        {
+            viewModel.DeleteSelectedCommand.Execute(null);
+            e.Handled = true;
         }
     }
 
