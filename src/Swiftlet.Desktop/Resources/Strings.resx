@@ -405,6 +405,26 @@
   <data name="Notification_ActionFailed" xml:space="preserve"><value>That did not work. Try again.</value></data>
   <data name="Notification_Open" xml:space="preserve"><value>Show new mail</value></data>
   <data name="Reader_NewMail" xml:space="preserve"><value>New mail</value></data>
+  <data name="Menu_Settings" xml:space="preserve"><value>Settings…</value></data>
+  <data name="Menu_File" xml:space="preserve"><value>File</value></data>
+  <data name="Menu_Compose" xml:space="preserve"><value>New Message</value></data>
+  <data name="Menu_CloseWindow" xml:space="preserve"><value>Close Window</value></data>
+  <data name="Menu_Mail" xml:space="preserve"><value>Message</value></data>
+  <data name="Menu_Reply" xml:space="preserve"><value>Reply</value></data>
+  <data name="Menu_Forward" xml:space="preserve"><value>Forward</value></data>
+  <data name="Menu_Archive" xml:space="preserve"><value>Archive</value></data>
+  <data name="Menu_Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="Menu_Window" xml:space="preserve"><value>Window</value></data>
+  <data name="Menu_Minimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="Menu_Help" xml:space="preserve"><value>Help</value></data>
+  <data name="Menu_AddAccount" xml:space="preserve"><value>Add Account…</value></data>
+  <data name="Menu_Contacts" xml:space="preserve"><value>Contacts…</value></data>
+  <data name="Menu_ManageLabels" xml:space="preserve"><value>Manage Labels…</value></data>
+  <data name="Menu_Star" xml:space="preserve"><value>Star / Unstar</value></data>
+  <data name="Menu_View" xml:space="preserve"><value>View</value></data>
+  <data name="Menu_Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Menu_Search" xml:space="preserve"><value>Search</value></data>
+  <data name="Menu_ToggleFilter" xml:space="preserve"><value>Search Conditions</value></data>
   <data name="Tray_Open" xml:space="preserve"><value>Open Swiftlet</value></data>
   <data name="Tray_Compose" xml:space="preserve"><value>Compose</value></data>
   <data name="Tray_SyncAll" xml:space="preserve"><value>Sync all accounts</value></data>
