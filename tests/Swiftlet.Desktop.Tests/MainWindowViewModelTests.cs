@@ -1294,6 +1294,44 @@ public class MainWindowViewModelTests
     }
 
     /// <summary>
+    /// Verifies the delayed search runs for new text, skips one already shown and restores the folder when cleared.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SearchIfChanged_TextChanges_SearchesOnlyWhenDifferent()
+    {
+        var scenario = new Scenario();
+        await scenario.StartInInboxAsync();
+
+        scenario.ViewModel.SearchText = "Hello 2";
+        await scenario.ViewModel.SearchIfChangedAsync();
+        await scenario.ViewModel.SearchIfChangedAsync();
+
+        scenario.Dispatcher.Sent<SearchMessagesQuery>().Should().ContainSingle();
+        scenario.ViewModel.Messages.Select(m => m.Subject).Should().Equal("Hello 2");
+
+        scenario.ViewModel.SearchText = string.Empty;
+        await scenario.ViewModel.SearchIfChangedAsync();
+
+        scenario.ViewModel.Messages.Should().HaveCount(2);
+    }
+
+    /// <summary>
+    /// Verifies the delayed search does nothing when no search is shown and the text is empty.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SearchIfChanged_NothingEntered_DoesNotSearch()
+    {
+        var scenario = new Scenario();
+        await scenario.StartInInboxAsync();
+
+        await scenario.ViewModel.SearchIfChangedAsync();
+
+        scenario.Dispatcher.Sent<SearchMessagesQuery>().Should().BeEmpty();
+    }
+
+    /// <summary>
     /// Verifies the entered conditions are searched without any search text, with whole local days.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>
@@ -1413,6 +1451,199 @@ public class MainWindowViewModelTests
 
         scenario.ViewModel.Filter.HasInvalidDateRange.Should().BeTrue();
         scenario.ViewModel.Filter.IsExpanded.Should().BeTrue();
+        scenario.Dispatcher.Sent<SearchMessagesQuery>().Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies a newer search cancels the query of the one still running, which then ends quietly.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SearchCommand_ReplacedWhileRunning_CancelsOldQueryWithoutError()
+    {
+        var scenario = new Scenario();
+        await scenario.StartInInboxAsync();
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstCancelled = false;
+        scenario.Dispatcher.OnAsync<SearchMessagesQuery>(async (query, token) =>
+        {
+            if (query.Criteria.Text != "slow")
+            {
+                return new List<MailMessage>();
+            }
+
+            firstStarted.SetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            catch (OperationCanceledException)
+            {
+                firstCancelled = true;
+                throw;
+            }
+
+            return new List<MailMessage>();
+        });
+        scenario.ViewModel.SearchText = "slow";
+        var first = scenario.ViewModel.SearchCommand.ExecuteAsync(null);
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        scenario.ViewModel.SearchText = "fast";
+        await scenario.ViewModel.SearchCommand.ExecuteAsync(null);
+        await first.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        firstCancelled.Should().BeTrue();
+        scenario.ViewModel.StatusText.Should().NotContain("Error");
+        scenario.ViewModel.Messages.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies text cleared while a search still runs cancels that search and restores the folder.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SearchIfChanged_ClearedWhileSearchRuns_CancelsAndRestoresFolder()
+    {
+        var scenario = new Scenario();
+        await scenario.StartInInboxAsync();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scenario.Dispatcher.OnAsync<SearchMessagesQuery>(async (_, token) =>
+        {
+            started.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return new List<MailMessage>();
+        });
+        scenario.ViewModel.SearchText = "slow";
+        var running = scenario.ViewModel.SearchIfChangedAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        scenario.ViewModel.SearchText = string.Empty;
+        await scenario.ViewModel.SearchIfChangedAsync();
+        await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        scenario.ViewModel.Messages.Should().HaveCount(2);
+    }
+
+    /// <summary>
+    /// Verifies text changed back to the shown search while another one runs searches the typed text again.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SearchIfChanged_RevertedWhileOtherSearchRuns_ShowsTypedText()
+    {
+        var scenario = new Scenario();
+        await scenario.StartInInboxAsync();
+        scenario.ViewModel.SearchText = "Hello 2";
+        await scenario.ViewModel.SearchIfChangedAsync();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scenario.Dispatcher.OnAsync<SearchMessagesQuery>(async (query, token) =>
+        {
+            if (query.Criteria.Text == "Hello 22")
+            {
+                started.SetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            }
+
+            return new List<MailMessage>();
+        });
+        scenario.ViewModel.SearchText = "Hello 22";
+        var running = scenario.ViewModel.SearchIfChangedAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        scenario.ViewModel.SearchText = "Hello 2";
+        await scenario.ViewModel.SearchIfChangedAsync();
+        await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        scenario.Dispatcher.Sent<SearchMessagesQuery>().Select(q => q.Criteria.Text)
+            .Should().Equal("Hello 2", "Hello 22", "Hello 2");
+    }
+
+    /// <summary>
+    /// Verifies a search made outdated by a deletion while it runs is searched again, instead of the list staying on the
+    /// previous result and every later reload being skipped.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SearchIfChanged_DeletionMakesRunningSearchOutdated_SearchesAgain()
+    {
+        var scenario = new Scenario();
+        scenario.Dialogs.ConfirmResult = true;
+        scenario.Dispatcher.On<DeleteMessagesCommand>(c => c.Messages.Count);
+        await scenario.StartInInboxAsync();
+        scenario.ViewModel.SearchText = "Hello 2";
+        await scenario.ViewModel.SearchIfChangedAsync();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slow = true;
+        scenario.Dispatcher.OnAsync<SearchMessagesQuery>(async (query, _) =>
+        {
+            if (slow && query.Criteria.Text == "Hello")
+            {
+                started.TrySetResult();
+                await release.Task;
+            }
+
+            return new List<MailMessage> { TestData.Message(scenario.Account, scenario.Inbox, 9, "Hello new") };
+        });
+        scenario.ViewModel.SearchText = "Hello";
+        var running = scenario.ViewModel.SearchIfChangedAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        scenario.ViewModel.SelectedMessages.Add(scenario.ViewModel.Messages[0]);
+
+        await scenario.ViewModel.DeleteSelectedCommand.ExecuteAsync(null);
+        slow = false;
+        release.SetResult();
+        await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await scenario.ViewModel.SearchIfChangedAsync();
+
+        scenario.ViewModel.Messages.Select(m => m.Subject).Should().Equal("Hello new");
+    }
+
+    /// <summary>
+    /// Verifies the search command can run again while a search is still running, so Enter is not ignored.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SearchCommand_WhileRunning_CanExecuteAgain()
+    {
+        var scenario = new Scenario();
+        await scenario.StartInInboxAsync();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scenario.Dispatcher.OnAsync<SearchMessagesQuery>(async (_, token) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return new List<MailMessage>();
+        });
+        scenario.ViewModel.SearchText = "slow";
+        var running = scenario.ViewModel.SearchCommand.ExecuteAsync(null);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        scenario.ViewModel.SearchCommand.CanExecute(null).Should().BeTrue();
+
+        scenario.ViewModel.SearchText = string.Empty;
+        await scenario.ViewModel.SearchCommand.ExecuteAsync(null);
+        await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the delayed search leaves a hidden conditions panel alone when the date range is invalid.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SearchIfChanged_InvalidDateRange_DoesNotReopenFilters()
+    {
+        var scenario = new Scenario();
+        await scenario.StartInInboxAsync();
+        scenario.ViewModel.Filter.DateFrom = new DateOnly(2026, 3, 2);
+        scenario.ViewModel.Filter.DateTo = new DateOnly(2026, 3, 1);
+        scenario.ViewModel.Filter.IsExpanded = false;
+        scenario.ViewModel.SearchText = "Hello";
+
+        await scenario.ViewModel.SearchIfChangedAsync();
+
+        scenario.ViewModel.Filter.IsExpanded.Should().BeFalse();
         scenario.Dispatcher.Sent<SearchMessagesQuery>().Should().BeEmpty();
     }
 

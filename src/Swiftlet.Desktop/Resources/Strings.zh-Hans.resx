@@ -22,7 +22,7 @@
   <data name="Language_ChineseTraditional" xml:space="preserve"><value>繁體中文</value></data>
   <data name="Language_English" xml:space="preserve"><value>English</value></data>
 
-  <data name="Search_Placeholder" xml:space="preserve"><value>搜索邮件（回车）</value></data>
+  <data name="Search_Placeholder" xml:space="preserve"><value>搜索邮件</value></data>
   <data name="Search_Filters" xml:space="preserve"><value>筛选条件</value></data>
   <data name="Search_FiltersTitle" xml:space="preserve"><value>搜索条件</value></data>
   <data name="Search_Collapse" xml:space="preserve"><value>收起搜索条件</value></data>
@@ -34,9 +34,9 @@
   <data name="Search_DateFrom" xml:space="preserve"><value>起始日期</value></data>
   <data name="Search_DateTo" xml:space="preserve"><value>结束日期</value></data>
   <data name="Search_Scope" xml:space="preserve"><value>范围</value></data>
-  <data name="Search_ScopeAccount" xml:space="preserve"><value>当前账户</value></data>
+  <data name="Search_ScopeAccount" xml:space="preserve"><value>当前账户（不含已删除和垃圾邮件）</value></data>
   <data name="Search_ScopeFolder" xml:space="preserve"><value>当前文件夹</value></data>
-  <data name="Search_ScopeAll" xml:space="preserve"><value>所有账户</value></data>
+  <data name="Search_ScopeAll" xml:space="preserve"><value>所有账户（不含已删除和垃圾邮件）</value></data>
   <data name="Search_InvalidDateRange" xml:space="preserve"><value>起始日期晚于结束日期。</value></data>
   <data name="Search_HasAttachments" xml:space="preserve"><value>含附件</value></data>
   <data name="Search_UnreadOnly" xml:space="preserve"><value>仅未读</value></data>

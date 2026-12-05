@@ -22,7 +22,7 @@
   <data name="Language_ChineseTraditional" xml:space="preserve"><value>繁體中文</value></data>
   <data name="Language_English" xml:space="preserve"><value>English</value></data>
 
-  <data name="Search_Placeholder" xml:space="preserve"><value>Search mail (press Enter)</value></data>
+  <data name="Search_Placeholder" xml:space="preserve"><value>Search mail</value></data>
   <data name="Search_Filters" xml:space="preserve"><value>Search filters</value></data>
   <data name="Search_FiltersTitle" xml:space="preserve"><value>Search conditions</value></data>
   <data name="Search_Collapse" xml:space="preserve"><value>Hide search conditions</value></data>
@@ -34,9 +34,9 @@
   <data name="Search_DateFrom" xml:space="preserve"><value>Start date</value></data>
   <data name="Search_DateTo" xml:space="preserve"><value>End date</value></data>
   <data name="Search_Scope" xml:space="preserve"><value>Search in</value></data>
-  <data name="Search_ScopeAccount" xml:space="preserve"><value>This account</value></data>
+  <data name="Search_ScopeAccount" xml:space="preserve"><value>This account (without Trash and Junk)</value></data>
   <data name="Search_ScopeFolder" xml:space="preserve"><value>This folder</value></data>
-  <data name="Search_ScopeAll" xml:space="preserve"><value>All accounts</value></data>
+  <data name="Search_ScopeAll" xml:space="preserve"><value>All accounts (without Trash and Junk)</value></data>
   <data name="Search_InvalidDateRange" xml:space="preserve"><value>The start date is after the end date.</value></data>
   <data name="Search_HasAttachments" xml:space="preserve"><value>Has attachments</value></data>
   <data name="Search_UnreadOnly" xml:space="preserve"><value>Unread</value></data>

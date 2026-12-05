@@ -147,6 +147,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _loadVersion;
 
     /// <summary>
+    /// Cancels the running search query when another search or list load replaces it, so the database stops working for
+    /// results nobody will see.
+    /// </summary>
+    private CancellationTokenSource? _searchCancellation;
+
+    /// <summary>
+    /// The search that was started last and not replaced since, whether or not its results are shown yet; the delayed
+    /// search compares with it, so what is typed while a search runs is not mistaken for what the list shows.
+    /// </summary>
+    private MessageSearchCriteria? _requestedSearch;
+
+    /// <summary>
     /// The number of long-running operations in progress.
     /// </summary>
     private int _busyCount;
@@ -334,6 +346,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _disposed = true;
         }
 
+        Interlocked.Exchange(ref _searchCancellation, null)?.Cancel();
         _dialogs.ComposeClosed -= OnComposeClosed;
         _dialogs.DraftSaveFailed -= OnDraftSaveFailed;
         _syncEvents.AccountSynced -= OnAccountSynced;
@@ -1050,7 +1063,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// neither is entered.
     /// </summary>
     /// <returns>A task that completes when the search results are shown.</returns>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task SearchAsync()
     {
         if (Filter.HasInvalidDateRange)
@@ -1068,12 +1081,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var cancellation = ReplaceSearchCancellation();
+        _requestedSearch = criteria;
+
         _logger.LogInformation("Searching ({Length} characters)", criteria.Text.Length);
         var version = ++_loadVersion;
         ListEmptyState = EmptyState.None;
         await GuardedAsync("Error_Search", async () =>
         {
-            var results = await FetchPageAsync(SelectedNode, criteria, 0, PageSize);
+            IReadOnlyList<MailMessage> results;
+            try
+            {
+                results = await FetchPageAsync(SelectedNode, criteria, 0, PageSize, cancellation.Token);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                // A newer search or load replaced this one and owns the list now.
+                return;
+            }
+
             if (version != _loadVersion)
             {
                 return;
@@ -1085,6 +1111,49 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ShowEmptyState();
             StatusText = _localizer.Format("Status_SearchResults", results.Count);
         });
+
+        if (ReferenceEquals(_searchCancellation, cancellation) && _shownSearch != criteria)
+        {
+            // It ended without showing its results (it failed, or a deletion made its page outdated) and no newer search
+            // or load took over, so the same text has to be able to search again.
+            _requestedSearch = null;
+        }
+    }
+
+    /// <summary>
+    /// Cancels the running search query and creates the token source for the next one.
+    /// </summary>
+    /// <returns>The new token source.</returns>
+    private CancellationTokenSource ReplaceSearchCancellation()
+    {
+        var next = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _searchCancellation, next);
+        if (previous is not null)
+        {
+            // Cancelled before it is disposed: the search that holds its token only reads IsCancellationRequested.
+            previous.Cancel();
+            previous.Dispose();
+        }
+
+        return next;
+    }
+
+    /// <summary>
+    /// Searches only when the entered text and conditions differ from the search already shown or running; used by the delayed
+    /// search while typing, so a search the user already ran (or a programmatic reset of the text) is not repeated.
+    /// </summary>
+    /// <returns>A task that completes when the list shows the result, or at once when nothing changed.</returns>
+    public async Task SearchIfChangedAsync()
+    {
+        // An invalid range would only pop the conditions open again while the user keeps typing; Enter still shows it.
+        var criteria = EnteredCriteria();
+        var current = _requestedSearch ?? _shownSearch;
+        if (Filter.HasInvalidDateRange || (criteria.IsEmpty ? current is null : criteria == current))
+        {
+            return;
+        }
+
+        await SearchAsync();
     }
 
     /// <summary>
@@ -1700,11 +1769,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (_requestedSearch is { } running && running != search)
+        {
+            // A newer search is still running and will show current data itself; reloading the old one would replace it.
+            return;
+        }
+
+        var cancellation = ReplaceSearchCancellation();
         var version = ++_loadVersion;
         var take = Math.Max(PageSize, Messages.Count);
         await GuardedAsync("Error_Search", async () =>
         {
-            var results = await FetchPageAsync(SelectedNode, search, 0, take);
+            IReadOnlyList<MailMessage> results;
+            try
+            {
+                results = await FetchPageAsync(SelectedNode, search, 0, take, cancellation.Token);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                // A newer search or load replaced this reload and owns the list now.
+                return;
+            }
+
             if (version == _loadVersion)
             {
                 _hasMore = results.Count >= take;
@@ -3529,6 +3615,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var version = ++_loadVersion;
         _shownSearch = null;
+        _requestedSearch = null;
+        ReplaceSearchCancellation();
         if (node is not AccountNodeViewModel)
         {
             AccountPage = null;
@@ -3695,19 +3783,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="search">The search to page through, or <see langword="null"/> to list the node's messages.</param>
     /// <param name="skip">The number of messages to skip.</param>
     /// <param name="take">The maximum number of messages to return.</param>
+    /// <param name="cancellationToken">Cancels a search query that was replaced.</param>
     /// <returns>The messages, newest first.</returns>
-    private async Task<IReadOnlyList<MailMessage>> FetchPageAsync(object? node, MessageSearchCriteria? search, int skip, int take)
+    private async Task<IReadOnlyList<MailMessage>> FetchPageAsync(object? node, MessageSearchCriteria? search, int skip, int take, CancellationToken cancellationToken = default)
     {
         if (search is not null)
         {
-            return await _dispatcher.SendAsync(new SearchMessagesQuery(search, skip, take));
+            return await _dispatcher.SendAsync(new SearchMessagesQuery(search, skip, take), cancellationToken);
         }
 
         return node switch
         {
-            UnifiedInboxNodeViewModel => await _dispatcher.SendAsync(new GetUnifiedInboxQuery(skip, take)),
-            LabelNodeViewModel label => await _dispatcher.SendAsync(new GetMessagesByLabelQuery(label.Label.Id, skip, take)),
-            FolderNodeViewModel folder => await _dispatcher.SendAsync(new GetMessagesQuery(folder.Folder.AccountId, folder.Folder.Id, skip, take)),
+            UnifiedInboxNodeViewModel => await _dispatcher.SendAsync(new GetUnifiedInboxQuery(skip, take), cancellationToken),
+            LabelNodeViewModel label => await _dispatcher.SendAsync(new GetMessagesByLabelQuery(label.Label.Id, skip, take), cancellationToken),
+            FolderNodeViewModel folder => await _dispatcher.SendAsync(new GetMessagesQuery(folder.Folder.AccountId, folder.Folder.Id, skip, take), cancellationToken),
             _ => [],
         };
     }

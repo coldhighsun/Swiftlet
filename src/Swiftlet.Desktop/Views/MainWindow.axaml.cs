@@ -22,6 +22,16 @@ public partial class MainWindow : Window
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// How long the search box has to rest before the typed text is searched.
+    /// </summary>
+    private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>
+    /// The timer that starts the search once typing paused.
+    /// </summary>
+    private readonly DispatcherTimer _searchTimer;
+
+    /// <summary>
     /// The timer that periodically refreshes the view.
     /// </summary>
     private DispatcherTimer? _refreshTimer;
@@ -42,6 +52,24 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        _searchTimer = new DispatcherTimer(SearchDebounce, DispatcherPriority.Normal, OnSearchTimerTick);
+        _searchTimer.Stop();
+        SearchBox.TextChanged += (_, _) =>
+        {
+            // Restarting the timer waits for a pause in typing.
+            _searchTimer.Stop();
+            _searchTimer.Start();
+        };
+
+        // Enter searches at once through the key binding, so the pending delayed search would only repeat it.
+        SearchBox.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                _searchTimer.Stop();
+            }
+        }, RoutingStrategies.Tunnel);
 
         // Only tried on Windows; other systems keep their title bar above the top row.
         MergedTitleBar.Apply(this, OperatingSystem.IsWindows());
@@ -163,6 +191,20 @@ public partial class MainWindow : Window
         _refreshTimer = new DispatcherTimer(RefreshInterval, DispatcherPriority.Background, async (_, _) => await viewModel.RefreshAsync());
         _refreshTimer.Start();
         await viewModel.InitializeAsync();
+    }
+
+    /// <summary>
+    /// Searches the typed text once typing has paused.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private async void OnSearchTimerTick(object? sender, EventArgs e)
+    {
+        _searchTimer.Stop();
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.SearchIfChangedAsync();
+        }
     }
 
     /// <summary>
@@ -305,6 +347,7 @@ public partial class MainWindow : Window
         }
 
         _refreshTimer?.Stop();
+        _searchTimer.Stop();
         _attachmentHover.Leave();
         (DataContext as MainWindowViewModel)?.Dispose();
     }
