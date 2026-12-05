@@ -22,6 +22,7 @@
                   ToolTip.Tip="{loc:Loc Ai_Regenerate}" AutomationProperties.Name="{loc:Loc Ai_Regenerate}">
             <PathIcon Data="{StaticResource Icon.Sync}" />
           </Button>
+          <Button Content="{Binding ToggleOriginalText}" Command="{Binding ToggleOriginalCommand}" />
           <Button Classes="icon" Command="{Binding CopyCommand}"
                   ToolTip.Tip="{loc:Loc Ai_Copy}" AutomationProperties.Name="{loc:Loc Ai_Copy}">
             <PathIcon Data="{StaticResource Icon.Copy}" />
@@ -40,10 +41,10 @@
         <TextBlock Classes="caption" Text="{loc:Loc Ai_Waiting}" />
         <ProgressBar IsIndeterminate="True" />
       </StackPanel>
-      <!-- Plain text only: nothing the model writes is turned into a link or markup. Limited in height so the mail stays visible. -->
-      <ScrollViewer MaxHeight="220" Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasText}">
-        <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
-      </ScrollViewer>
+      <StackPanel DockPanel.Dock="Top" Margin="0,8,0,0" Spacing="4" IsVisible="{Binding IsProgressVisible}">
+        <TextBlock Classes="caption" Text="{Binding ProgressText}" />
+        <ProgressBar Minimum="0" Maximum="{Binding ProgressTotal}" Value="{Binding ProgressDone}" />
+      </StackPanel>
     </DockPanel>
   </Border>
 </UserControl>

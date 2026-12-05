@@ -1,0 +1,168 @@
+using AwesomeAssertions;
+using Swiftlet.Application.Ai;
+
+namespace Swiftlet.Application.Tests;
+
+/// <summary>
+/// Tests splitting an HTML mail into pieces of text and putting translations back.
+/// </summary>
+public sealed class HtmlTranslationPlanTests
+{
+    /// <summary>
+    /// Every block is a piece, inline elements become markers and attributes never reach the pieces.
+    /// </summary>
+    [Fact]
+    public void Create_Blocks_BecomePiecesWithMarkers()
+    {
+        var plan = HtmlTranslationPlan.Create(
+            "<h1>Title</h1><p>Hello <a href=\"https://x.example/secret\">link</a><br>next</p><ul><li>One</li><li>Two</li></ul>");
+
+        plan.Texts.Should().Equal("Title", "Hello <x1>link</x1><x2/>next", "One", "Two");
+    }
+
+    /// <summary>
+    /// Scripts, styles, empty cells and text without letters are left alone.
+    /// </summary>
+    [Fact]
+    public void Create_ScriptStyleAndNumbers_AreNotPieces()
+    {
+        var plan = HtmlTranslationPlan.Create(
+            "<style>p{color:red}</style><script>var a = 'text';</script><table><tr><td> </td><td>123</td><td>Name</td></tr></table>");
+
+        plan.Texts.Should().Equal("Name");
+    }
+
+    /// <summary>
+    /// Special characters are escaped so that they cannot be mistaken for markers, and come back as they were.
+    /// </summary>
+    [Fact]
+    public void Apply_EscapedCharacters_RoundTrip()
+    {
+        var plan = HtmlTranslationPlan.Create("<p>a &lt;x1&gt; &amp; b</p>");
+        plan.Texts.Should().Equal("a &lt;x1&gt; &amp; b");
+
+        var result = plan.Apply(["c &lt;x1&gt; &amp; d"]);
+
+        result.Html.Should().Contain("<p>c &lt;x1&gt; &amp; d</p>");
+        result.Applied.Should().Be(1);
+    }
+
+    /// <summary>
+    /// A translation may move a marker; the element comes back with its attributes and its translated content.
+    /// </summary>
+    [Fact]
+    public void Apply_MovedMarkers_KeepAttributes()
+    {
+        var plan = HtmlTranslationPlan.Create("<p>Click <a href=\"https://x.example/a\" style=\"color:red\">here</a> now</p>");
+
+        var result = plan.Apply(["现在<x1>点击这里</x1>"]);
+
+        result.Html.Should().Contain("<p>现在<a href=\"https://x.example/a\" style=\"color:red\">点击这里</a></p>");
+    }
+
+    /// <summary>
+    /// A translation with a missing, extra, unknown or unpaired marker is not used.
+    /// </summary>
+    /// <param name="translation">The faulty translation.</param>
+    [Theory]
+    [InlineData("点击这里")]
+    [InlineData("<x1>点击</x1><x1>这里</x1>")]
+    [InlineData("<x1>点击</x1><x2>这里</x2>")]
+    [InlineData("<x1>点击这里")]
+    [InlineData("</x1>点击<x1>")]
+    [InlineData("<x1/>点击")]
+    public void Apply_FaultyMarkers_KeepTheOriginal(string translation)
+    {
+        var plan = HtmlTranslationPlan.Create("<p><a href=\"https://x.example\">Click here</a></p>");
+
+        var result = plan.Apply([translation]);
+
+        result.Html.Should().Contain("<a href=\"https://x.example\">Click here</a>");
+        result.Should().Match<HtmlTranslationResult>(r => r.Applied == 0 && r.Skipped == 1);
+    }
+
+    /// <summary>
+    /// A missing translation leaves the piece, and the rest is still translated.
+    /// </summary>
+    [Fact]
+    public void Apply_NullTranslation_SkipsOnlyThatPiece()
+    {
+        var plan = HtmlTranslationPlan.Create("<p>One</p><p>Two</p>");
+
+        var result = plan.Apply([null, "二"]);
+
+        result.Html.Should().Contain("<p>One</p>").And.Contain("<p>二</p>");
+        result.Should().Match<HtmlTranslationResult>(r => r.Applied == 1 && r.Skipped == 1);
+    }
+
+    /// <summary>
+    /// The plain text of a translation has neither markers nor escapes.
+    /// </summary>
+    [Fact]
+    public void PlainText_Markers_AreRemoved()
+    {
+        HtmlTranslationPlan.PlainText("a <x1>b</x1><x2/> &amp; c").Should().Be("a b & c");
+    }
+
+    /// <summary>
+    /// The plan can be applied only once, because it changes the parsed message.
+    /// </summary>
+    [Fact]
+    public void Apply_Twice_Throws()
+    {
+        var plan = HtmlTranslationPlan.Create("<p>One</p>");
+        plan.Apply(["一"]);
+
+        var act = () => plan.Apply(["二"]);
+
+        act.Should().Throw<InvalidOperationException>();
+    }
+
+    /// <summary>
+    /// An empty element may be written collapsed by the model, but one with content may not.
+    /// </summary>
+    [Fact]
+    public void Apply_CollapsedEmptyElement_IsAcceptedOnlyWithoutContent()
+    {
+        var plan = HtmlTranslationPlan.Create("<p>Go <a name=\"top\"></a>now</p><p>See <b>this</b></p>");
+        plan.Texts.Should().Equal("Go <x1></x1>now", "See <x1>this</x1>");
+
+        var result = plan.Apply(["去 <x1/>现在", "看 <x1/>"]);
+
+        result.Html.Should().Contain("<p>去 <a name=\"top\"></a>现在</p>").And.Contain("<p>See <b>this</b></p>");
+        result.Should().Match<HtmlTranslationResult>(r => r.Applied == 1 && r.Skipped == 1);
+    }
+
+    /// <summary>
+    /// The whitespace at the start of preformatted text survives a translation.
+    /// </summary>
+    [Fact]
+    public void Apply_PreformattedText_KeepsLeadingWhitespace()
+    {
+        var plan = HtmlTranslationPlan.Create("<pre>    indented comment\nsecond line</pre>");
+
+        var result = plan.Apply(["    缩进的注释\n第二行"]);
+
+        result.Html.Should().Contain("<pre>    缩进的注释\n第二行</pre>");
+    }
+
+    /// <summary>
+    /// A message nested deeper than the limit is not walked, so a hostile message cannot overflow the stack.
+    /// </summary>
+    [Fact]
+    public void Create_VeryDeepNesting_HasNoPieces()
+    {
+        var html = string.Concat(Enumerable.Repeat("<div>", 5000)) + "Hello" + string.Concat(Enumerable.Repeat("</div>", 5000));
+
+        HtmlTranslationPlan.Create(html).Texts.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Common entities a model writes on its own are turned into characters.
+    /// </summary>
+    [Fact]
+    public void PlainText_CommonEntities_AreResolved()
+    {
+        HtmlTranslationPlan.PlainText("&quot;a&quot; &#39;b&#39; c&nbsp;d").Should().Be("\"a\" 'b' c\u00A0d");
+    }
+}

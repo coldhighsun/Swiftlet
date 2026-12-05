@@ -17,13 +17,13 @@ public enum AiMessageTask
 }
 
 /// <summary>
-/// Everything an answer depends on.
+/// Everything an answer depends on. The settings are not part of it: another model or service does not ask again, so
+/// the memory and the account database agree on what counts as the same answer.
 /// </summary>
 /// <param name="MessageId">The message.</param>
 /// <param name="Task">The task.</param>
 /// <param name="Language">The language of the answer.</param>
-/// <param name="Settings">The settings the request was made with.</param>
-public sealed record AiResultKey(Guid MessageId, AiMessageTask Task, AiLanguage Language, AiConfiguration Settings);
+public sealed record AiResultKey(Guid MessageId, AiMessageTask Task, AiLanguage Language);
 
 /// <summary>
 /// A complete answer.
@@ -31,10 +31,17 @@ public sealed record AiResultKey(Guid MessageId, AiMessageTask Task, AiLanguage 
 /// <param name="Text">The text.</param>
 /// <param name="IsInputTruncated">Whether only the beginning of the message was sent.</param>
 /// <param name="IsOutputTruncated">Whether the answer stopped at the output limit.</param>
-public sealed record AiResult(string Text, bool IsInputTruncated, bool IsOutputTruncated);
+/// <param name="Html">The translated message as HTML, or <see langword="null"/> for a plain answer.</param>
+/// <param name="Untranslated">How many pieces of an HTML translation stayed in their language.</param>
+public sealed record AiResult(
+    string Text,
+    bool IsInputTruncated,
+    bool IsOutputTruncated,
+    string? Html = null,
+    int Untranslated = 0);
 
 /// <summary>
-/// Keeps recent answers in memory, so asking again costs nothing. They are never stored on disk.
+/// Keeps recent answers in memory, so asking again costs nothing; the account database keeps them for good (see <see cref="IAiResultStore"/>).
 /// </summary>
 public sealed class AiResultCache
 {

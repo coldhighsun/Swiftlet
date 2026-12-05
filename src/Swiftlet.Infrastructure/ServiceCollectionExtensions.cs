@@ -61,6 +61,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAccountRepository, AccountRepository>();
         services.AddScoped<IFolderRepository, FolderRepository>();
         services.AddScoped<IMessageRepository, MessageRepository>();
+        services.AddScoped<IAiResultStore, AiResultStore>();
         services.AddScoped<ILabelRepository, LabelRepository>();
         services.AddScoped<IContactRepository, ContactRepository>();
         services.AddScoped<ILocalDraftRepository, LocalDraftRepository>();

@@ -276,6 +276,15 @@ public sealed class TestDatabase : IAsyncDisposable
     }
 
     /// <summary>
+    /// Creates a store of AI answers on the shared contexts.
+    /// </summary>
+    /// <returns>The store.</returns>
+    internal AiResultStore CreateAiResultStore()
+    {
+        return new AiResultStore(_provider);
+    }
+
+    /// <summary>
     /// Creates a label repository on the shared global context.
     /// </summary>
     /// <returns>The repository.</returns>

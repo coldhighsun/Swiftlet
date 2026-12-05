@@ -171,17 +171,29 @@
       </ItemsControl>
     </ScrollViewer>
     <Grid>
+      <!-- The answer of the AI (summary, or a translation without HTML) takes the place of the body. The body is hidden,
+           not removed: a native web view would draw above anything placed over it. -->
+      <Border IsVisible="{Binding $parent[views:MessageView].IsAiTextShown}" Padding="16" CornerRadius="8"
+              BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}">
+        <!-- A read-only text box: selectable and scrolling by itself. -->
+        <TextBox x:Name="AiResultText" Classes="flat" Text="{Binding $parent[views:MessageView].AiAssist.Text, Mode=OneWay}" IsReadOnly="True"
+                 TextWrapping="Wrap" AcceptsReturn="True" FontSize="14" LineHeight="22" BorderThickness="0"
+                 Background="Transparent" Padding="0" MaxWidth="760" HorizontalAlignment="Left"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{loc:Loc Ai_SummaryTitle}" />
+      </Border>
+      <Grid IsVisible="{Binding $parent[views:MessageView].IsBodyShown}">
       <!-- The frame has the color of the page, white or dark. The native web view cannot be clipped to the corners, so
            the padding keeps it inside. -->
       <Border IsVisible="{Binding HasHtml}" Background="{Binding #HtmlBody.Background}" Padding="8" CornerRadius="8"
               BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}">
         <!-- The mode comes first, so that the surroundings change before the document is loaded. -->
-        <ctl:HtmlBodyView x:Name="HtmlBody" IsDark="{Binding IsDarkBody}" Document="{Binding HtmlDocument}"
+        <ctl:HtmlBodyView x:Name="HtmlBody" IsDark="{Binding IsDarkBody}" Document="{Binding $parent[views:MessageView].BodyDocument}"
                           IsVisible="{Binding HasHtml}" />
       </Border>
       <ScrollViewer IsVisible="{Binding !HasHtml}">
         <SelectableTextBlock Text="{Binding BodyText}" TextWrapping="Wrap" />
       </ScrollViewer>
+      </Grid>
     </Grid>
   </DockPanel>
 </UserControl>

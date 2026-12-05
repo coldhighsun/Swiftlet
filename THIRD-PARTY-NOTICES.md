@@ -30,6 +30,7 @@ copyright notice shown.
 | [GitHubReleaseUpdater](https://github.com/coldhighsun/GitHubReleaseUpdater) | 0.7.1 | Copyright (c) 2026 coldhighsun |
 | [ThrottledLogging](https://github.com/coldhighsun/ThrottledLogging) | 2.2.1 | Copyright (c) 2026 coldhighsun |
 | [MailKit](http://www.mimekit.net/), `MimeKit.Core` | 5.0.0 | .NET Foundation and Contributors |
+| [AngleSharp](https://github.com/AngleSharp/AngleSharp) | 1.11.0 | Copyright (c) 2013 - 2026 AngleSharp |
 | [Mediator](https://github.com/martinothamar/Mediator): `Mediator.Abstractions` | 3.0.2 | Copyright (c) 2022 Martin Othamar |
 | `MicroCom.Runtime` | 0.11.7 | Copyright 2021 © Nikita Tsukanov |
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | 0.94.1 | Tom Deseyn |

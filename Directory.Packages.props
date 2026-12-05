@@ -19,6 +19,7 @@
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="GitHubReleaseUpdater" Version="0.7.1" />
     <PackageVersion Include="MailKit" Version="5.0.0" />
+    <PackageVersion Include="AngleSharp" Version="1.11.0" />
     <PackageVersion Include="Mediator.Abstractions" Version="3.0.2" />
     <PackageVersion Include="Mediator.SourceGenerator" Version="3.0.2" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="11.0.0" />

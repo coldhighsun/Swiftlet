@@ -354,9 +354,20 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>
     /// Gets the complete HTML document for the embedded web view, or <see langword="null"/> when the message has no HTML body.
     /// </summary>
-    public string? HtmlDocument => HasHtml
-        ? HtmlMailDocument.Build(Message.BodyHtml!, AllowRemoteImages, InlineImages, IsDarkBody)
-        : null;
+    public string? HtmlDocument => BuildHtmlDocument(null);
+
+    /// <summary>
+    /// Builds the HTML document of this message, optionally with a translated body. A translation belongs to the view that
+    /// shows it, because the main window and a message window share this item.
+    /// </summary>
+    /// <param name="translatedHtml">The translated HTML body to show instead of the original, or <see langword="null"/>.</param>
+    /// <returns>The document, or <see langword="null"/> when the message has no HTML body.</returns>
+    public string? BuildHtmlDocument(string? translatedHtml)
+    {
+        return HasHtml
+            ? HtmlMailDocument.Build(translatedHtml ?? Message.BodyHtml!, AllowRemoteImages, InlineImages, IsDarkBody)
+            : null;
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether the application theme is dark.

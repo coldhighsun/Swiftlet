@@ -63,6 +63,15 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
             IsEnabled = true,
             ConfirmedDestination = "Claude|https://api.anthropic.com",
         });
+        _services = BuildServices();
+    }
+
+    /// <summary>
+    /// Builds the services; a second set has an empty memory of answers, like a restarted application.
+    /// </summary>
+    /// <returns>The services.</returns>
+    private ServiceProvider BuildServices()
+    {
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(_log));
         services.AddApplication();
@@ -71,7 +80,8 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
         services.AddSingleton<ISecretStore>(new EmptySecrets());
         services.AddScoped<IMessageRepository>(_ => _database.CreateMessageRepository());
         services.AddScoped<ILabelRepository>(_ => _database.CreateLabelRepository());
-        _services = services.BuildServiceProvider();
+        services.AddScoped<IAiResultStore>(_ => _database.CreateAiResultStore());
+        return services.BuildServiceProvider();
     }
 
     /// <inheritdoc />
@@ -461,9 +471,20 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     /// </summary>
     /// <param name="fresh">Whether to ignore the kept answer.</param>
     /// <returns>The parts of the answer.</returns>
-    private async Task<List<AiOutput>> SummarizeAsync(bool fresh = false)
+    private Task<List<AiOutput>> SummarizeAsync(bool fresh = false)
     {
-        await using var scope = _services.CreateAsyncScope();
+        return SummarizeAsync(_services, fresh);
+    }
+
+    /// <summary>
+    /// Summarizes the seeded message through other services.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="fresh">Whether to ignore the kept answer.</param>
+    /// <returns>The parts of the answer.</returns>
+    private async Task<List<AiOutput>> SummarizeAsync(IServiceProvider services, bool fresh = false)
+    {
+        await using var scope = services.CreateAsyncScope();
         var query = new SummarizeMessageQuery(_message.AccountId, _message.Id, AiLanguage.English, fresh);
         var parts = new List<AiOutput>();
         await foreach (var part in scope.ServiceProvider.GetRequiredService<ISender>()
@@ -473,6 +494,365 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
         }
 
         return parts;
+    }
+
+    /// <summary>
+    /// An HTML message is translated piece by piece: the model sees the text and markers only, and the layout, the
+    /// attributes and the scripts of the message come back untouched.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlMessage_TranslatesPiecesAndKeepsTheLayout()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(content, Translate);
+
+        var parts = await TranslateAsync(id);
+
+        var html = parts.Single(p => p.Kind == AiOutputKind.Html).Text;
+        html.Should().Contain("<table>").And.Contain("你好 <b class=\"x\">世界</b>").And.Contain("<p>再见</p>")
+            .And.Contain("<script>alert(1)</script>");
+        parts.Should().Contain(p => p.Kind == AiOutputKind.Text && p.Text.Contains("你好 世界", StringComparison.Ordinal));
+        parts.Should().Contain(new AiOutput(AiOutputKind.Progress, Done: 2, Total: 2));
+        var sent = _model.Prompts.Should().ContainSingle().Subject[1].Text;
+        sent.Should().Contain("<x1>world</x1>").And.NotContain("alert").And.NotContain("class=");
+        _model.Options[0]!.Tools.Should().BeNull();
+    }
+
+    /// <summary>
+    /// A reply that is not a list of the right length makes the request be split, and a piece that still fails stays as
+    /// it was.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlMessageWithBadReply_SplitsTheRequest()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => content.Contains("Hello", StringComparison.Ordinal) && content.Contains("Bye", StringComparison.Ordinal)
+            ? "not a list"
+            : MapPieces(content, Translate);
+
+        var parts = await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(3);
+        parts.Single(p => p.Kind == AiOutputKind.Html).Text.Should().Contain("世界").And.Contain("再见");
+        parts.Should().NotContain(p => p.Kind == AiOutputKind.PartlyTranslated);
+    }
+
+    /// <summary>
+    /// Chatter after the list, even with brackets in it, does not make the list unusable.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlMessageWithChatterAfterTheList_NeedsOneRequest()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(content, Translate) + "\nNote: see [1] for details.";
+
+        var parts = await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(1);
+        parts.Single(p => p.Kind == AiOutputKind.Html).Text.Should().Contain("世界");
+    }
+
+    /// <summary>
+    /// A model that never returns a list costs a limited number of requests, not one per piece.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlMessageNeverAnsweredWithAList_StopsSplitting()
+    {
+        var html = MailMessage.Create(
+            _message.AccountId,
+            _message.FolderId,
+            4,
+            "many",
+            "A",
+            "a@example.com",
+            "r",
+            DateTimeOffset.UtcNow,
+            "text",
+            string.Concat(Enumerable.Range(0, 60).Select(i => $"<p>Paragraph {i} text</p>")));
+        await _database.CreateMessageRepository().AddAsync(html, TestContext.Current.CancellationToken);
+        _model.Reply = _ => "I cannot do that as a list.";
+
+        var parts = await TranslateAsync(html.Id);
+
+        _model.Prompts.Count.Should().BeLessThanOrEqualTo(31);
+        parts.Should().NotContain(p => p.Kind == AiOutputKind.Html);
+    }
+
+    /// <summary>
+    /// A translation that loses a marker is not used for its piece, and the answer says so.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlMessageWithLostMarker_KeepsThePieceAndSaysSo()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(content, text => text.Contains("world", StringComparison.Ordinal) ? "你好 世界" : Translate(text));
+
+        var parts = await TranslateAsync(id);
+
+        var html = parts.Single(p => p.Kind == AiOutputKind.Html).Text;
+        html.Should().Contain("Hello <b class=\"x\">world</b>").And.Contain("<p>再见</p>");
+        parts.Should().Contain(new AiOutput(AiOutputKind.PartlyTranslated, Done: 1));
+    }
+
+    /// <summary>
+    /// A kept translation is replayed with its HTML and does not ask the model again.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlMessageRepeated_ReplaysTheKeptHtml()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(content, Translate);
+        await TranslateAsync(id);
+
+        var kept = await TranslateAsync(id);
+
+        _model.Prompts.Should().ContainSingle();
+        kept.Should().Contain(p => p.Kind == AiOutputKind.Html && p.Text.Contains("再见", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A plain-text translation keeps the quoted earlier messages, because the translation shows them too.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_PlainMessageWithQuote_SendsTheQuoteToo()
+    {
+        var quoted = MailMessage.Create(
+            _message.AccountId, _message.FolderId, 2, "q", "A", "a@example.com", "r", DateTimeOffset.UtcNow, "new text\n\nOn Monday B wrote:\n> old line one\n> old line two");
+        await _database.CreateMessageRepository().AddAsync(quoted, TestContext.Current.CancellationToken);
+        _model.Pieces = ["ok"];
+
+        await TranslateAsync(quoted.Id);
+
+        _model.Prompts.Should().ContainSingle().Subject[1].Text.Should().Contain("> old line one").And.Contain("> old line two");
+        _model.Prompts[0][0].Text.Should().Contain("line break");
+    }
+
+    /// <summary>
+    /// An answer is stored in the database: after a restart (empty memory) and with other settings it is shown without
+    /// asking the model, and a fresh request asks again and replaces it.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_StoredAnswer_SurvivesRestartAndIsReplacedOnlyWhenFresh()
+    {
+        _model.Pieces = ["first"];
+        await SummarizeAsync();
+        await using var restarted = BuildServices();
+        _settings.SetAi(_settings.Ai with { Model = "another-model" });
+
+        var kept = await SummarizeAsync(restarted);
+        _model.Prompts.Should().ContainSingle("the stored answer is used without asking");
+        kept.Should().Equal(new AiOutput(AiOutputKind.Text, "first"));
+
+        _model.Pieces = ["second"];
+        await SummarizeAsync(restarted, fresh: true);
+        _model.Prompts.Should().HaveCount(2);
+        await using var again = BuildServices();
+        (await SummarizeAsync(again)).Should().Equal(new AiOutput(AiOutputKind.Text, "second"));
+        _model.Prompts.Should().HaveCount(2);
+    }
+
+    /// <summary>
+    /// An answer is kept per language: asking for another language asks the model.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_OtherLanguage_AsksAgain()
+    {
+        _model.Pieces = ["english"];
+        await SummarizeAsync();
+        _model.Pieces = ["chinese"];
+        await using var scope = _services.CreateAsyncScope();
+        var query = new SummarizeMessageQuery(_message.AccountId, _message.Id, AiLanguage.SimplifiedChinese);
+        var parts = new List<AiOutput>();
+        await foreach (var part in scope.ServiceProvider.GetRequiredService<ISender>()
+            .CreateStream(query, TestContext.Current.CancellationToken))
+        {
+            parts.Add(part);
+        }
+
+        parts.Should().Equal(new AiOutput(AiOutputKind.Text, "chinese"));
+        _model.Prompts.Should().HaveCount(2);
+    }
+
+    /// <summary>
+    /// A refused answer is not stored.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_Refused_StoresNothing()
+    {
+        _model.Pieces = ["x"];
+        _model.Finish = ChatFinishReason.ContentFilter;
+        await SummarizeAsync();
+
+        await using var restarted = BuildServices();
+        var stored = await _database.CreateAiResultStore().GetAsync(
+            _message.AccountId, _message.Id, AiMessageTask.Summarize, AiLanguage.English, TestContext.Current.CancellationToken);
+
+        stored.Should().BeNull();
+    }
+
+    /// <summary>
+    /// A translation stored with its HTML comes back whole after a restart, the HTML first, with its untranslated count.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_StoredHtml_ReplaysHtmlBeforeText()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(content, Translate);
+        await TranslateAsync(id);
+        await using var restarted = BuildServices();
+
+        var kept = await TranslateAsync(id, restarted);
+
+        _model.Prompts.Should().ContainSingle();
+        kept.Select(p => p.Kind).Should().ContainInOrder(AiOutputKind.Html, AiOutputKind.Text);
+        kept.Single(p => p.Kind == AiOutputKind.Html).Text.Should().Contain("再见");
+    }
+
+    /// <summary>
+    /// A translation by pieces starts with its progress, so a caller knows it before any text arrives.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlMessage_StartsWithProgress()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(content, Translate);
+
+        var parts = await TranslateAsync(id);
+
+        parts[0].Should().Be(new AiOutput(AiOutputKind.Progress, Done: 0, Total: 2));
+    }
+
+    /// <summary>
+    /// A stored answer that cannot be read does not stop the request: the model is asked.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_UnreadableStore_AsksTheModel()
+    {
+        await using var scope = _services.CreateAsyncScope();
+        await using var broken = new ServiceCollection()
+            .AddLogging()
+            .AddApplication()
+            .AddSingleton<IAiSettings>(_settings)
+            .AddSingleton<IAiClientFactory>(_model)
+            .AddSingleton<ISecretStore>(new EmptySecrets())
+            .AddScoped<IMessageRepository>(_ => _database.CreateMessageRepository())
+            .AddScoped<ILabelRepository>(_ => _database.CreateLabelRepository())
+            .AddScoped<IAiResultStore, ThrowingStore>()
+            .BuildServiceProvider();
+        _model.Pieces = ["answer"];
+
+        var parts = await SummarizeAsync(broken);
+
+        parts.Should().Equal(new AiOutput(AiOutputKind.Text, "answer"));
+    }
+
+    /// <summary>
+    /// Seeds a message with an HTML body.
+    /// </summary>
+    /// <returns>The id of the message.</returns>
+    private async Task<Guid> AddHtmlMessageAsync()
+    {
+        var html = MailMessage.Create(
+            _message.AccountId,
+            _message.FolderId,
+            3,
+            "html-subject",
+            "A",
+            "a@example.com",
+            "r",
+            DateTimeOffset.UtcNow,
+            "Hello world Bye",
+            "<table><tr><td>Hello <b class=\"x\">world</b></td></tr></table><p>Bye</p><script>alert(1)</script>");
+        await _database.CreateMessageRepository().AddAsync(html, TestContext.Current.CancellationToken);
+        return html.Id;
+    }
+
+    /// <summary>
+    /// The fake translation of one piece.
+    /// </summary>
+    /// <param name="text">The piece.</param>
+    /// <returns>The translation.</returns>
+    private static string Translate(string text)
+    {
+        return text.Replace("Hello", "你好", StringComparison.Ordinal)
+            .Replace("world", "世界", StringComparison.Ordinal)
+            .Replace("Bye", "再见", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Answers a request for pieces: reads the list out of the content and translates every string.
+    /// </summary>
+    /// <param name="content">The content of the request.</param>
+    /// <param name="translate">The translation of one piece.</param>
+    /// <returns>The JSON list.</returns>
+    private static string MapPieces(string content, Func<string, string> translate)
+    {
+        var list = content[content.IndexOf('[', StringComparison.Ordinal)..(content.LastIndexOf(']') + 1)];
+        var pieces = System.Text.Json.JsonSerializer.Deserialize<string[]>(list)!;
+        return System.Text.Json.JsonSerializer.Serialize(pieces.Select(translate).ToArray());
+    }
+
+    /// <summary>
+    /// Translates a message into Chinese.
+    /// </summary>
+    /// <param name="messageId">The message.</param>
+    /// <returns>The parts of the answer.</returns>
+    private Task<List<AiOutput>> TranslateAsync(Guid messageId)
+    {
+        return TranslateAsync(messageId, _services);
+    }
+
+    /// <summary>
+    /// Translates a message into Chinese through other services.
+    /// </summary>
+    /// <param name="messageId">The message.</param>
+    /// <param name="services">The services.</param>
+    /// <returns>The parts of the answer.</returns>
+    private async Task<List<AiOutput>> TranslateAsync(Guid messageId, IServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var query = new TranslateMessageQuery(_message.AccountId, messageId, AiLanguage.SimplifiedChinese);
+        var parts = new List<AiOutput>();
+        await foreach (var part in scope.ServiceProvider.GetRequiredService<ISender>()
+            .CreateStream(query, TestContext.Current.CancellationToken))
+        {
+            parts.Add(part);
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// A store that always fails.
+    /// </summary>
+    private sealed class ThrowingStore : IAiResultStore
+    {
+        /// <inheritdoc />
+        public Task<AiResult?> GetAsync(
+            Guid accountId, Guid messageId, AiMessageTask task, AiLanguage language, CancellationToken cancellationToken = default)
+        {
+            throw new InvalidOperationException("unreadable");
+        }
+
+        /// <inheritdoc />
+        public Task SaveAsync(
+            Guid accountId, Guid messageId, AiMessageTask task, AiLanguage language, AiResult result, CancellationToken cancellationToken = default)
+        {
+            throw new InvalidOperationException("unwritable");
+        }
     }
 
     /// <summary>
