@@ -166,6 +166,18 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Puts the cursor into the search box and selects its text, as the "Search" menu entry does.
+    /// </summary>
+    public void FocusSearch()
+    {
+        if (SearchBox.IsEffectivelyVisible)
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+        }
+    }
+
+    /// <summary>
     /// Hands the focus to the button that shows the search conditions again, since the focused button is about to leave
     /// with them.
     /// </summary>

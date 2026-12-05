@@ -344,6 +344,165 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies the macOS menu bar has the planned menus and follows the language.
+    /// </summary>
+    [Fact]
+    public async Task MacMenuBar_Created_HasMenusInTheCurrentLanguage()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                await scenario.StartAsync();
+                var focused = false;
+                var opened = new List<string>();
+                var window = new Window();
+                using (var menuBar = new MacMenuBar(
+                    Avalonia.Application.Current!,
+                    scenario.ViewModel,
+                    scenario.Localizer,
+                    scenario.Dialogs,
+                    new AppPaths("/data"),
+                    () => focused = true,
+                    uri =>
+                    {
+                        opened.Add(uri.AbsoluteUri);
+                        return Task.CompletedTask;
+                    },
+                    window))
+                {
+                    static List<string?> Titles(NativeMenu menu) =>
+                        [.. menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).Select(i => i.Header)];
+
+                    static List<NativeMenuItem> Entries(NativeMenu menu, int index) =>
+                        [.. menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).ElementAt(index).Menu!.Items
+                            .OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator)];
+
+                    var windowMenu = menuBar.WindowMenu!;
+
+                    Titles(windowMenu).Should().Equal("文件", "邮件", "显示", "窗口", "帮助");
+                    Entries(windowMenu, 0).Select(i => i.Header).Should().Equal("写邮件", "添加账号…", "通讯录…", "管理标签…", "同步全部账户", "关闭窗口");
+                    Entries(windowMenu, 1).Select(i => i.Header).Should().Equal("回复", "转发", "加星标/取消星标", "标记为未读", "归档", "删除", "AI 分类…");
+                    Entries(windowMenu, 2).Select(i => i.Header).Should().Equal("刷新", "搜索", "搜索条件");
+                    Entries(windowMenu, 3).Select(i => i.Header).Should().Equal("最小化");
+                    Entries(windowMenu, 4).Select(i => i.Header).Should().Equal("项目主页", "反馈问题", "隐私政策", "许可证（MIT）", "打开日志目录", "打开数据目录");
+
+                    // No message is selected, so the entries that act on one are disabled.
+                    Entries(windowMenu, 1)[0].Command!.CanExecute(null).Should().BeFalse();
+
+                    var view = Entries(windowMenu, 2);
+                    view[1].Command!.CanExecute(null).Should().BeTrue();
+                    view[1].Command!.Execute(null);
+                    Dispatcher.UIThread.RunJobs();
+                    focused.Should().BeTrue();
+
+                    var help = Entries(windowMenu, 4);
+                    help[2].Command!.Execute(null);
+                    help[3].Command!.Execute(null);
+                    opened.Should().Equal(
+                        "https://github.com/coldhighsun/Swiftlet/blob/main/PRIVACY.md",
+                        "https://github.com/coldhighsun/Swiftlet/blob/main/LICENSE");
+
+                    var gestures = windowMenu.Items.OfType<NativeMenuItem>()
+                        .SelectMany(m => m.Menu?.Items.OfType<NativeMenuItem>() ?? [m])
+                        .Select(m => m.Gesture)
+                        .Where(g => g is not null)
+                        .Select(g => g!.ToString())
+                        .ToList();
+                    gestures.Should().OnlyHaveUniqueItems();
+
+                    scenario.Localizer.SetPreference("en");
+
+                    Titles(windowMenu).Should().Equal("File", "Message", "View", "Window", "Help");
+                    Entries(windowMenu, 2).Select(i => i.Header).Should().Equal("Refresh", "Search", "Search Conditions");
+                }
+
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the application menu has its entries, enables them only when ready, and follows the language.
+    /// </summary>
+    [Fact]
+    public async Task MacApplicationMenu_Created_HasEntriesThatWaitForTheMainWindow()
+    {
+        await DispatchAsync(
+            () =>
+            {
+                var localizer = new LocalizationManager(System.Globalization.CultureInfo.InvariantCulture, LocalizationManager.SimplifiedChinese);
+                var application = Avalonia.Application.Current!;
+                var previous = NativeMenu.GetMenu(application);
+                var opened = 0;
+                try
+                {
+                    var menu = new MacApplicationMenu(application, localizer, () => opened++);
+                    var items = menu.Menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).ToList();
+
+                    items.Select(i => i.Header).Should().Equal("设置…", "关闭窗口", "最小化");
+                    items[0].Gesture.Should().Be(new KeyGesture(Key.OemComma, KeyModifiers.Meta));
+                    items.Select(i => i.Gesture!.ToString()).Should().OnlyHaveUniqueItems();
+                    NativeMenu.GetMenu(application).Should().BeSameAs(menu.Menu);
+
+                    // The splash screen and the startup window must not be closed or covered by a dialog.
+                    items.Should().OnlyContain(i => !i.Command!.CanExecute(null));
+                    items[0].Command!.Execute(null);
+                    opened.Should().Be(0);
+
+                    menu.IsReady = true;
+
+                    items.Should().OnlyContain(i => i.Command!.CanExecute(null));
+                    items[0].Command!.Execute(null);
+                    opened.Should().Be(1);
+
+                    localizer.SetPreference("en");
+                    items.Select(i => i.Header).Should().Equal("Settings…", "Close Window", "Minimize");
+                }
+                finally
+                {
+                    NativeMenu.SetMenu(application, previous!);
+                }
+
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the search entries are disabled while a page without a search box is shown.
+    /// </summary>
+    [Fact]
+    public async Task MacMenuBar_InfoPageShown_DisablesSearchEntries()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                await scenario.StartAsync();
+                using var menuBar = new MacMenuBar(
+                    Avalonia.Application.Current!,
+                    scenario.ViewModel,
+                    scenario.Localizer,
+                    scenario.Dialogs,
+                    new AppPaths("/data"),
+                    () => { },
+                    _ => Task.CompletedTask,
+                    new Window());
+                var view = menuBar.WindowMenu!.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).ElementAt(2)
+                    .Menu!.Items.OfType<NativeMenuItem>().ToList();
+                var changed = 0;
+                view[1].Command!.CanExecuteChanged += (_, _) => changed++;
+
+                scenario.ViewModel.SelectedNode = scenario.ViewModel.Accounts[0];
+
+                view[1].Command!.CanExecute(null).Should().BeFalse();
+                view[2].Command!.CanExecute(null).Should().BeFalse();
+                changed.Should().BeGreaterThan(0);
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies the icon changes its picture with the unread mail and blinks only in that style.
     /// </summary>
     [Fact]

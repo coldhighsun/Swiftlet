@@ -52,6 +52,38 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+
+        // The application menu has to exist before the framework exports it for the first time; a later one is ignored.
+        if (OperatingSystem.IsMacOS() && services.GetService<ILocalizer>() is { } localizer)
+        {
+            Name = "Swiftlet";
+            _macApplicationMenu = new MacApplicationMenu(this, localizer, () => _ = OpenSettingsFromMenuAsync());
+        }
+    }
+
+    /// <summary>
+    /// The application menu on macOS, which is enabled once the main window has taken over.
+    /// </summary>
+    private MacApplicationMenu? _macApplicationMenu;
+
+    /// <summary>
+    /// Opens the settings window for the application menu and records a failure, since nothing else observes the task.
+    /// </summary>
+    /// <returns>A task that completes when the window has been opened; it never fails.</returns>
+    private async Task OpenSettingsFromMenuAsync()
+    {
+        try
+        {
+            if (services.GetService<IDialogService>() is { } dialogs)
+            {
+                await dialogs.ShowSettingsAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            // The menu entry has nowhere to show an error; the failure is only recorded.
+            services.GetService<ILogger<App>>()?.LogWarning(ex, "The settings window could not be opened from the menu");
+        }
     }
 
     /// <summary>
@@ -258,6 +290,13 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
     private bool ShowMain(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window)
     {
         var hidden = AdoptMain(desktop, window);
+
+        // From now on the splash screen and the startup window are gone, so the application menu may act.
+        if (_macApplicationMenu is not null)
+        {
+            _macApplicationMenu.IsReady = true;
+        }
+
         if (window.DataContext is MainWindowViewModel viewModel)
         {
             // Something chosen in a message window shows in the main window, which may be behind it or in the tray.
@@ -318,6 +357,28 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
             tray.Dispose();
         };
         CloseToTray.Attach(window, () => settings.CloseToTray);
+
+        // The menu bar at the top of the screen exists on macOS only.
+        if (OperatingSystem.IsMacOS())
+        {
+            var menuBar = new MacMenuBar(
+                this,
+                viewModel,
+                services.GetRequiredService<ILocalizer>(),
+                services.GetRequiredService<IDialogService>(),
+                services.GetRequiredService<AppPaths>(),
+                () => window.FocusSearch(),
+                async uri =>
+                {
+                    if (TopLevel.GetTopLevel(window) is { } topLevel)
+                    {
+                        await topLevel.Launcher.LaunchUriAsync(uri);
+                    }
+                },
+                window,
+                services.GetService<ILogger<MacMenuBar>>());
+            desktop.Exit += (_, _) => menuBar.Dispose();
+        }
     }
 
     /// <summary>

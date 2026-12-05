@@ -148,19 +148,34 @@ public sealed partial class AboutViewModel(
     public string VersionText => localizer.Format("About_Version", Version);
 
     /// <summary>
+    /// The shared address behind <see cref="HomePage"/>, also used by the macOS menu bar.
+    /// </summary>
+    internal static readonly Uri HomeUri = new(ProjectAddress);
+
+    /// <summary>
     /// Gets the home page of the project.
     /// </summary>
-    public Uri HomePage { get; } = new(ProjectAddress);
+    public Uri HomePage { get; } = HomeUri;
+
+    /// <summary>
+    /// The shared address behind <see cref="IssuesPage"/>, also used by the macOS menu bar.
+    /// </summary>
+    internal static readonly Uri IssuesUri = new($"{ProjectAddress}/issues");
 
     /// <summary>
     /// Gets the page for reporting problems.
     /// </summary>
-    public Uri IssuesPage { get; } = new($"{ProjectAddress}/issues");
+    public Uri IssuesPage { get; } = IssuesUri;
+
+    /// <summary>
+    /// The shared address behind <see cref="LicensePage"/>, also used by the macOS menu bar.
+    /// </summary>
+    internal static readonly Uri LicenseUri = new($"{ProjectAddress}/blob/main/LICENSE");
 
     /// <summary>
     /// Gets the license of the application.
     /// </summary>
-    public Uri LicensePage { get; } = new($"{ProjectAddress}/blob/main/LICENSE");
+    public Uri LicensePage { get; } = LicenseUri;
 
     /// <summary>
     /// Gets the notices of the third-party components.
@@ -168,9 +183,14 @@ public sealed partial class AboutViewModel(
     public Uri ThirdPartyNoticesPage { get; } = new($"{ProjectAddress}/blob/main/THIRD-PARTY-NOTICES.md");
 
     /// <summary>
+    /// The shared address behind <see cref="PrivacyPage"/>, also used by the macOS menu bar.
+    /// </summary>
+    internal static readonly Uri PrivacyUri = new($"{ProjectAddress}/blob/main/PRIVACY.md");
+
+    /// <summary>
     /// Gets the privacy policy.
     /// </summary>
-    public Uri PrivacyPage { get; } = new($"{ProjectAddress}/blob/main/PRIVACY.md");
+    public Uri PrivacyPage { get; } = PrivacyUri;
 
     /// <summary>
     /// Gets the terms of use.
