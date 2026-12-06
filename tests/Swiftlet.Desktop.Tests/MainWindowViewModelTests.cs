@@ -2961,6 +2961,130 @@ public class MainWindowViewModelTests
     }
 
     /// <summary>
+    /// Verifies the unified inbox has one expanded child per account, showing the account's inbox count.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task Initialize_UnifiedInbox_HasOneChildPerAccountWithInboxUnread()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+
+        var child = scenario.ViewModel.UnifiedInbox.Children.Should().ContainSingle().Subject;
+        child.AccountNode.Should().BeSameAs(scenario.ViewModel.Accounts[0]);
+        child.InboxFolder!.Folder.Id.Should().Be(scenario.Inbox.Id);
+        child.UnreadCount.Should().Be(scenario.ViewModel.Accounts[0].UnreadCount);
+        scenario.ViewModel.UnifiedInbox.IsExpanded.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies selecting the child of an account lists the inbox of that account only.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SelectUnifiedInboxChild_LoadsInboxOfThatAccount()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.UnifiedInbox.Children[0];
+        await scenario.ViewModel.WhenIdleAsync();
+
+        var query = scenario.Dispatcher.Sent<GetMessagesQuery>().Should().ContainSingle().Subject;
+        query.AccountId.Should().Be(scenario.Account.Id);
+        query.FolderId.Should().Be(scenario.Inbox.Id);
+        scenario.ViewModel.Messages.Should().HaveCount(2);
+    }
+
+    /// <summary>
+    /// Verifies a search from the child of an account is limited to that account and offers no folder scope.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task SelectUnifiedInboxChild_SearchScopeIsThatAccount()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.UnifiedInbox.Children[0];
+        await scenario.ViewModel.WhenIdleAsync();
+
+        scenario.ViewModel.Filter.CanSearchAccount.Should().BeTrue();
+        scenario.ViewModel.Filter.CanSearchFolder.Should().BeFalse();
+        scenario.ViewModel.Filter.BuildCriteria("x", scenario.ViewModel.SelectedNode, TimeZoneInfo.Utc)
+            .AccountId.Should().Be(scenario.Account.Id);
+    }
+
+    /// <summary>
+    /// Verifies the child of a removed account disappears and a selection on it falls back to the unified inbox.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task Reload_AccountRemoved_DropsChildAndClearsSelection()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.UnifiedInbox.Children[0];
+        await scenario.ViewModel.WhenIdleAsync();
+        scenario.HasAccount = false;
+
+        await scenario.ViewModel.RefreshAsync();
+
+        scenario.ViewModel.UnifiedInbox.Children.Should().BeEmpty();
+        scenario.ViewModel.SelectedNode.Should().BeNull();
+    }
+
+    /// <summary>
+    /// Verifies removing one of two accounts drops its child and selects the unified inbox when its child was selected.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task Reload_SelectedChildAccountRemoved_FallsBackToUnifiedInbox()
+    {
+        var scenario = new Scenario();
+        var second = TestData.Account("second@example.com");
+        var accounts = new List<MailAccount> { scenario.Account, second };
+        scenario.Dispatcher.On<GetAccountsQuery>(_ => accounts.ToList());
+        await scenario.StartAsync();
+        scenario.ViewModel.UnifiedInbox.Children.Should().HaveCount(2);
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.UnifiedInbox.Children[1];
+        await scenario.ViewModel.WhenIdleAsync();
+        accounts.Remove(second);
+
+        await scenario.ViewModel.RefreshAsync();
+
+        scenario.ViewModel.UnifiedInbox.Children.Select(c => c.Account.Id).Should().Equal(scenario.Account.Id);
+        scenario.ViewModel.SelectedNode.Should().BeSameAs(scenario.ViewModel.UnifiedInbox);
+    }
+
+    /// <summary>
+    /// Verifies a rebuilt folder list keeps a selected child and its list, and keeps a shown search instead of dropping it.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task Reload_FoldersRebuiltWhileChildSelected_KeepsChildAndSearch()
+    {
+        var scenario = new Scenario();
+        var folders = new List<MailFolder> { scenario.Sent, scenario.Inbox };
+        scenario.Dispatcher.On<GetFoldersQuery>(q => q.AccountId == scenario.Account.Id ? folders.ToList() : []);
+        await scenario.StartAsync();
+        var child = scenario.ViewModel.UnifiedInbox.Children[0];
+        scenario.ViewModel.SelectedNode = child;
+        await scenario.ViewModel.WhenIdleAsync();
+        scenario.ViewModel.SearchText = "Hello 1";
+        await scenario.ViewModel.SearchCommand.ExecuteAsync(null);
+        scenario.ViewModel.Messages.Should().ContainSingle();
+        folders.Add(TestData.Folder(scenario.Account, "Archive", FolderRole.Archive));
+
+        await scenario.ViewModel.RefreshAsync();
+
+        scenario.ViewModel.SelectedNode.Should().BeSameAs(child);
+        scenario.ViewModel.SearchText.Should().Be("Hello 1");
+        scenario.ViewModel.Messages.Should().ContainSingle();
+        child.InboxFolder!.Folder.Id.Should().Be(scenario.Inbox.Id);
+    }
+
+    /// <summary>
     /// Verifies selecting a label loads the messages carrying it.
     /// </summary>
     [Fact]

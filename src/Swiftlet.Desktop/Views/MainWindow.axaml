@@ -200,7 +200,7 @@
                   </DockPanel>
                 </Grid>
               </TreeDataTemplate>
-              <DataTemplate DataType="main:UnifiedInboxNodeViewModel">
+              <TreeDataTemplate DataType="main:UnifiedInboxNodeViewModel" ItemsSource="{Binding Children}">
                 <Grid Classes="node" ColumnDefinitions="Auto,*">
                   <PathIcon Data="{StaticResource Icon.AllInboxes}" />
                   <!-- The badge is measured first, so it follows the name and stays visible when the name is trimmed. -->
@@ -208,6 +208,20 @@
                     <TextBlock DockPanel.Dock="Right" Classes="caption badge" ctl:Entrance.Effect="Pop" Text="{Binding UnreadText}" IsVisible="{Binding HasUnread}"
                                Margin="8,0,0,0" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding Name}" Classes.unread="{Binding HasUnread}" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                </Grid>
+              </TreeDataTemplate>
+              <DataTemplate DataType="main:UnifiedInboxAccountNodeViewModel">
+                <Grid Classes="node" ColumnDefinitions="Auto,*" Background="Transparent" ToolTip.Tip="{Binding Account.EmailAddress}">
+                  <Border Width="22" Height="22" CornerRadius="11" Background="{Binding AccountNode.AvatarBrush}">
+                    <TextBlock Text="{Binding AccountNode.Initial}" Foreground="White" FontSize="12" HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+                  </Border>
+                  <DockPanel Grid.Column="1" HorizontalAlignment="Left">
+                    <TextBlock DockPanel.Dock="Right" Classes="caption badge" ctl:Entrance.Effect="Pop" Text="{Binding UnreadText}" IsVisible="{Binding HasUnread}"
+                               Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding AccountNode.DisplayName}" Classes.unread="{Binding HasUnread}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
                   </DockPanel>
                 </Grid>
               </DataTemplate>
