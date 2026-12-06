@@ -5481,9 +5481,10 @@ public class UiSmokeTests
 
                 var badges = window.GetVisualDescendants().OfType<TextBlock>()
                     .Where(t => t.Classes.Contains("badge") && t.IsEffectivelyVisible).ToList();
-                badges.Select(t => t.Text).Should().Equal("2", "2", "2");
+                badges.Select(t => t.Text).Should().Equal("2", "2", "2", "2");
                 badges.Select(t => t.DataContext).Should().Contain(scenario.ViewModel.UnifiedInbox)
-                    .And.Contain(scenario.ViewModel.Accounts[0]);
+                    .And.Contain(scenario.ViewModel.Accounts[0])
+                    .And.Contain(scenario.ViewModel.UnifiedInbox.Children[0]);
                 window.Close();
             },
             TestContext.Current.CancellationToken);
@@ -5505,7 +5506,7 @@ public class UiSmokeTests
                 var account = scenario.ViewModel.Accounts[0];
                 var inbox = account.Folders.Single(f => f.Folder.Id == scenario.Inbox.Id);
                 var sent = account.Folders.Single(f => f.Folder.Id == scenario.Sent.Id);
-                object[] unreadRows = [scenario.ViewModel.UnifiedInbox, account, inbox];
+                object[] unreadRows = [scenario.ViewModel.UnifiedInbox, scenario.ViewModel.UnifiedInbox.Children[0], account, inbox];
 
                 foreach (var row in unreadRows)
                 {
@@ -5521,6 +5522,7 @@ public class UiSmokeTests
 
                 inbox.UnreadCount = 0;
                 account.UnreadCount = 0;
+                scenario.ViewModel.UnifiedInbox.Children[0].UnreadCount = 0;
                 scenario.ViewModel.UnifiedInbox.UnreadCount = 0;
                 Snapshot(window, "main-window-unread-read");
 
@@ -5556,7 +5558,7 @@ public class UiSmokeTests
                     Snapshot(window, $"main-window-unread-{width}");
 
                     var badges = VisibleBadges(window);
-                    badges.Should().HaveCount(3);
+                    badges.Should().HaveCount(4);
                     foreach (var badge in badges)
                     {
                         var name = ((Panel)badge.Parent!).Children.OfType<TextBlock>().Single(t => t != badge);

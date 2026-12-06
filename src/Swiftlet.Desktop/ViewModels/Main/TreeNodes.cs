@@ -284,6 +284,17 @@ public sealed partial class UnifiedInboxNodeViewModel(ILocalizer localizer) : Ob
     public bool HasUnread => UnreadCount > 0;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the node is expanded in the tree; kept in memory only.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsExpanded { get; set; } = true;
+
+    /// <summary>
+    /// Gets the per-account nodes shown below this node, in the order of the accounts.
+    /// </summary>
+    public ObservableCollection<UnifiedInboxAccountNodeViewModel> Children { get; } = [];
+
+    /// <summary>
     /// Gets the text shown in the tree.
     /// </summary>
     public string Name => localizer["Folder_UnifiedInbox"];
@@ -295,6 +306,47 @@ public sealed partial class UnifiedInboxNodeViewModel(ILocalizer localizer) : Ob
     {
         OnPropertyChanged(nameof(Name));
     }
+}
+
+/// <summary>
+/// A node below the unified inbox that lists the inbox of a single account.
+/// </summary>
+/// <param name="account">The account node this node stands for.</param>
+public sealed partial class UnifiedInboxAccountNodeViewModel(AccountNodeViewModel account) : ObservableObject
+{
+    /// <summary>
+    /// Gets the account node this node stands for.
+    /// </summary>
+    public AccountNodeViewModel AccountNode { get; } = account;
+
+    /// <summary>
+    /// Gets the account.
+    /// </summary>
+    public MailAccount Account => AccountNode.Account;
+
+    /// <summary>
+    /// Gets the inbox folder node of the account, or <see langword="null"/> while no inbox is cached.
+    /// It is looked up every time, because a reload replaces the folder nodes.
+    /// </summary>
+    public FolderNodeViewModel? InboxFolder => AccountNode.Folders.FirstOrDefault(f => f.Folder.Role == FolderRole.Inbox);
+
+    /// <summary>
+    /// Gets or sets the number of unread messages downloaded into the account's inbox.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UnreadText))]
+    [NotifyPropertyChangedFor(nameof(HasUnread))]
+    public partial int UnreadCount { get; set; }
+
+    /// <summary>
+    /// Gets the badge text.
+    /// </summary>
+    public string UnreadText => UnreadBadge.Format(UnreadCount);
+
+    /// <summary>
+    /// Gets a value indicating whether the badge is shown.
+    /// </summary>
+    public bool HasUnread => UnreadCount > 0;
 }
 
 /// <summary>

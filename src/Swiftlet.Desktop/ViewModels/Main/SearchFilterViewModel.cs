@@ -199,7 +199,7 @@ public sealed partial class SearchFilterViewModel : ObservableObject
         HasAttachments = false;
         UnreadOnly = false;
         FlaggedOnly = false;
-        CanSearchAccount = node is FolderNodeViewModel or AccountNodeViewModel;
+        CanSearchAccount = node is FolderNodeViewModel or AccountNodeViewModel or UnifiedInboxAccountNodeViewModel;
         CanSearchFolder = node is FolderNodeViewModel;
         ScopeIndex = (int)DefaultScope;
     }
@@ -219,7 +219,7 @@ public sealed partial class SearchFilterViewModel : ObservableObject
         var folder = node as FolderNodeViewModel;
         var accountId = scope == SearchScope.AllAccounts
             ? null
-            : folder?.Account.Id ?? (node as AccountNodeViewModel)?.Account.Id;
+            : folder?.Account.Id ?? (node as AccountNodeViewModel)?.Account.Id ?? (node as UnifiedInboxAccountNodeViewModel)?.Account.Id;
         return new MessageSearchCriteria
         {
             Text = text.Trim(),

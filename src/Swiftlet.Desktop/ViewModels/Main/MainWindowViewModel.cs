@@ -2323,6 +2323,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             CheckFolderIfDue(folder.Folder);
         }
+        else if (value is UnifiedInboxAccountNodeViewModel { InboxFolder: { } inbox })
+        {
+            CheckFolderIfDue(inbox.Folder);
+        }
     }
 
     /// <summary>
@@ -2806,6 +2810,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             // Drop the node first so a selection inside it can be repaired below.
             Accounts.Remove(gone);
             TreeRoots.Remove(gone);
+            if (UnifiedInbox.Children.FirstOrDefault(c => c.AccountNode == gone) is { } goneChild)
+            {
+                UnifiedInbox.Children.Remove(goneChild);
+            }
+
             if (ScopeAccountId(SelectedNode) == gone.Account.Id)
             {
                 SelectedNode = null;
@@ -2828,6 +2837,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 node.ExpandedChanged += OnAccountExpandedChangedAsync;
                 TreeRoots.Insert(1 + Accounts.Count, node);
                 Accounts.Add(node);
+                UnifiedInbox.Children.Add(new UnifiedInboxAccountNodeViewModel(node));
             }
             else
             {
@@ -2867,6 +2877,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (selectedFolderId is { } id)
             {
                 SelectedNode = nodes.FirstOrDefault(f => f.Folder.Id == id);
+            }
+            else if (SelectedNode is UnifiedInboxAccountNodeViewModel { } selectedChild && selectedChild.AccountNode == node)
+            {
+                // The child lists the inbox it finds in the folders, which were just replaced. A shown search is
+                // reloaded as a search and the loaded pages are kept, so the search box and the list stay in step.
+                await ReloadViewAsync();
             }
         }
 
@@ -2912,6 +2928,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Moves a per-account node below the unified inbox in step with its account node.
+    /// </summary>
+    /// <param name="oldIndex">The old position among the accounts.</param>
+    /// <param name="newIndex">The new position among the accounts.</param>
+    private void MoveInboxChild(int oldIndex, int newIndex)
+    {
+        if (oldIndex < UnifiedInbox.Children.Count && newIndex < UnifiedInbox.Children.Count)
+        {
+            UnifiedInbox.Children.Move(oldIndex, newIndex);
+        }
+    }
+
+    /// <summary>
     /// Moves the account nodes into the order the database returned, so a reload never undoes a reordering.
     /// </summary>
     private void ApplyStoredAccountOrder()
@@ -2927,6 +2956,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             Accounts.Move(current, target);
             TreeRoots.Move(1 + current, 1 + target);
+            MoveInboxChild(current, target);
         }
 
         // Moving a container can clear the tree's selection; the selected node itself did not change.
@@ -2961,6 +2991,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var selected = SelectedNode;
         Accounts.Move(oldIndex, newIndex);
         TreeRoots.Move(1 + oldIndex, 1 + newIndex);
+        MoveInboxChild(oldIndex, newIndex);
         if (!ReferenceEquals(SelectedNode, selected))
         {
             SelectedNode = selected;
@@ -3503,6 +3534,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 .Sum(f => f.UnreadCount);
         }
 
+        foreach (var child in UnifiedInbox.Children)
+        {
+            child.UnreadCount = child.AccountNode.UnreadCount;
+        }
+
         UnifiedInbox.UnreadCount = Accounts.Sum(a => a.UnreadCount);
 
         // Raised even when the total is unchanged, because the counts of the single accounts may differ.
@@ -3632,7 +3668,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             LocalDraftsPage = null;
         }
 
-        if (node is not (FolderNodeViewModel or UnifiedInboxNodeViewModel or LabelNodeViewModel))
+        if (node is not (FolderNodeViewModel or UnifiedInboxNodeViewModel or UnifiedInboxAccountNodeViewModel or LabelNodeViewModel))
         {
             _hasMore = false;
             ReplaceMessages([]);
@@ -3795,6 +3831,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return node switch
         {
             UnifiedInboxNodeViewModel => await _dispatcher.SendAsync(new GetUnifiedInboxQuery(skip, take), cancellationToken),
+            UnifiedInboxAccountNodeViewModel { InboxFolder: { } inbox } => await _dispatcher.SendAsync(new GetMessagesQuery(inbox.Folder.AccountId, inbox.Folder.Id, skip, take), cancellationToken),
             LabelNodeViewModel label => await _dispatcher.SendAsync(new GetMessagesByLabelQuery(label.Label.Id, skip, take), cancellationToken),
             FolderNodeViewModel folder => await _dispatcher.SendAsync(new GetMessagesQuery(folder.Folder.AccountId, folder.Folder.Id, skip, take), cancellationToken),
             _ => [],
@@ -3940,6 +3977,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             FolderNodeViewModel folder => folder.Account.Id,
             AccountNodeViewModel account => account.Account.Id,
+            UnifiedInboxAccountNodeViewModel child => child.Account.Id,
             _ => null,
         };
     }
@@ -3954,6 +3992,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             FolderNodeViewModel selected => (selected.Account.EmailAddress, selected.Folder.FullName),
             AccountNodeViewModel selected => (selected.Account.EmailAddress, null),
+            UnifiedInboxAccountNodeViewModel selected => (selected.Account.EmailAddress, selected.InboxFolder?.Folder.FullName),
             _ => (null, (string?)null),
         };
         var target = node switch
@@ -3961,6 +4000,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             FolderNodeViewModel => "folder",
             AccountNodeViewModel => "account",
             UnifiedInboxNodeViewModel => "all inboxes",
+            UnifiedInboxAccountNodeViewModel => "account inbox",
             LabelNodeViewModel selected => $"label {selected.Label.Name}",
             _ => "nothing",
         };

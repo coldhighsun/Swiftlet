@@ -69,7 +69,13 @@ public static class LabelTreeBehavior
     /// <param name="item">The tree item.</param>
     private static void Apply(TreeViewItem item)
     {
-        if (item.DataContext is LabelTreeNode)
+        if (item.DataContext is UnifiedInboxNodeViewModel)
+        {
+            item.Bind(
+                TreeViewItem.IsExpandedProperty,
+                new Binding(nameof(UnifiedInboxNodeViewModel.IsExpanded)) { Mode = BindingMode.TwoWay });
+        }
+        else if (item.DataContext is LabelTreeNode)
         {
             item.Bind(
                 TreeViewItem.IsExpandedProperty,

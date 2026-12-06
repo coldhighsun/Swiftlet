@@ -47,6 +47,7 @@ public class AccountOrderTests
         scenario.ViewModel.TreeRoots.OfType<AccountNodeViewModel>().Select(n => n.Account.Id).Should().Equal(second.Id, scenario.Account.Id);
         scenario.ViewModel.TreeRoots[0].Should().BeSameAs(scenario.ViewModel.UnifiedInbox);
         scenario.ViewModel.SelectedNode.Should().BeSameAs(first);
+        scenario.ViewModel.UnifiedInbox.Children.Select(n => n.Account.Id).Should().Equal(second.Id, scenario.Account.Id);
         scenario.Dispatcher.Sent<ReorderAccountsCommand>().Should().ContainSingle()
             .Which.AccountIds.Should().Equal(second.Id, scenario.Account.Id);
     }
@@ -100,6 +101,7 @@ public class AccountOrderTests
         scenario.ViewModel.Accounts.Select(n => n.Account.Id).Should().Equal(second.Id, scenario.Account.Id);
         scenario.ViewModel.TreeRoots.OfType<AccountNodeViewModel>().Select(n => n.Account.Id).Should().Equal(second.Id, scenario.Account.Id);
         scenario.ViewModel.TreeRoots[0].Should().BeSameAs(scenario.ViewModel.UnifiedInbox);
+        scenario.ViewModel.UnifiedInbox.Children.Select(n => n.Account.Id).Should().Equal(second.Id, scenario.Account.Id);
     }
 
     /// <summary>
