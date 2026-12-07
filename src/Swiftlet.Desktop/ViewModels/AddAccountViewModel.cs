@@ -62,6 +62,11 @@ public sealed partial class AddAccountViewModel : ObservableObject
     private bool _advancedOpenedAutomatically;
 
     /// <summary>
+    /// The preset whose servers were filled in last, until the address stops matching a provider.
+    /// </summary>
+    private ProviderPreset? _filledPreset;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="AddAccountViewModel"/> class.
     /// </summary>
     /// <param name="dispatcher">The request dispatcher.</param>
@@ -325,7 +330,7 @@ public sealed partial class AddAccountViewModel : ObservableObject
         {
             _signInCancellation = null;
             IsBusy = false;
-            ProviderHint = string.Empty;
+            ProviderHint = HintForEmail();
         }
     }
 
@@ -352,7 +357,17 @@ public sealed partial class AddAccountViewModel : ObservableObject
         && Email.Contains('@', StringComparison.Ordinal)
         && !string.IsNullOrEmpty(Password)
         && !string.IsNullOrWhiteSpace(ImapHost)
-        && !string.IsNullOrWhiteSpace(SmtpHost);
+        && !string.IsNullOrWhiteSpace(SmtpHost)
+        && !NeedsMicrosoftSignIn;
+
+    /// <summary>
+    /// Gets a value indicating whether the entered address and server only accept the Microsoft sign-in. A server
+    /// typed by hand is left to the user.
+    /// </summary>
+    private bool NeedsMicrosoftSignIn =>
+        ProviderPresets.TryGet(Email, out var preset)
+        && preset.RequiresMicrosoftSignIn
+        && UsesImapHost(preset.Imap.Host);
 
     /// <summary>
     /// Determines whether the entered IMAP server is the given host.
@@ -394,9 +409,8 @@ public sealed partial class AddAccountViewModel : ObservableObject
             SmtpHost = preset.Smtp.Host;
             SmtpPort = preset.Smtp.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
             SmtpUseSsl = preset.Smtp.UseSsl;
-            ProviderHint = preset.RequiresAppPassword
-                ? _localizer.Format("AddAccount_HintAppPassword", preset.Name)
-                : preset.Name;
+            _filledPreset = preset;
+            ProviderHint = HintForEmail();
             if (_advancedOpenedAutomatically)
             {
                 ShowAdvanced = false;
@@ -406,18 +420,62 @@ public sealed partial class AddAccountViewModel : ObservableObject
             return;
         }
 
-        var domainLooksComplete = Email.Contains('@', StringComparison.Ordinal) && Email[(Email.IndexOf('@', StringComparison.Ordinal) + 1)..].Contains('.', StringComparison.Ordinal);
-        if (!domainLooksComplete)
-        {
-            ProviderHint = string.Empty;
-            return;
-        }
-
-        ProviderHint = _localizer["AddAccount_HintUnknown"];
-        if (!ShowAdvanced)
+        ClearFilledServers();
+        ProviderHint = HintForEmail();
+        if (ProviderHint.Length > 0 && !ShowAdvanced)
         {
             ShowAdvanced = true;
             _advancedOpenedAutomatically = true;
         }
+    }
+
+    /// <summary>
+    /// Takes back the servers of a preset that no longer matches, for example <c>mail.com</c> on the way to typing
+    /// <c>mail.company.com</c>, so the password is never sent to another provider. A server the user changed stays.
+    /// </summary>
+    private void ClearFilledServers()
+    {
+        if (_filledPreset is not { } filled)
+        {
+            return;
+        }
+
+        _filledPreset = null;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        if (ImapHost == filled.Imap.Host && ImapPort == filled.Imap.Port.ToString(culture) && ImapUseSsl == filled.Imap.UseSsl)
+        {
+            ImapHost = string.Empty;
+            ImapPort = "993";
+            ImapUseSsl = true;
+        }
+
+        if (SmtpHost == filled.Smtp.Host && SmtpPort == filled.Smtp.Port.ToString(culture) && SmtpUseSsl == filled.Smtp.UseSsl)
+        {
+            SmtpHost = string.Empty;
+            SmtpPort = "465";
+            SmtpUseSsl = true;
+        }
+    }
+
+    /// <summary>
+    /// Describes the provider of the entered email address.
+    /// </summary>
+    /// <returns>The hint; empty while the domain is incomplete.</returns>
+    private string HintForEmail()
+    {
+        if (ProviderPresets.TryGet(Email, out var preset))
+        {
+            return preset switch
+            {
+                { RequiresMicrosoftSignIn: true } => _localizer.Format("AddAccount_HintMicrosoftSignIn", preset.Name),
+                { RequiresAppPassword: true } => _localizer.Format("AddAccount_HintAppPassword", preset.Name),
+                _ => preset.Name,
+            };
+        }
+
+        var at = Email.IndexOf('@', StringComparison.Ordinal);
+        return at >= 0 && Email[(at + 1)..].Contains('.', StringComparison.Ordinal)
+            ? _localizer["AddAccount_HintUnknown"]
+            : string.Empty;
     }
 }

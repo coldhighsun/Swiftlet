@@ -183,6 +183,7 @@
   <data name="AddAccount_Add" xml:space="preserve"><value>新增</value></data>
   <data name="AddAccount_PortMustBeNumber" xml:space="preserve"><value>埠必須是數字</value></data>
   <data name="AddAccount_HintAppPassword" xml:space="preserve"><value>{0}：請使用應用專用密碼或授權碼，而不是登入密碼。</value></data>
+  <data name="AddAccount_HintMicrosoftSignIn" xml:space="preserve"><value>{0}：已不支援密碼登入，請使用上方的「使用 Microsoft 登入」。</value></data>
   <data name="AddAccount_CreateGmailAppPassword" xml:space="preserve"><value>生成 Gmail 應用專用密碼（需先開啟兩步驗證）</value></data>
   <data name="AddAccount_CreateICloudAppPassword" xml:space="preserve"><value>生成 iCloud App 專用密碼（需先開啟雙重認證）</value></data>
   <data name="AddAccount_SignInGoogle" xml:space="preserve"><value>使用 Google 登入</value></data>
