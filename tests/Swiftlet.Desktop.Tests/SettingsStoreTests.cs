@@ -278,6 +278,21 @@ public class SettingsStoreTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies the unified inbox is unfolded by default, and folding it survives a later save and a restart.
+    /// </summary>
+    [Fact]
+    public void SetUnifiedInboxCollapsed_FoldedThenOtherSave_IsKeptAfterRestart()
+    {
+        var store = new AppSettings(StorePath);
+        store.IsUnifiedInboxCollapsed.Should().BeFalse();
+
+        store.SetUnifiedInboxCollapsed(true);
+        store.SetCloseToTray(false);
+
+        new AppSettings(StorePath).IsUnifiedInboxCollapsed.Should().BeTrue();
+    }
+
+    /// <summary>
     /// Verifies the tray style defaults to the dot, is saved and announced.
     /// </summary>
     [Fact]

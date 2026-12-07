@@ -284,7 +284,7 @@ public sealed partial class UnifiedInboxNodeViewModel(ILocalizer localizer) : Ob
     public bool HasUnread => UnreadCount > 0;
 
     /// <summary>
-    /// Gets or sets a value indicating whether the node is expanded in the tree; kept in memory only.
+    /// Gets or sets a value indicating whether the node is expanded in the tree; the main view model saves it.
     /// </summary>
     [ObservableProperty]
     public partial bool IsExpanded { get; set; } = true;

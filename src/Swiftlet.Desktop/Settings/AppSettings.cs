@@ -229,7 +229,7 @@ public interface IAppSettings : ISyncSettings
 /// <summary>
 /// Stores the language preference and the user settings in one small JSON file.
 /// </summary>
-public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSettings, ILabelTreeState
+public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSettings, ISidebarTreeState
 {
     /// <summary>
     /// How the AI settings are stored: the provider by name, so the file stays readable and reordering is harmless.
@@ -383,12 +383,18 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
         _updateCheckState = ReadUpdateCheckState(file.UpdateCheck);
         _ai = ReadAi(file.Ai);
         _collapsedLabelGroups = ReadPathSet(file.CollapsedLabelGroups);
+        _isUnifiedInboxCollapsed = file.UnifiedInboxCollapsed ?? false;
     }
 
     /// <summary>
     /// The paths of the folded label groups; replaced as a whole, never changed in place.
     /// </summary>
     private volatile IReadOnlySet<string> _collapsedLabelGroups = new HashSet<string>();
+
+    /// <summary>
+    /// Whether the unified inbox is folded in the sidebar tree.
+    /// </summary>
+    private volatile bool _isUnifiedInboxCollapsed;
 
     /// <summary>
     /// Reads a stored list of strings; anything else gives an empty set, so a damaged value does not discard the file.
@@ -432,6 +438,24 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
         }
     }
 
+    /// <inheritdoc />
+    public bool IsUnifiedInboxCollapsed => _isUnifiedInboxCollapsed;
+
+    /// <inheritdoc />
+    public void SetUnifiedInboxCollapsed(bool collapsed)
+    {
+        lock (_gate)
+        {
+            if (collapsed == _isUnifiedInboxCollapsed)
+            {
+                return;
+            }
+
+            Write(Snapshot() with { UnifiedInboxCollapsed = collapsed });
+            _isUnifiedInboxCollapsed = collapsed;
+        }
+    }
+
     /// <summary>
     /// The shape of the settings file; a missing member keeps its default so older files still load.
     /// </summary>
@@ -456,6 +480,7 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     /// <param name="MailFollowsTheme">Whether HTML mail is drawn dark while the application theme is dark.</param>
     /// <param name="LogLevel">How much is written to the log; raw JSON for the same reason as the theme.</param>
     /// <param name="ConfirmBeforeDelete">Whether moving messages to Trash asks for confirmation.</param>
+    /// <param name="UnifiedInboxCollapsed">Whether the unified inbox is folded in the sidebar tree.</param>
     private sealed record SettingsFile(
         string? Language,
         bool? SyncServerDeletions,
@@ -477,7 +502,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
         JsonElement? CollapsedLabelGroups = null,
         bool? MailFollowsTheme = null,
         JsonElement? LogLevel = null,
-        bool? ConfirmBeforeDelete = null);
+        bool? ConfirmBeforeDelete = null,
+        bool? UnifiedInboxCollapsed = null);
 
     /// <inheritdoc />
     public bool RemoveServerDeletedMessages => _removeServerDeletedMessages;
@@ -827,7 +853,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
             JsonSerializer.SerializeToElement(_collapsedLabelGroups.Order(StringComparer.Ordinal)),
             _mailFollowsTheme,
             JsonSerializer.SerializeToElement(_logLevel),
-            _confirmBeforeDelete);
+            _confirmBeforeDelete,
+            _isUnifiedInboxCollapsed);
     }
 
     /// <summary>

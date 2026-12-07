@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -137,9 +138,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private LabelSectionNodeViewModel? _labelSection;
 
     /// <summary>
-    /// Remembers the folded groups of the label tree; <see langword="null"/> when nothing is remembered.
+    /// Remembers the folded parts of the sidebar tree; <see langword="null"/> when nothing is remembered.
     /// </summary>
-    private readonly ILabelTreeState? _labelTreeState;
+    private readonly ISidebarTreeState? _sidebarTreeState;
 
     /// <summary>
     /// Incremented for every message list load so slower, outdated loads can be discarded.
@@ -277,7 +278,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="contacts">The address book names are taken from; optional.</param>
     /// <param name="aiAssist">The AI panel of the reading pane; optional.</param>
     /// <param name="colorMode">The theme HTML bodies follow; optional, light without one.</param>
-    /// <param name="labelTreeState">Where the folded groups of the label tree are remembered; optional, nothing is remembered without one.</param>
+    /// <param name="sidebarTreeState">Where the folded parts of the sidebar tree are remembered; optional, nothing is remembered without one.</param>
     /// <param name="settings">The user settings; optional, every deletion is confirmed without them.</param>
     public MainWindowViewModel(
         IRequestDispatcher dispatcher,
@@ -291,11 +292,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IContactDirectory? contacts = null,
         AiAssistViewModel? aiAssist = null,
         IColorModeSource? colorMode = null,
-        ILabelTreeState? labelTreeState = null,
+        ISidebarTreeState? sidebarTreeState = null,
         IAppSettings? settings = null)
     {
         _settings = settings;
-        _labelTreeState = labelTreeState;
+        _sidebarTreeState = sidebarTreeState;
         AiAssist = aiAssist;
         _colorMode = colorMode;
         _colorMode?.Changed += OnColorModeChanged;
@@ -317,7 +318,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _labelEditor = new LabelEditor(dispatcher, dialogs, localizer, _logger);
         SearchText = string.Empty;
         StatusText = string.Empty;
-        UnifiedInbox = new UnifiedInboxNodeViewModel(localizer);
+        UnifiedInbox = new UnifiedInboxNodeViewModel(localizer)
+        {
+            IsExpanded = _sidebarTreeState?.IsUnifiedInboxCollapsed != true,
+        };
+
+        // Subscribed after the stored state is applied, so loading it does not write it back.
+        UnifiedInbox.PropertyChanged += OnUnifiedInboxPropertyChanged;
         TreeRoots.Add(UnifiedInbox);
         LocalDraftsNode = new LocalDraftsNodeViewModel(localizer);
         dialogs.ComposeClosed += OnComposeClosed;
@@ -3592,7 +3599,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         // The section stays without labels: its menu opens the label manager, and with no child the tree draws no arrow.
-        var section = LabelTreeBuilder.Build(labels, _localizer["Labels_TreeHeader"], _labelTreeState?.CollapsedLabelGroups ?? new HashSet<string>());
+        var section = LabelTreeBuilder.Build(labels, _localizer["Labels_TreeHeader"], _sidebarTreeState?.CollapsedLabelGroups ?? new HashSet<string>());
         SubscribeLabelExpansion(section);
         _labelSection = section;
 
@@ -3619,6 +3626,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Remembers that the user folded or unfolded the unified inbox.
+    /// </summary>
+    /// <param name="sender">The node.</param>
+    /// <param name="e">The changed property.</param>
+    private void OnUnifiedInboxPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(UnifiedInboxNodeViewModel.IsExpanded) || _sidebarTreeState is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _sidebarTreeState.SetUnifiedInboxCollapsed(!UnifiedInbox.IsExpanded);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A fold state that cannot be saved is a nuisance, not an error to show.
+            _logger.LogWarning(ex, "Could not save the folded state of the unified inbox.");
+        }
+    }
+
+    /// <summary>
     /// Makes every node of a label tree save its folded state when the user changes it.
     /// </summary>
     /// <param name="node">The node to start at.</param>
@@ -3638,14 +3668,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="e">The event arguments.</param>
     private void OnLabelNodeExpandedChanged(object? sender, EventArgs e)
     {
-        if (sender is not LabelTreeNode node || _labelTreeState is null)
+        if (sender is not LabelTreeNode node || _sidebarTreeState is null)
         {
             return;
         }
 
         try
         {
-            _labelTreeState.SetLabelGroupCollapsed(node.Path, !node.IsExpanded);
+            _sidebarTreeState.SetLabelGroupCollapsed(node.Path, !node.IsExpanded);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

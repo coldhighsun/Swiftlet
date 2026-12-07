@@ -1341,9 +1341,9 @@ internal sealed class FakeDatabaseProtection : IDatabaseProtection
 }
 
 /// <summary>
-/// In-memory fold state of the label tree.
+/// In-memory fold state of the sidebar tree.
 /// </summary>
-internal sealed class FakeLabelTreeState : Swiftlet.Desktop.Settings.ILabelTreeState
+internal sealed class FakeSidebarTreeState : Swiftlet.Desktop.Settings.ISidebarTreeState
 {
     /// <summary>
     /// The folded paths.
@@ -1364,5 +1364,20 @@ internal sealed class FakeLabelTreeState : Swiftlet.Desktop.Settings.ILabelTreeS
         {
             _collapsed.Remove(path);
         }
+    }
+
+    /// <inheritdoc />
+    public bool IsUnifiedInboxCollapsed { get; set; }
+
+    /// <summary>
+    /// Gets how many times the unified inbox state was saved.
+    /// </summary>
+    public int UnifiedInboxSaves { get; private set; }
+
+    /// <inheritdoc />
+    public void SetUnifiedInboxCollapsed(bool collapsed)
+    {
+        UnifiedInboxSaves++;
+        IsUnifiedInboxCollapsed = collapsed;
     }
 }

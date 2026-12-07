@@ -26,7 +26,7 @@ public static class SettingsServiceCollectionExtensions
         services.AddSingleton<ISyncSettings>(settings);
         services.AddSingleton<IAppSettings>(settings);
         services.AddSingleton<IAiSettings>(settings);
-        services.AddSingleton<ILabelTreeState>(settings);
+        services.AddSingleton<ISidebarTreeState>(settings);
         return settings;
     }
 }

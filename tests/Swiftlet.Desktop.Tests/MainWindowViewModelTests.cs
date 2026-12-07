@@ -35,8 +35,10 @@ public class MainWindowViewModelTests
         /// <param name="hasAccount">Whether the account exists from the start.</param>
         /// <param name="withAi">Whether the AI panel exists, with AI switched on and set up.</param>
         /// <param name="colorModeSource">The source the message bodies follow instead of <see cref="ColorMode"/>; optional.</param>
-        public Scenario(bool hasAccount = true, bool withAi = false, IColorModeSource? colorModeSource = null)
+        /// <param name="unifiedInboxCollapsed">Whether the unified inbox was left folded in an earlier run.</param>
+        public Scenario(bool hasAccount = true, bool withAi = false, IColorModeSource? colorModeSource = null, bool unifiedInboxCollapsed = false)
         {
+            SidebarTreeState.IsUnifiedInboxCollapsed = unifiedInboxCollapsed;
             HasAccount = hasAccount;
             Account = TestData.Account();
             Inbox = TestData.Folder(Account, "INBOX", FolderRole.Inbox);
@@ -90,14 +92,14 @@ public class MainWindowViewModelTests
                 new Swiftlet.Desktop.Services.ContactDirectory(Dispatcher, settings: Settings),
                 aiAssist,
                 colorModeSource ?? ColorMode,
-                LabelTreeState,
+                SidebarTreeState,
                 Settings);
         }
 
         /// <summary>
-        /// Gets the remembered fold state of the label tree.
+        /// Gets the remembered fold state of the sidebar tree.
         /// </summary>
-        public FakeLabelTreeState LabelTreeState { get; } = new();
+        public FakeSidebarTreeState SidebarTreeState { get; } = new();
 
         /// <summary>
         /// Gets the theme the message bodies follow; light until a test changes it.
@@ -295,11 +297,47 @@ public class MainWindowViewModelTests
 
         scenario.ViewModel.LabelSection!.Children.Single().IsExpanded = false;
 
-        scenario.LabelTreeState.CollapsedLabelGroups.Should().BeEquivalentTo("Work");
+        scenario.SidebarTreeState.CollapsedLabelGroups.Should().BeEquivalentTo("Work");
         var restored = LabelTreeBuilder.Build(
-            [Label.Create("Work/Projects", "#E53935")], "Labels", scenario.LabelTreeState.CollapsedLabelGroups);
+            [Label.Create("Work/Projects", "#E53935")], "Labels", scenario.SidebarTreeState.CollapsedLabelGroups);
         restored.Children.Single().IsExpanded.Should().BeFalse();
         restored.IsExpanded.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The unified inbox starts the way it was left, and applying that state saves nothing.
+    /// </summary>
+    /// <param name="collapsed">Whether it was left folded.</param>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnifiedInbox_Start_RestoresStoredFoldState(bool collapsed)
+    {
+        var scenario = new Scenario(unifiedInboxCollapsed: collapsed);
+
+        await scenario.StartAsync();
+
+        scenario.ViewModel.UnifiedInbox.IsExpanded.Should().Be(!collapsed);
+        scenario.SidebarTreeState.UnifiedInboxSaves.Should().Be(0);
+    }
+
+    /// <summary>
+    /// Folding and unfolding the unified inbox is remembered.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task UnifiedInbox_FoldedAndUnfoldedByUser_IsRemembered()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+
+        scenario.ViewModel.UnifiedInbox.IsExpanded = false;
+        var afterFold = scenario.SidebarTreeState.IsUnifiedInboxCollapsed;
+        scenario.ViewModel.UnifiedInbox.IsExpanded = true;
+
+        afterFold.Should().BeTrue();
+        scenario.SidebarTreeState.IsUnifiedInboxCollapsed.Should().BeFalse();
     }
 
     /// <summary>

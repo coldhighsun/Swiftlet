@@ -631,6 +631,34 @@ public class UiSmokeTests
     }
 
     /// <summary>
+    /// Verifies the unified inbox item of the real tree starts folded when it was left folded, and that unfolding it there is saved.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_UnifiedInboxLeftFolded_StartsFoldedAndSavesUnfold()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario(unifiedInboxCollapsed: true);
+                await scenario.StartAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel };
+                Render(window, "main-window-unified-inbox-folded");
+                var item = window.GetVisualDescendants().OfType<TreeViewItem>()
+                    .Single(i => i.DataContext is UnifiedInboxNodeViewModel);
+                item.IsExpanded.Should().BeFalse();
+                scenario.SidebarTreeState.UnifiedInboxSaves.Should().Be(0);
+
+                item.IsExpanded = true;
+                Dispatcher.UIThread.RunJobs();
+
+                scenario.SidebarTreeState.IsUnifiedInboxCollapsed.Should().BeFalse();
+                scenario.SidebarTreeState.UnifiedInboxSaves.Should().Be(1);
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Verifies very many attachments scroll in a limited area instead of pushing the body out of sight, and that the
     /// next message starts at the top again.
     /// </summary>
