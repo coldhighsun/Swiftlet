@@ -597,8 +597,98 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
 
         var parts = await TranslateAsync(html.Id);
 
-        _model.Prompts.Count.Should().BeLessThanOrEqualTo(31);
+        _model.Prompts.Count.Should().BeLessThanOrEqualTo(61, "one batch, thirty for splitting and thirty for single pieces");
         parts.Should().NotContain(p => p.Kind == AiOutputKind.Html);
+    }
+
+    /// <summary>
+    /// A piece whose markers are lost twice is translated between them: the model sees no marker and the format stays.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlMarkersLostTwice_TranslatesBetweenThem()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(
+            content, text => text.Contains("<x1>", StringComparison.Ordinal) ? "你好 世界" : Translate(text));
+
+        var parts = await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(3, "the batch, the retry and the parts between the markers");
+        _model.Prompts[2][1].Text.Should().Contain("Hello").And.Contain("world").And.NotContain("<x1>");
+        parts.Single(p => p.Kind == AiOutputKind.Html).Text.Should().Contain("你好 <b class=\"x\">世界</b>");
+        parts.Should().NotContain(p => p.Kind == AiOutputKind.PartlyTranslated);
+        _log.Warnings.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Bad pieces of one batch do not take away the splitting of a later batch.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlBadPiecesThenABatchWithoutAList_StillSplitsTheBatch()
+    {
+        var id = await AddHtmlMessageAsync(
+            string.Concat(Enumerable.Range(0, 60).Select(i => $"<p><b>early {i}</b></p>")) + "<p>tail one</p><p>tail two</p>");
+        _model.Reply = content => content.Contains("tail one", StringComparison.Ordinal) && content.Contains("tail two", StringComparison.Ordinal)
+            ? "not a list"
+            : MapPieces(content, text => text.StartsWith("tail", StringComparison.Ordinal) ? "尾" : "坏<x9/>");
+
+        var parts = await TranslateAsync(id);
+
+        parts.Single(p => p.Kind == AiOutputKind.Html).Text.Should().Contain("<p>尾</p><p>尾</p>");
+        parts.Should().Contain(new AiOutput(AiOutputKind.PartlyTranslated, Done: 60));
+    }
+
+    /// <summary>
+    /// A blank answer to the retry does not stop the piece from being translated between its markers.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlRetryBlankAfterLostMarkers_StillTranslatesBetweenThem()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(
+            content,
+            text => !text.Contains("<x1>", StringComparison.Ordinal) ? Translate(text) : _model.Prompts.Count == 1 ? "你好 世界" : " ");
+
+        var parts = await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(3);
+        parts.Single(p => p.Kind == AiOutputKind.Html).Text.Should().Contain("你好 <b class=\"x\">世界</b>");
+    }
+
+    /// <summary>
+    /// A translation that is not put into the message is not given as text either.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlEveryPieceRejected_GivesNoText()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(content, _ => "坏<x9/>");
+
+        var parts = await TranslateAsync(id);
+
+        parts.Should().NotContain(p => p.Kind == AiOutputKind.Text || p.Kind == AiOutputKind.Html);
+    }
+
+    /// <summary>
+    /// A piece without markers is not asked a third time, and one with too many parts is not sent as parts.
+    /// </summary>
+    /// <param name="lines">How many lines separated by line breaks the piece has.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(61)]
+    public async Task Translate_HtmlPieceNotFitForParts_IsOnlyRetried(int lines)
+    {
+        var id = await AddHtmlMessageAsync($"<p>{string.Join("<br>", Enumerable.Repeat("line", lines))}</p>");
+        _model.Reply = content => MapPieces(content, _ => "坏<x999/>");
+
+        await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(2, "the batch and the retry");
     }
 
     /// <summary>
@@ -609,13 +699,140 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     public async Task Translate_HtmlMessageWithLostMarker_KeepsThePieceAndSaysSo()
     {
         var id = await AddHtmlMessageAsync();
-        _model.Reply = content => MapPieces(content, text => text.Contains("world", StringComparison.Ordinal) ? "你好 世界" : Translate(text));
+        // The part "world" gets no words either, so translating between the markers fails too.
+        _model.Reply = content => MapPieces(content, text => text switch
+        {
+            "world" => " ",
+            _ when text.Contains("world", StringComparison.Ordinal) => "你好 世界",
+            _ => Translate(text),
+        });
 
         var parts = await TranslateAsync(id);
 
         var html = parts.Single(p => p.Kind == AiOutputKind.Html).Text;
         html.Should().Contain("Hello <b class=\"x\">world</b>").And.Contain("<p>再见</p>");
         parts.Should().Contain(new AiOutput(AiOutputKind.PartlyTranslated, Done: 1));
+    }
+
+    /// <summary>
+    /// A piece whose translation lost a marker or is blank is asked again on its own and then used.
+    /// </summary>
+    /// <param name="faulty">What the first answer gives for the piece.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData("你好 世界")]
+    [InlineData(" ")]
+    public async Task Translate_HtmlPieceUnusable_IsAskedAgainOnItsOwn(string faulty)
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(
+            content, text => _model.Prompts.Count == 1 && text.Contains("world", StringComparison.Ordinal) ? faulty : Translate(text));
+
+        var parts = await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(2);
+        _model.Prompts[1][1].Text.Should().Contain("world").And.NotContain("Bye");
+        parts.Single(p => p.Kind == AiOutputKind.Html).Text.Should().Contain("你好 <b class=\"x\">世界</b>");
+        parts.Should().NotContain(p => p.Kind == AiOutputKind.PartlyTranslated);
+        _log.Warnings.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A piece that got no list, in its batch and alone, is asked once more.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlPieceWithoutAList_IsAskedAgain()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => content.Contains("Bye", StringComparison.Ordinal) && _model.Prompts.Count < 4
+            ? "not a list"
+            : MapPieces(content, Translate);
+
+        var parts = await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(4, "the batch, its two halves and one retry");
+        parts.Single(p => p.Kind == AiOutputKind.Html).Text.Should().Contain("再见");
+        parts.Should().NotContain(p => p.Kind == AiOutputKind.PartlyTranslated);
+    }
+
+    /// <summary>
+    /// Asking again is limited, and the log says how many pieces stayed untranslated without their text.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlManyUnusablePieces_StopsAtTheBudget()
+    {
+        var id = await AddHtmlMessageAsync(
+            "<p>Plain</p>" + string.Concat(Enumerable.Range(0, 40).Select(i => $"<p><b>private-{i}</b></p>")));
+        _model.Reply = content => MapPieces(content, text => text == "Plain" ? "普通" : "private-answer<x9/>");
+
+        var parts = await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(31, "one batch and thirty retries");
+        parts.Should().Contain(new AiOutput(AiOutputKind.PartlyTranslated, Done: 40));
+        _log.Warnings.Should().ContainSingle().Which.Should().Contain(
+            "40 of 41 pieces stayed untranslated: 0 without a list, 0 empty, 40 with different markers");
+        _log.Messages.Should().NotContain(m => m.Contains("private-", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The log names each reason a piece stayed untranslated.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlPiecesStayUnusable_LogsTheReasons()
+    {
+        var id = await AddHtmlMessageAsync("<p><b>marked</b></p><p>blank</p><p>fine</p>");
+        _model.Reply = content => MapPieces(content, text => text switch
+        {
+            "blank" => string.Empty,
+            "fine" => "好",
+            _ => "没有标记<x9/>",
+        });
+
+        await TranslateAsync(id);
+
+        _log.Warnings.Should().ContainSingle().Which.Should().Contain(
+            "2 of 3 pieces stayed untranslated: 0 without a list, 1 empty, 1 with different markers");
+    }
+
+    /// <summary>
+    /// A model that never returns a list leaves every piece without one, which the log says.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlNeverAList_LogsThatNoListCame()
+    {
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = _ => "private-chatter";
+
+        await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(5, "the batch, its two halves and a retry of each");
+        _log.Warnings.Should().ContainSingle().Which.Should().Contain(
+            "2 of 2 pieces stayed untranslated: 2 without a list, 0 empty, 0 with different markers");
+        _log.Messages.Should().NotContain(m => m.Contains("private-", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A service failure while asking again ends the retries but keeps the translation.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlRetryFails_KeepsTheTranslationAndStopsRetrying()
+    {
+        var id = await AddHtmlMessageAsync("<p><b>one</b></p><p><b>two</b></p><p>Bye</p>");
+        _model.Reply = content => _model.Prompts.Count > 1
+            ? throw new AiException(AiFailure.RateLimited)
+            : MapPieces(content, text => text == "Bye" ? "再见" : "丢了标记");
+
+        var parts = await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(2);
+        parts.Single(p => p.Kind == AiOutputKind.Html).Text.Should().Contain("再见").And.Contain("<b>one</b>");
+        parts.Should().Contain(new AiOutput(AiOutputKind.PartlyTranslated, Done: 2));
+        _log.Warnings.Should().Contain(m => m.Contains("RateLimited", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -781,8 +998,10 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     /// <summary>
     /// Seeds a message with an HTML body.
     /// </summary>
+    /// <param name="body">The HTML; a small table and a paragraph when omitted.</param>
     /// <returns>The id of the message.</returns>
-    private async Task<Guid> AddHtmlMessageAsync()
+    private async Task<Guid> AddHtmlMessageAsync(
+        string body = "<table><tr><td>Hello <b class=\"x\">world</b></td></tr></table><p>Bye</p><script>alert(1)</script>")
     {
         var html = MailMessage.Create(
             _message.AccountId,
@@ -794,7 +1013,7 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
             "r",
             DateTimeOffset.UtcNow,
             "Hello world Bye",
-            "<table><tr><td>Hello <b class=\"x\">world</b></td></tr></table><p>Bye</p><script>alert(1)</script>");
+            body);
         await _database.CreateMessageRepository().AddAsync(html, TestContext.Current.CancellationToken);
         return html.Id;
     }
@@ -1021,6 +1240,11 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
         /// </summary>
         public List<string> Messages { get; } = [];
 
+        /// <summary>
+        /// Gets the texts of the warnings.
+        /// </summary>
+        public List<string> Warnings { get; } = [];
+
         /// <inheritdoc />
         public ILogger CreateLogger(string categoryName)
         {
@@ -1049,6 +1273,10 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
             Func<TState, Exception?, string> formatter)
         {
             Messages.Add($"{formatter(state, exception)} {exception}");
+            if (logLevel == LogLevel.Warning)
+            {
+                Warnings.Add(formatter(state, exception));
+            }
         }
 
         /// <inheritdoc />

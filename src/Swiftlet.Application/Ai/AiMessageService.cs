@@ -34,10 +34,17 @@ public sealed class AiMessageService(
     private const int MaxRequestCharacters = 4000;
 
     /// <summary>
-    /// How many extra requests (two per split) one translation may spend on splitting batches the model answered badly; after that, the
-    /// pieces that still fail stay untranslated, so a model that never returns a list cannot cost a request per piece.
+    /// How many extra requests one translation may spend on splitting batches the model answered without a list (two per
+    /// split), so a model that never returns a list cannot cost a request per piece.
     /// </summary>
-    private const int MaxExtraRequests = 30;
+    private const int MaxSplitRequests = 30;
+
+    /// <summary>
+    /// How many extra requests one translation may spend on single pieces: asking one again, and translating one between
+    /// its markers. Kept apart from <see cref="MaxSplitRequests"/>, so bad pieces early in a message cannot take away the
+    /// splitting of a later batch.
+    /// </summary>
+    private const int MaxPieceRequests = 30;
 
     /// <summary>
     /// How the pieces are written into the request: readable characters stay unescaped.
@@ -155,7 +162,8 @@ public sealed class AiMessageService(
         // First, so the caller knows this is a translation by pieces before any text arrives.
         yield return new AiOutput(AiOutputKind.Progress, Done: 0, Total: taken);
         var translations = new string?[texts.Count];
-        var budget = new SplitBudget(MaxExtraRequests);
+        var splits = new RequestBudget(MaxSplitRequests);
+        var retries = new RequestBudget(MaxPieceRequests);
         var plain = new StringBuilder();
         var start = 0;
         while (start < taken)
@@ -168,18 +176,24 @@ public sealed class AiMessageService(
                 end++;
             }
 
-            var batch = await TranslateBatchAsync(target, language, [.. texts.Skip(start).Take(end - start)], budget, cancellationToken);
+            var batch = await TranslateBatchAsync(target, language, [.. texts.Skip(start).Take(end - start)], splits, cancellationToken);
             if (batch.IsRefused)
             {
                 yield return new AiOutput(AiOutputKind.Refused);
                 yield break;
             }
 
-            var piece = new StringBuilder();
             for (var i = start; i < end; i++)
             {
                 translations[i] = batch.Translations[i - start];
-                if (translations[i] is { } translated)
+            }
+
+            await RetryPiecesAsync(target, language, plan, translations, start..end, retries, cancellationToken);
+            var piece = new StringBuilder();
+            for (var i = start; i < end; i++)
+            {
+                // Only what also goes into the message: a rejected translation is not shown or copied as text either.
+                if (translations[i] is { } translated && plan.Check(i, translated) == HtmlTranslationProblem.None)
                 {
                     piece.Append(HtmlTranslationPlan.PlainText(translated)).Append("\n\n");
                 }
@@ -195,6 +209,7 @@ public sealed class AiMessageService(
             yield return new AiOutput(AiOutputKind.Progress, Done: end, Total: taken);
         }
 
+        LogUntranslated(plan, translations, taken);
         var result = plan.Apply(translations);
         if (result.Applied == 0)
         {
@@ -300,20 +315,125 @@ public sealed class AiMessageService(
     }
 
     /// <summary>
+    /// Asks once more, one piece per request, for the pieces of a batch whose translation cannot be used, as far as the
+    /// budget allows. A piece that still has different markers is then translated between them, so the model never sees
+    /// a marker. A failing service ends the retries but not the translation, which is complete apart from them.
+    /// </summary>
+    /// <param name="target">The service.</param>
+    /// <param name="language">The language to translate into.</param>
+    /// <param name="plan">The pieces of text of the message.</param>
+    /// <param name="translations">The translations so far; better ones are put into it.</param>
+    /// <param name="batch">The pieces of the batch.</param>
+    /// <param name="budget">How many requests for single pieces may still be made.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the pieces were asked again.</returns>
+    private async Task RetryPiecesAsync(
+        AiTarget target,
+        AiLanguage language,
+        HtmlTranslationPlan plan,
+        string?[] translations,
+        Range batch,
+        RequestBudget budget,
+        CancellationToken cancellationToken)
+    {
+        var texts = plan.Texts;
+        for (var i = batch.Start.Value; i < batch.End.Value; i++)
+        {
+            if (budget.RetriesFailed || budget.Remaining < 1)
+            {
+                return;
+            }
+
+            if (plan.Check(i, translations[i]) == HtmlTranslationProblem.None)
+            {
+                continue;
+            }
+
+            try
+            {
+                budget.Remaining--;
+                var retry = await TranslateBatchAsync(target, language, [texts[i]], new RequestBudget(0), cancellationToken);
+
+                // A refusal, another answer without a list, or a blank one keeps what the batch gave: a translation with
+                // different markers can still be mended below, a blank one cannot.
+                if (!retry.IsRefused && retry.Translations[0] is { } translated
+                    && (!string.IsNullOrWhiteSpace(translated) || translations[i] is null))
+                {
+                    translations[i] = translated;
+                }
+
+                if (budget.Remaining < 1 || plan.Check(i, translations[i]) != HtmlTranslationProblem.MarkerMismatch)
+                {
+                    continue;
+                }
+
+                // Not when it would be a long list of its own, or the very request that was just made.
+                var segments = plan.Segments(i);
+                if (segments.Count > MaxPiecesPerRequest || (segments is [var only] && only == texts[i]))
+                {
+                    continue;
+                }
+
+                budget.Remaining--;
+                var parts = await TranslateBatchAsync(target, language, segments, new RequestBudget(0), cancellationToken);
+                if (!parts.IsRefused
+                    && plan.Compose(i, parts.Translations) is { } composed
+                    && plan.Check(i, composed) == HtmlTranslationProblem.None)
+                {
+                    translations[i] = composed;
+                    logger?.LogInformation("A piece was translated between its markers");
+                }
+            }
+            catch (AiException ex)
+            {
+                // Retrying only improves a translation that is already there, so it must not turn it into an error.
+                budget.RetriesFailed = true;
+                logger?.LogWarning("Asking again for a piece of a translation failed: {Failure}", ex.Failure);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Logs how many of the pieces that were sent stay in the original language, and why; never their text.
+    /// </summary>
+    /// <param name="plan">The pieces of text of the message.</param>
+    /// <param name="translations">The translations.</param>
+    /// <param name="taken">How many pieces were sent.</param>
+    private void LogUntranslated(HtmlTranslationPlan plan, string?[] translations, int taken)
+    {
+        var problems = Enumerable.Range(0, taken)
+            .Select(i => plan.Check(i, translations[i]))
+            .Where(p => p != HtmlTranslationProblem.None)
+            .ToList();
+        if (problems.Count == 0)
+        {
+            return;
+        }
+
+        logger?.LogWarning(
+            "{Untranslated} of {Total} pieces stayed untranslated: {NoList} without a list, {Empty} empty, {Mismatch} with different markers",
+            problems.Count,
+            taken,
+            problems.Count(p => p == HtmlTranslationProblem.Missing),
+            problems.Count(p => p == HtmlTranslationProblem.Empty),
+            problems.Count(p => p == HtmlTranslationProblem.MarkerMismatch));
+    }
+
+    /// <summary>
     /// Translates some pieces in one request; when the model does not answer with a matching list, the pieces are
     /// split in two and asked again, and a single piece that still fails stays untranslated.
     /// </summary>
     /// <param name="target">The service.</param>
     /// <param name="language">The language to translate into.</param>
     /// <param name="pieces">The pieces.</param>
-    /// <param name="budget">How many extra requests may still be made by splitting.</param>
+    /// <param name="budget">How many extra requests may still be made.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The translations, <see langword="null"/> for a piece without one.</returns>
     private async Task<PieceBatch> TranslateBatchAsync(
         AiTarget target,
         AiLanguage language,
         IReadOnlyList<string> pieces,
-        SplitBudget budget,
+        RequestBudget budget,
         CancellationToken cancellationToken)
     {
         var wrapped = AiContentBuilder.Wrap("pieces", JsonSerializer.Serialize(pieces, PieceJson));
@@ -413,10 +533,15 @@ public sealed class AiMessageService(
     }
 
     /// <summary>
-    /// The number of extra requests one translation may still make by splitting.
+    /// The extra requests of one kind a translation may still make.
     /// </summary>
-    private sealed class SplitBudget(int remaining)
+    private sealed class RequestBudget(int remaining)
     {
+        /// <summary>
+        /// Gets or sets a value indicating whether asking a piece again failed, so no other piece is asked again.
+        /// </summary>
+        public bool RetriesFailed { get; set; }
+
         /// <summary>
         /// Gets or sets how many extra requests are left.
         /// </summary>

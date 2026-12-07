@@ -15,6 +15,32 @@ namespace Swiftlet.Application.Ai;
 public sealed record HtmlTranslationResult(string Html, int Applied, int Skipped);
 
 /// <summary>
+/// Why a translation of one piece of text cannot be used.
+/// </summary>
+public enum HtmlTranslationProblem
+{
+    /// <summary>
+    /// The translation can be used.
+    /// </summary>
+    None,
+
+    /// <summary>
+    /// There is no translation, because the model gave no usable list.
+    /// </summary>
+    Missing,
+
+    /// <summary>
+    /// The translation is blank.
+    /// </summary>
+    Empty,
+
+    /// <summary>
+    /// The translation does not carry the markers of the original.
+    /// </summary>
+    MarkerMismatch,
+}
+
+/// <summary>
 /// Splits an HTML mail into pieces of text for translation and puts the translations back, so the layout, tables,
 /// colors, images and links of the mail stay as they are. A piece is the text of one block (a paragraph, a table cell, a
 /// list item); inline elements inside it (bold, links, line breaks, images) are replaced by numbered markers such as
@@ -147,6 +173,100 @@ public sealed partial class HtmlTranslationPlan
     {
         ArgumentNullException.ThrowIfNull(translation);
         return Unescape(Marker().Replace(translation, string.Empty));
+    }
+
+    /// <summary>
+    /// Tells whether <see cref="Apply"/> could use a translation, without changing the message.
+    /// </summary>
+    /// <param name="index">The position of the text in <see cref="Texts"/>.</param>
+    /// <param name="translation">The translation; <see langword="null"/> for none.</param>
+    /// <returns>What is wrong with it, if anything.</returns>
+    public HtmlTranslationProblem Check(int index, string? translation)
+    {
+        if (translation is null)
+        {
+            return HtmlTranslationProblem.Missing;
+        }
+
+        if (string.IsNullOrWhiteSpace(translation))
+        {
+            return HtmlTranslationProblem.Empty;
+        }
+
+        return Rebuild(_pieces[index], translation) is null
+            ? HtmlTranslationProblem.MarkerMismatch
+            : HtmlTranslationProblem.None;
+    }
+
+    /// <summary>
+    /// Gets the parts of a text between its markers that hold words, for a model that cannot keep the markers.
+    /// </summary>
+    /// <param name="index">The position of the text in <see cref="Texts"/>.</param>
+    /// <returns>The parts, without markers and without the whitespace around them.</returns>
+    public IReadOnlyList<string> Segments(int index)
+    {
+        var markup = _pieces[index].Markup;
+        return [.. SegmentRanges(markup).Select(r => markup[r])];
+    }
+
+    /// <summary>
+    /// Puts translations of the <see cref="Segments"/> of a text between its markers, which stay exactly where they were.
+    /// </summary>
+    /// <param name="index">The position of the text in <see cref="Texts"/>.</param>
+    /// <param name="translations">One translation per segment.</param>
+    /// <returns>
+    /// The translation of the text, or <see langword="null"/> when a segment has none.
+    /// </returns>
+    public string? Compose(int index, IReadOnlyList<string?> translations)
+    {
+        ArgumentNullException.ThrowIfNull(translations);
+        var markup = _pieces[index].Markup;
+        var ranges = SegmentRanges(markup).ToList();
+        if (translations.Count != ranges.Count || translations.Any(string.IsNullOrWhiteSpace))
+        {
+            return null;
+        }
+
+        var result = new StringBuilder();
+        var position = 0;
+        for (var i = 0; i < ranges.Count; i++)
+        {
+            var (start, length) = ranges[i].GetOffsetAndLength(markup.Length);
+            result.Append(markup, position, start - position).Append(translations[i]!.Trim());
+            position = start + length;
+        }
+
+        return result.Append(markup, position, markup.Length - position).ToString();
+    }
+
+    /// <summary>
+    /// Finds the parts of a text between its markers that hold words; the whitespace around each is left outside.
+    /// </summary>
+    /// <param name="markup">The text with its markers.</param>
+    /// <returns>Where the parts are.</returns>
+    private static IEnumerable<Range> SegmentRanges(string markup)
+    {
+        var position = 0;
+        foreach (var (index, length) in Marker().Matches(markup).Select(m => (m.Index, m.Length)).Append((markup.Length, 0)))
+        {
+            var start = position;
+            var end = index;
+            position = index + length;
+            while (start < end && char.IsWhiteSpace(markup[start]))
+            {
+                start++;
+            }
+
+            while (end > start && char.IsWhiteSpace(markup[end - 1]))
+            {
+                end--;
+            }
+
+            if (Unescape(markup[start..end]).Any(char.IsLetter))
+            {
+                yield return start..end;
+            }
+        }
     }
 
     /// <summary>
@@ -335,7 +455,7 @@ public sealed partial class HtmlTranslationPlan
     /// <returns><see langword="true"/> if the translation was used.</returns>
     private bool Replace(Piece piece, string translation)
     {
-        var fragment = Rebuild(piece, piece.Preformatted ? translation : translation.Trim());
+        var fragment = Rebuild(piece, translation);
         if (fragment is null || piece.Nodes[0].Parent is not { } parent)
         {
             return false;
@@ -363,6 +483,7 @@ public sealed partial class HtmlTranslationPlan
     /// <returns>The nodes, or <see langword="null"/> when the markers do not match the original.</returns>
     private IDocumentFragment? Rebuild(Piece piece, string translation)
     {
+        translation = CollapseVoidPairs(piece, piece.Preformatted ? translation : translation.Trim());
         var fragment = _document.CreateDocumentFragment();
         var open = new Stack<(int Id, INode Element)>();
         var used = new HashSet<int>();
@@ -430,6 +551,24 @@ public sealed partial class HtmlTranslationPlan
     }
 
     /// <summary>
+    /// Rewrites a void element that the model wrote as an empty pair, such as <c>&lt;x1&gt;&lt;/x1&gt;</c>, into its
+    /// own form. A pair with anything inside is left alone and rejected.
+    /// </summary>
+    /// <param name="piece">The piece.</param>
+    /// <param name="translation">The translation.</param>
+    /// <returns>The translation.</returns>
+    private static string CollapseVoidPairs(Piece piece, string translation)
+    {
+        return EmptyPair().Replace(translation, m =>
+        {
+            var id = int.Parse(m.Groups[1].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
+            return piece.Markers.TryGetValue(id, out var original) && VoidNames.Contains(original.LocalName)
+                ? $"<x{m.Groups[1].Value}/>"
+                : m.Value;
+        });
+    }
+
+    /// <summary>
     /// Adds text to a node, if there is any.
     /// </summary>
     /// <param name="target">The node.</param>
@@ -455,6 +594,13 @@ public sealed partial class HtmlTranslationPlan
     /// <returns>The expression.</returns>
     [GeneratedRegex("<(/?)x(\\d{1,4})(/?)>", RegexOptions.None, 1000)]
     private static partial Regex Marker();
+
+    /// <summary>
+    /// Matches an opening marker followed at once by its closing one; group 1 is the number.
+    /// </summary>
+    /// <returns>The expression.</returns>
+    [GeneratedRegex("<x(\\d{1,4})></x\\1>", RegexOptions.None, 1000)]
+    private static partial Regex EmptyPair();
 
     /// <summary>
     /// Matches the escapes used for the model, and the common ones a model may write on its own.

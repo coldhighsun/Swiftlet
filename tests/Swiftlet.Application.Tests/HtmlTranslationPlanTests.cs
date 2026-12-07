@@ -134,6 +134,88 @@ public sealed class HtmlTranslationPlanTests
     }
 
     /// <summary>
+    /// A void element written as an empty pair is accepted.
+    /// </summary>
+    [Fact]
+    public void Apply_VoidElementAsEmptyPair_IsAccepted()
+    {
+        var plan = HtmlTranslationPlan.Create("<p>One<br>two</p>");
+        plan.Texts.Should().Equal("One<x1/>two");
+
+        var result = plan.Apply(["一<x1></x1>二"]);
+
+        result.Html.Should().Contain("<p>一<br>二</p>");
+        result.Applied.Should().Be(1);
+    }
+
+    /// <summary>
+    /// A void element written as a pair with something inside, or repeated, is still rejected.
+    /// </summary>
+    /// <param name="translation">The faulty translation.</param>
+    [Theory]
+    [InlineData("一<x1>二</x1>")]
+    [InlineData("一<x1> </x1>二")]
+    [InlineData("一<x1></x1><x1/>二")]
+    [InlineData("一<x1></x2>二")]
+    public void Apply_VoidElementWithContent_KeepsTheOriginal(string translation)
+    {
+        var plan = HtmlTranslationPlan.Create("<p>One<br>two</p>");
+
+        var result = plan.Apply([translation]);
+
+        result.Html.Should().Contain("<p>One<br>two</p>");
+        result.Applied.Should().Be(0);
+    }
+
+    /// <summary>
+    /// A translation can be checked without changing the message.
+    /// </summary>
+    /// <param name="translation">The translation.</param>
+    /// <param name="expected">What is wrong with it.</param>
+    [Theory]
+    [InlineData(null, HtmlTranslationProblem.Missing)]
+    [InlineData("  ", HtmlTranslationProblem.Empty)]
+    [InlineData("这里", HtmlTranslationProblem.MarkerMismatch)]
+    [InlineData("<x1>这里</x1>", HtmlTranslationProblem.None)]
+    public void Check_Translation_NamesTheProblem(string? translation, HtmlTranslationProblem expected)
+    {
+        var plan = HtmlTranslationPlan.Create("<p><b>here</b></p>");
+
+        var problem = plan.Check(0, translation);
+
+        problem.Should().Be(expected);
+        plan.Apply([null]).Html.Should().Contain("<p><b>here</b></p>");
+    }
+
+    /// <summary>
+    /// The words between the markers are translated alone and put back around the untouched markers.
+    /// </summary>
+    [Fact]
+    public void Compose_Segments_KeepsMarkersAndSpaces()
+    {
+        var plan = HtmlTranslationPlan.Create("<p>Read <a href=\"https://x.example\">the &amp; terms</a> <b>2</b>.<br>Thanks</p>");
+
+        plan.Segments(0).Should().Equal("Read", "the &amp; terms", "Thanks");
+        var composed = plan.Compose(0, ["阅读", " 条款 ", "谢谢"]);
+
+        composed.Should().Be("阅读 <x1>条款</x1> <x2>2</x2>.<x3/>谢谢");
+        plan.Check(0, composed).Should().Be(HtmlTranslationProblem.None);
+    }
+
+    /// <summary>
+    /// A missing or blank segment, or a different number of them, gives no translation.
+    /// </summary>
+    [Fact]
+    public void Compose_IncompleteSegments_GivesNothing()
+    {
+        var plan = HtmlTranslationPlan.Create("<p>One <b>two</b></p>");
+
+        plan.Compose(0, ["一"]).Should().BeNull();
+        plan.Compose(0, ["一", " "]).Should().BeNull();
+        plan.Compose(0, ["一", null]).Should().BeNull();
+    }
+
+    /// <summary>
     /// The whitespace at the start of preformatted text survives a translation.
     /// </summary>
     [Fact]
