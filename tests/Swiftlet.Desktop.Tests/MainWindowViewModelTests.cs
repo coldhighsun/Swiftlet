@@ -90,7 +90,8 @@ public class MainWindowViewModelTests
                 new Swiftlet.Desktop.Services.ContactDirectory(Dispatcher, settings: Settings),
                 aiAssist,
                 colorModeSource ?? ColorMode,
-                LabelTreeState);
+                LabelTreeState,
+                Settings);
         }
 
         /// <summary>
@@ -104,7 +105,7 @@ public class MainWindowViewModelTests
         public FakeColorModeSource ColorMode { get; } = new();
 
         /// <summary>
-        /// Gets the settings the contact names follow.
+        /// Gets the settings the view model and the contact names follow.
         /// </summary>
         public FakeAppSettings Settings { get; } = new();
 
@@ -3292,6 +3293,72 @@ public class MainWindowViewModelTests
         await scenario.ViewModel.DeleteSelectedCommand.ExecuteAsync(null);
 
         scenario.Dialogs.Confirmations.Should().ContainSingle().Which.Message.Should().StartWith("2 封邮件").And.Contain("另有 1 封将永久删除");
+    }
+
+    /// <summary>
+    /// Verifies messages that go to Trash are deleted without a question when the confirmation is switched off.
+    /// </summary>
+    [Fact]
+    public async Task DeleteSelected_ConfirmationOffAndMovesToTrash_DeletesWithoutAsking()
+    {
+        var scenario = new Scenario();
+        scenario.Settings.ConfirmBeforeDelete = false;
+        var trash = TestData.Folder(scenario.Account, "Trash", FolderRole.Trash);
+        scenario.Dispatcher.On<GetFoldersQuery>(_ => new List<MailFolder> { scenario.Inbox, trash });
+        scenario.Dispatcher.On<DeleteMessagesCommand>(c => c.Messages.Count);
+        await scenario.StartAsync();
+        foreach (var item in scenario.ViewModel.Messages)
+        {
+            scenario.ViewModel.SelectedMessages.Add(item);
+        }
+
+        await scenario.ViewModel.DeleteSelectedCommand.ExecuteAsync(null);
+
+        scenario.Dialogs.Confirmations.Should().BeEmpty();
+        scenario.Dispatcher.Sent<DeleteMessagesCommand>().Should().ContainSingle().Which.Messages.Should().HaveCount(2);
+    }
+
+    /// <summary>
+    /// Verifies a permanent deletion, also as part of a mixed selection, is confirmed although the setting is off.
+    /// </summary>
+    /// <param name="mixed">Whether a message outside Trash is selected too.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeleteSelected_ConfirmationOffButPermanent_StillAsks(bool mixed)
+    {
+        var scenario = new Scenario();
+        scenario.Settings.ConfirmBeforeDelete = false;
+        var trash = TestData.Folder(scenario.Account, "Trash", FolderRole.Trash);
+        scenario.Dispatcher.On<GetFoldersQuery>(_ => new List<MailFolder> { scenario.Inbox, trash });
+        scenario.Messages.Add(TestData.Message(scenario.Account, trash, 3, "Old news"));
+        await scenario.StartAsync();
+        foreach (var item in scenario.ViewModel.Messages.Where(m => mixed || m.Subject == "Old news"))
+        {
+            scenario.ViewModel.SelectedMessages.Add(item);
+        }
+
+        await scenario.ViewModel.DeleteSelectedCommand.ExecuteAsync(null);
+
+        scenario.Dialogs.Confirmations.Should().ContainSingle().Which.Message.Should().Contain("永久删除");
+        scenario.Dispatcher.Sent<DeleteMessagesCommand>().Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies an account without a Trash folder is still asked although the setting is off.
+    /// </summary>
+    [Fact]
+    public async Task DeleteSelected_ConfirmationOffAndNoTrashFolder_StillAsks()
+    {
+        var scenario = new Scenario();
+        scenario.Settings.ConfirmBeforeDelete = false;
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+
+        await scenario.ViewModel.DeleteSelectedCommand.ExecuteAsync(null);
+
+        scenario.Dialogs.Confirmations.Should().ContainSingle().Which.Message.Should().Contain("永久删除");
+        scenario.Dispatcher.Sent<DeleteMessagesCommand>().Should().BeEmpty();
     }
 
     /// <summary>

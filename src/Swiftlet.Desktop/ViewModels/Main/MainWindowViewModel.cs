@@ -259,6 +259,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IColorModeSource? _colorMode;
 
     /// <summary>
+    /// The user settings; <see langword="null"/> when there are none.
+    /// </summary>
+    private readonly IAppSettings? _settings;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="MainWindowViewModel"/> class.
     /// </summary>
     /// <param name="dispatcher">The request dispatcher.</param>
@@ -273,6 +278,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="aiAssist">The AI panel of the reading pane; optional.</param>
     /// <param name="colorMode">The theme HTML bodies follow; optional, light without one.</param>
     /// <param name="labelTreeState">Where the folded groups of the label tree are remembered; optional, nothing is remembered without one.</param>
+    /// <param name="settings">The user settings; optional, every deletion is confirmed without them.</param>
     public MainWindowViewModel(
         IRequestDispatcher dispatcher,
         IDialogService dialogs,
@@ -285,8 +291,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IContactDirectory? contacts = null,
         AiAssistViewModel? aiAssist = null,
         IColorModeSource? colorMode = null,
-        ILabelTreeState? labelTreeState = null)
+        ILabelTreeState? labelTreeState = null,
+        IAppSettings? settings = null)
     {
+        _settings = settings;
         _labelTreeState = labelTreeState;
         AiAssist = aiAssist;
         _colorMode = colorMode;
@@ -1274,7 +1282,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Deletes the selected messages after the user confirmed. They leave the list at once; the mail server is told in the background.
+    /// Deletes the selected messages, after the confirmation the settings ask for. They leave the list at once; the mail
+    /// server is told in the background.
     /// </summary>
     /// <returns>A task that completes when the deletion has been queued or cancelled.</returns>
     [RelayCommand(CanExecute = nameof(CanDelete), AllowConcurrentExecutions = true)]
@@ -1689,13 +1698,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Asks the user once to confirm a deletion, saying whether the messages can still be recovered from Trash.
+    /// Asks the user once to confirm a deletion, saying whether the messages can still be recovered from Trash. Nothing
+    /// is asked when the user switched the confirmation off and every message can be recovered.
     /// </summary>
     /// <param name="targets">The messages to delete.</param>
-    /// <returns><see langword="true"/> if the user confirmed.</returns>
+    /// <returns><see langword="true"/> if the deletion may go ahead.</returns>
     private async Task<bool> ConfirmDeletionAsync(List<MessageItemViewModel> targets)
     {
         var permanent = targets.Count(t => WillDeletePermanently(t.Message));
+        if (permanent == 0 && _settings is { ConfirmBeforeDelete: false })
+        {
+            return true;
+        }
+
         string text;
         if (targets.Count == 1)
         {

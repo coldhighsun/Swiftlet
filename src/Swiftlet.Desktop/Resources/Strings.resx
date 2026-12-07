@@ -384,6 +384,8 @@
   <data name="Settings_NoAnimationsHint" xml:space="preserve"><value>Panels and pop-ups no longer fade or slide, colors change at once and the sync icon stays still. This saves processor time, especially with software rendering. Takes effect at once.</value></data>
   <data name="Settings_MailFollowsTheme" xml:space="preserve"><value>Show mail in dark colors in a dark theme</value></data>
   <data name="Settings_MailFollowsThemeHint" xml:space="preserve"><value>HTML mail is shown with inverted colors in a dark theme. Turn off to always show mail in its own colors. Applies at once.</value></data>
+  <data name="Settings_ConfirmBeforeDelete" xml:space="preserve"><value>Ask before deleting messages</value></data>
+  <data name="Settings_ConfirmBeforeDeleteHint" xml:space="preserve"><value>When off, messages are moved to Trash without asking. Deleting messages permanently always asks.</value></data>
   <data name="Settings_TrayUnread" xml:space="preserve"><value>Unread in tray</value></data>
   <data name="Settings_TrayUnreadDot" xml:space="preserve"><value>Red dot</value></data>
   <data name="Settings_TrayUnreadBlink" xml:space="preserve"><value>Blinking</value></data>

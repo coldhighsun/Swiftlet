@@ -98,6 +98,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         DownloadFullHistory = settings.DownloadFullHistory;
         CloseToTray = settings.CloseToTray;
         ShowNewMailNotifications = settings.ShowNewMailNotifications;
+        ConfirmBeforeDelete = settings.ConfirmBeforeDelete;
         StartMinimized = settings.StartMinimized;
         UseSoftwareRendering = !settings.UseHardwareRendering;
         ReleaseWebViewWhenHidden = settings.ReleaseWebViewWhenHidden;
@@ -447,6 +448,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool ShowNewMailNotifications { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether moving messages to Trash asks for confirmation first.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool ConfirmBeforeDelete { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the application starts without showing the main window.
     /// </summary>
     [ObservableProperty]
@@ -588,6 +595,30 @@ public sealed partial class SettingsViewModel : ObservableObject
             // The file could not be written; show it and put the checkbox back so it matches what is stored.
             ErrorText = _localizer.Format("Error_Format", _localizer["Settings_SaveFailed"], ex.Message);
             ShowNewMailNotifications = _settings.ShowNewMailNotifications;
+        }
+    }
+
+    /// <summary>
+    /// Saves the new value as soon as the checkbox changes.
+    /// </summary>
+    /// <param name="value">The new value.</param>
+    partial void OnConfirmBeforeDeleteChanged(bool value)
+    {
+        if (value == _settings.ConfirmBeforeDelete)
+        {
+            return;
+        }
+
+        ErrorText = null;
+        try
+        {
+            _settings.SetConfirmBeforeDelete(value);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The file could not be written; show it and put the checkbox back so it matches what is stored.
+            ErrorText = _localizer.Format("Error_Format", _localizer["Settings_SaveFailed"], ex.Message);
+            ConfirmBeforeDelete = _settings.ConfirmBeforeDelete;
         }
     }
 

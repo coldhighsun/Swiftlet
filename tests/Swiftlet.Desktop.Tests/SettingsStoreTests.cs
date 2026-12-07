@@ -263,6 +263,21 @@ public class SettingsStoreTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies deletions are confirmed unless switched off, and the choice survives a later save and a restart.
+    /// </summary>
+    [Fact]
+    public void ConfirmBeforeDelete_DefaultsOnAndIsSaved()
+    {
+        var store = new AppSettings(StorePath);
+        store.ConfirmBeforeDelete.Should().BeTrue();
+
+        store.SetConfirmBeforeDelete(false);
+        store.SetCloseToTray(false);
+
+        new AppSettings(StorePath).ConfirmBeforeDelete.Should().BeFalse();
+    }
+
+    /// <summary>
     /// Verifies the tray style defaults to the dot, is saved and announced.
     /// </summary>
     [Fact]

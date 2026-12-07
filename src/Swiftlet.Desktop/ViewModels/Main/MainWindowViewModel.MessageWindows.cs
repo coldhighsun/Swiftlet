@@ -76,7 +76,7 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// Deletes the message of a message window after the user confirmed.
+    /// Deletes the message of a message window, after the confirmation the settings ask for.
     /// </summary>
     /// <param name="item">The message.</param>
     /// <returns><see langword="true"/> if the deletion was queued.</returns>

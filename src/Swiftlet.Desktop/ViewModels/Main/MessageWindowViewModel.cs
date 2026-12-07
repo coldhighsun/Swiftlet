@@ -117,7 +117,7 @@ public sealed partial class MessageWindowViewModel : IReaderActionSource
     }
 
     /// <summary>
-    /// Deletes the message after a confirmation and closes the window.
+    /// Deletes the message, after the confirmation the settings ask for, and closes the window.
     /// </summary>
     /// <returns>A task that completes when the deletion has been queued, cancelled or has failed.</returns>
     [RelayCommand(CanExecute = nameof(CanDelete))]

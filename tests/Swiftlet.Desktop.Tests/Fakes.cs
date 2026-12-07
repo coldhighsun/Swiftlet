@@ -758,6 +758,20 @@ internal sealed class FakeAppSettings : IAppSettings
     }
 
     /// <inheritdoc />
+    public bool ConfirmBeforeDelete { get; set; } = true;
+
+    /// <inheritdoc />
+    public void SetConfirmBeforeDelete(bool value)
+    {
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        ConfirmBeforeDelete = value;
+    }
+
+    /// <inheritdoc />
     public bool EnableAnimations { get; set; } = true;
 
     /// <inheritdoc />
