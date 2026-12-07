@@ -114,7 +114,7 @@ public class MessageWindowViewModelTests
         var window = await OpenAsync(scenario);
 
         window.AiAssist.Should().NotBeNull().And.NotBeSameAs(scenario.ViewModel.AiAssist);
-        window.AiAssist!.IsAvailable.Should().BeTrue();
+        window.AiAssist!.CanSummarize.Should().BeTrue();
         window.AiAssist.SummarizeCommand.Execute(null);
         await window.AiAssist.Running;
 

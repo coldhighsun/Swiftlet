@@ -6,9 +6,9 @@ namespace Swiftlet.Application.Ai;
 /// <summary>
 /// A service ready to be asked.
 /// </summary>
-/// <param name="Configuration">The settings in effect.</param>
+/// <param name="Profile">The saved service to ask.</param>
 /// <param name="Endpoint">The address.</param>
-public sealed record AiTarget(AiConfiguration Configuration, Uri Endpoint);
+public sealed record AiTarget(AiProfile Profile, Uri Endpoint);
 
 /// <summary>
 /// Sends one question to the AI service and streams the answer. Everything that leaves the computer for AI, apart from
@@ -26,17 +26,35 @@ public sealed class AiAnswers(IAiSettings settings, IAiClientFactory clients, Ai
     private const int ClaudeOutputTokens = 16_000;
 
     /// <summary>
-    /// Gets the service to ask.
+    /// Gets the service a feature uses.
     /// </summary>
+    /// <param name="feature">The feature asking.</param>
     /// <returns>The service.</returns>
-    /// <exception cref="AiException">AI is switched off or not set up.</exception>
-    public AiTarget RequireTarget()
+    /// <exception cref="AiException">The feature has no service.</exception>
+    public AiTarget RequireTarget(AiFeature feature)
     {
-        var configuration = settings.Ai;
-        return configuration.IsReady && AiEndpoint.TryParse(configuration.Endpoint, out var endpoint)
-            ? new AiTarget(configuration, endpoint)
+        return settings.Ai.ProfileFor(feature) is { } profile && AiEndpoint.TryParse(profile.Endpoint, out var endpoint)
+            ? new AiTarget(profile, endpoint)
             : throw new AiException(AiFailure.NotConfigured);
     }
+
+    /// <summary>
+    /// Determines whether a feature still uses a service taken earlier with <see cref="RequireTarget"/>. Work that
+    /// sends several requests asks before each of them, so that nothing goes to a service the user took away.
+    /// </summary>
+    /// <param name="feature">The feature asking.</param>
+    /// <param name="target">The service taken earlier.</param>
+    /// <returns><see langword="true"/> when the feature has the same service, unchanged.</returns>
+    public bool IsStillTarget(AiFeature feature, AiTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return settings.Ai.ProfileFor(feature) == target.Profile;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether new mail is still to be classified automatically.
+    /// </summary>
+    public bool IsAutoClassifyActive => settings.Ai.IsAutoClassifyActive;
 
     /// <summary>
     /// Asks a question and streams the answer: its text without a leading reasoning block, then whether it was cut off.
@@ -54,14 +72,13 @@ public sealed class AiAnswers(IAiSettings settings, IAiClientFactory clients, Ai
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var (configuration, endpoint) = target;
-        var apiKey = await keys.GetAsync(configuration.Provider, endpoint, cancellationToken);
-        using var client = clients.Create(
-            new AiConnection(configuration.Provider, endpoint, configuration.Model, apiKey));
+        var (profile, endpoint) = target;
+        var apiKey = await keys.GetAsync(profile.Id, profile.Provider, endpoint, cancellationToken);
+        using var client = clients.Create(new AiConnection(profile.Provider, endpoint, profile.Model.Trim(), apiKey));
         List<ChatMessage> prompt = [new(ChatRole.System, instructions), new(ChatRole.User, content)];
         var options = new ChatOptions
         {
-            MaxOutputTokens = configuration.Provider == AiProvider.Claude ? ClaudeOutputTokens : null,
+            MaxOutputTokens = profile.Provider == AiProvider.Claude ? ClaudeOutputTokens : null,
         };
 
         var filter = new ThinkTagFilter();

@@ -69,6 +69,7 @@ Bring all your IMAP/SMTP accounts into one unified inbox, search years of mail i
 
 **Optional AI helpers** (off by default, your own key or a local model)
 - Summarize and translate a message, polish or draft replies, and suggest labels. Nothing is sent or changed without your click.
+- Add one or more AI services and choose which one each feature uses; a feature without one stays off.
 
 **Feels like a native app**
 - Tray icon with an unread indicator, new-mail pop-up with quick actions, optional start at sign-in and hidden start.

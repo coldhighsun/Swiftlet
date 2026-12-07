@@ -185,7 +185,7 @@ public sealed partial class ComposeViewModel : ObservableObject
     /// <param name="request">The initial values.</param>
     /// <param name="logger">The logger; optional.</param>
     /// <param name="nameOrder">The order of contact names in the suggestions.</param>
-    /// <param name="ai">The AI settings; without them, or while AI is not set up, there is no writing help.</param>
+    /// <param name="ai">The AI settings; without them, or while writing help has no service, there is none.</param>
     /// <param name="timeProvider">The clock; optional.</param>
     public ComposeViewModel(
         IRequestDispatcher dispatcher,
@@ -239,7 +239,7 @@ public sealed partial class ComposeViewModel : ObservableObject
         }
 
         _baselineSnapshot = Snapshot(null);
-        if (ai?.Ai.IsReady == true)
+        if (ai?.Ai.IsAvailable(AiFeature.Writing) == true)
         {
             var source = request is { Mode: ComposeMode.Reply, AccountId: { } account, SourceMessageId: { } message }
                 ? ((Guid, Guid)?)(account, message)
@@ -285,7 +285,7 @@ public sealed partial class ComposeViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Gets the writing help, or <see langword="null"/> when AI is not set up.
+    /// Gets the writing help, or <see langword="null"/> when it has no AI service.
     /// </summary>
     public ComposeAssistViewModel? Assist { get; }
 

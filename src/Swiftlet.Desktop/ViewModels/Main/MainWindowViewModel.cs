@@ -2295,9 +2295,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         : SelectedMessage is { IsRead: true };
 
     /// <summary>
-    /// Gets a value indicating whether messages are selected and AI is set up.
+    /// Gets a value indicating whether messages are selected and classification has an AI service.
     /// </summary>
-    private bool CanClassify => AiAssist?.IsAvailable == true && HasSelection;
+    private bool CanClassify => AiAssist?.CanClassify == true && HasSelection;
 
     /// <summary>
     /// Gets a value indicating whether at least one of the selected messages can be moved to an archive folder.

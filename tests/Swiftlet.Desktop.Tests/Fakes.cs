@@ -314,6 +314,29 @@ internal sealed class FakeDialogService : IDialogService
     public List<(string Name, string? Color)> EditLabelCalls { get; } = [];
 
     /// <inheritdoc />
+    public Task<bool> ShowAiProfileAsync(Guid? profileId)
+    {
+        AiProfileCalls.Add(profileId);
+        OnAiProfile?.Invoke();
+        return Task.FromResult(AiProfileResult);
+    }
+
+    /// <summary>
+    /// Gets the services the AI service dialog was shown for.
+    /// </summary>
+    public List<Guid?> AiProfileCalls { get; } = [];
+
+    /// <summary>
+    /// Gets or sets the result of the AI service dialog.
+    /// </summary>
+    public bool AiProfileResult { get; set; }
+
+    /// <summary>
+    /// Gets or sets an action run when the AI service dialog is shown (for example to save a service).
+    /// </summary>
+    public Action? OnAiProfile { get; set; }
+
+    /// <inheritdoc />
     public Task<LabelEdit?> ShowEditLabelAsync(string name, string? color)
     {
         EditLabelCalls.Add((name, color));

@@ -92,9 +92,9 @@ public sealed class RewriteTextQueryHandler(AiAnswers answers) : IStreamQueryHan
         RewriteTextQuery query,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var target = answers.RequireTarget();
+        var target = answers.RequireTarget(AiFeature.Writing);
         ArgumentException.ThrowIfNullOrWhiteSpace(query.Text);
-        if (query.Text.Length > target.Configuration.MaxInputCharacters)
+        if (query.Text.Length > target.Profile.MaxInputCharacters)
         {
             throw new AiException(AiFailure.TooLong);
         }
@@ -158,15 +158,15 @@ public sealed class DraftReplyQueryHandler(AiAnswers answers, IMessageRepository
         DraftReplyQuery query,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var target = answers.RequireTarget();
-        if (query.Notes.Length > target.Configuration.MaxInputCharacters)
+        var target = answers.RequireTarget(AiFeature.Writing);
+        if (query.Notes.Length > target.Profile.MaxInputCharacters)
         {
             throw new AiException(AiFailure.TooLong);
         }
 
         var message = await messages.GetAsync(query.AccountId, query.MessageId, cancellationToken)
             ?? throw new InvalidOperationException($"Message {query.MessageId} was not found.");
-        var mail = AiContentBuilder.Build(message, target.Configuration.MaxInputCharacters);
+        var mail = AiContentBuilder.Build(message, target.Profile.MaxInputCharacters);
         if (mail.IsTruncated)
         {
             yield return new AiOutput(AiOutputKind.InputTruncated);

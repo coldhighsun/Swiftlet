@@ -55,7 +55,7 @@
       <StackPanel Orientation="Horizontal" Spacing="8">
         <Button Classes="bar" Content="{loc:Loc Compose_AddAttachment}" Command="{Binding AddAttachmentsCommand}"
                 ToolTip.Tip="{loc:Loc Compose_DropFiles}" />
-        <!-- Present only while AI is switched on and set up. -->
+        <!-- Present only while writing help has an AI service. -->
         <Button Classes="bar" Command="{Binding Assist.ToggleCommand}" IsVisible="{Binding Assist, Converter={x:Static ObjectConverters.IsNotNull}}"
                 IsEnabled="{Binding CanUseAssist}"
                 AutomationProperties.Name="{loc:Loc Ai_Writing}">

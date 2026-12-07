@@ -3,7 +3,7 @@ using Avalonia.Controls;
 namespace Swiftlet.Desktop.Views;
 
 /// <summary>
-/// The summary and translation buttons of the message actions; present only while AI is switched on and set up.
+/// The summary and translation buttons of the message actions; each is present only while its feature has an AI service.
 /// </summary>
 public partial class AiActionButtons : UserControl
 {

@@ -152,7 +152,8 @@ public sealed class AutoClassifyWorker(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-            var query = new ClassifyMessagesQuery(fresh, AiLanguages.FromCultureName(language.CultureName));
+            var query = new ClassifyMessagesQuery(
+                fresh, AiLanguages.FromCultureName(language.CultureName), IsAutomatic: true);
             var results = new List<MessageClassification>();
             try
             {
@@ -164,10 +165,18 @@ public sealed class AutoClassifyWorker(
             catch (AiException ex)
             {
                 // Concerns every message: what was answered before is still applied, then the service is left alone.
-                _pausedUntil = timeProvider.GetUtcNow() + PauseAfterFailure;
-                logger.LogWarning("Automatic classification stopped for a while: {Failure}", ex.Failure);
+                if (ex.Failure == AiFailure.NotConfigured)
+                {
+                    // The settings changed during the batch: nothing is wrong with a service, so there is no pause.
+                    logger.LogInformation("Automatic classification stopped because the AI settings changed");
+                }
+                else
+                {
+                    _pausedUntil = timeProvider.GetUtcNow() + PauseAfterFailure;
+                    logger.LogWarning("Automatic classification stopped for a while: {Failure}", ex.Failure);
+                }
 
-                // The messages without an answer wait for the end of the pause instead of being lost.
+                // The messages without an answer wait instead of being lost; they are dropped if it is off by then.
                 var answeredByNow = results.Select(r => r.Message).ToHashSet();
                 foreach (var unanswered in fresh.Where(f => !answeredByNow.Contains(f)))
                 {

@@ -59,11 +59,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IDialogService? _dialogs;
 
     /// <summary>
-    /// Whether the question about unsaved AI settings is on screen.
-    /// </summary>
-    private bool _askingLeave;
-
-    /// <summary>
     /// Initializes a new instance of the <see cref="SettingsViewModel"/> class.
     /// </summary>
     /// <param name="settings">The settings store.</param>
@@ -241,7 +236,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         _localizer.LanguageChanged -= OnLanguageChanged;
         About?.Detach();
-        Ai?.Detach();
     }
 
     /// <summary>
@@ -957,51 +951,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Asks whether the unsaved service settings of the AI page may be dropped; nothing is asked when there are none.
-    /// Agreeing puts the page back to the saved values.
+    /// Asks the window to close.
     /// </summary>
-    /// <returns><see langword="true"/> if leaving the AI page, or the window, may go ahead.</returns>
-    public async Task<bool> ConfirmLeaveAiAsync()
-    {
-        if (Ai is not { HasUnsavedChanges: true } ai || _dialogs is null)
-        {
-            return true;
-        }
-
-        // Only one question at a time: another way out of the page while it is open counts as staying.
-        if (_askingLeave)
-        {
-            return false;
-        }
-
-        _askingLeave = true;
-        try
-        {
-            if (!await _dialogs.ConfirmAsync(
-                    _localizer["Ai_UnsavedTitle"], _localizer["Ai_UnsavedMessage"], _localizer["Ai_Discard"]))
-            {
-                return false;
-            }
-        }
-        finally
-        {
-            _askingLeave = false;
-        }
-
-        ai.DiscardChanges();
-        return true;
-    }
-
-    /// <summary>
-    /// Asks the window to close, after asking about unsaved changes of the AI page.
-    /// </summary>
-    /// <returns>A task that completes when the request was made or the user chose to stay.</returns>
     [RelayCommand]
-    private async Task CloseAsync()
+    private void Close()
     {
-        if (await ConfirmLeaveAiAsync())
-        {
-            CloseRequested?.Invoke(this, EventArgs.Empty);
-        }
+        CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 }

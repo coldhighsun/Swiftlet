@@ -46,7 +46,7 @@ public enum AiFailure
     Timeout,
 
     /// <summary>
-    /// AI is switched off or not set up, so nothing was sent.
+    /// The feature has no usable AI service, so nothing was sent.
     /// </summary>
     NotConfigured,
 
