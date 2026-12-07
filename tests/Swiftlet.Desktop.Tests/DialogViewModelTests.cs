@@ -33,6 +33,85 @@ public class DialogViewModelTests
     }
 
     /// <summary>
+    /// Verifies a Microsoft address is pointed at the Microsoft sign-in instead of an app password.
+    /// </summary>
+    [Fact]
+    public void Email_MicrosoftAddress_HintsAtMicrosoftSignIn()
+    {
+        var viewModel = new AddAccountViewModel(new FakeDispatcher(), TestLocalizer.Chinese());
+
+        viewModel.Email = "me@hotmail.com";
+
+        viewModel.ProviderHint.Should().Contain("使用 Microsoft 登录").And.NotContain("应用专用密码");
+    }
+
+    /// <summary>
+    /// Verifies the servers of a provider passed while typing a longer domain are taken back.
+    /// </summary>
+    [Fact]
+    public void Email_TypedPastKnownDomain_ClearsFilledServers()
+    {
+        var viewModel = new AddAccountViewModel(new FakeDispatcher(), TestLocalizer.Chinese());
+        viewModel.Email = "me@mail.com";
+
+        viewModel.Email = "me@mail.company.com";
+
+        viewModel.ImapHost.Should().BeEmpty();
+        viewModel.SmtpHost.Should().BeEmpty();
+        viewModel.SmtpPort.Should().Be("465");
+        viewModel.SmtpUseSsl.Should().BeTrue();
+        viewModel.ShowAdvanced.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies a server changed by hand survives a later change of the address.
+    /// </summary>
+    [Fact]
+    public void Email_ChangedAfterEditingServer_KeepsEditedServer()
+    {
+        var viewModel = new AddAccountViewModel(new FakeDispatcher(), TestLocalizer.Chinese());
+        viewModel.Email = "me@mail.com";
+        viewModel.ImapHost = "imap.corp.example";
+
+        viewModel.Email = "me@corp.example";
+
+        viewModel.ImapHost.Should().Be("imap.corp.example");
+        viewModel.SmtpHost.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies a password cannot be submitted to the Microsoft servers, but can to a server typed by hand.
+    /// </summary>
+    [Fact]
+    public void AddCommand_MicrosoftAddress_DisabledUntilServerChanged()
+    {
+        var viewModel = new AddAccountViewModel(new FakeDispatcher(), TestLocalizer.Chinese());
+        viewModel.Email = "me@outlook.com";
+        viewModel.Password = "secret";
+        viewModel.AddCommand.CanExecute(null).Should().BeFalse();
+
+        viewModel.ImapHost = "imap.relay.example";
+
+        viewModel.AddCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies the hint of a Microsoft address is still shown after a sign-in attempt ends.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task SignInWithMicrosoft_Finished_KeepsProviderHint()
+    {
+        var viewModel = new AddAccountViewModel(new FakeDispatcher(), TestLocalizer.Chinese());
+        viewModel.Email = "me@hotmail.com";
+        var hint = viewModel.ProviderHint;
+
+        await viewModel.SignInWithMicrosoftCommand.ExecuteAsync(null);
+
+        viewModel.ProviderHint.Should().Be(hint);
+    }
+
+    /// <summary>
     /// Verifies an unknown provider reveals the server settings, and a later known one hides them again.
     /// </summary>
     [Fact]
