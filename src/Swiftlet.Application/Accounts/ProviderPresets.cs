@@ -12,12 +12,16 @@ namespace Swiftlet.Application.Accounts;
 /// Whether the provider's SMTP server stores a copy in Sent by itself, so the client must not append one.
 /// </param>
 /// <param name="RequiresAppPassword">Whether the user must create an app password / authorization code.</param>
+/// <param name="RequiresMicrosoftSignIn">
+/// Whether the provider refuses password sign-in, so the account must be added by signing in with Microsoft.
+/// </param>
 public sealed record ProviderPreset(
     string Name,
     ServerEndpoint Imap,
     ServerEndpoint Smtp,
     bool SavesSentCopyAutomatically,
-    bool RequiresAppPassword);
+    bool RequiresAppPassword,
+    bool RequiresMicrosoftSignIn = false);
 
 /// <summary>
 /// Looks up server settings by email domain.
@@ -113,7 +117,8 @@ public static class ProviderPresets
             new ServerEndpoint("outlook.office365.com", 993, true),
             new ServerEndpoint("smtp-mail.outlook.com", 587, false),
             SavesSentCopyAutomatically: true,
-            RequiresAppPassword: true);
+            RequiresAppPassword: false,
+            RequiresMicrosoftSignIn: true);
         var qq = new ProviderPreset(
             "QQ Mail",
             new ServerEndpoint("imap.qq.com", 993, true),
@@ -144,6 +149,34 @@ public static class ProviderPresets
             new ServerEndpoint("smtp.mail.me.com", 587, false),
             SavesSentCopyAutomatically: false,
             RequiresAppPassword: true);
+        var gmxCom = new ProviderPreset(
+            "GMX",
+            new ServerEndpoint("imap.gmx.com", 993, true),
+            new ServerEndpoint("mail.gmx.com", 587, false),
+            SavesSentCopyAutomatically: false,
+            RequiresAppPassword: false);
+        var gmxNet = new ProviderPreset(
+            "GMX",
+            new ServerEndpoint("imap.gmx.net", 993, true),
+            new ServerEndpoint("mail.gmx.net", 587, false),
+            SavesSentCopyAutomatically: false,
+            RequiresAppPassword: false);
+        var mailCom = new ProviderPreset(
+            "mail.com",
+            new ServerEndpoint("imap.mail.com", 993, true),
+            new ServerEndpoint("smtp.mail.com", 587, false),
+            SavesSentCopyAutomatically: false,
+            RequiresAppPassword: false);
+        var yahooJapan = new ProviderPreset(
+            "Yahoo! JAPAN Mail",
+            new ServerEndpoint("imap.mail.yahoo.co.jp", 993, true),
+            new ServerEndpoint("smtp.mail.yahoo.co.jp", 465, true),
+            SavesSentCopyAutomatically: false,
+            RequiresAppPassword: false);
+        // Zoho's SMTP server stores sent mail unless the user switches that off in the account settings.
+        var zoho = Standard("Zoho Mail", "zoho.com", requiresAppPassword: false) with { SavesSentCopyAutomatically = true };
+        var yandex = Standard("Yandex Mail", "yandex.com", requiresAppPassword: true);
+        var mailRu = Standard("Mail.ru", "mail.ru", requiresAppPassword: true);
 
         return new Dictionary<string, ProviderPreset>(StringComparer.Ordinal)
         {
@@ -151,15 +184,89 @@ public static class ProviderPresets
             ["googlemail.com"] = gmail,
             ["outlook.com"] = outlook,
             ["hotmail.com"] = outlook,
+            ["hotmail.co.uk"] = outlook,
+            ["hotmail.fr"] = outlook,
+            ["hotmail.de"] = outlook,
+            ["hotmail.it"] = outlook,
+            ["hotmail.es"] = outlook,
+            ["live.fr"] = outlook,
+            ["outlook.fr"] = outlook,
+            ["outlook.de"] = outlook,
+            ["outlook.jp"] = outlook,
             ["live.com"] = outlook,
+            ["live.co.uk"] = outlook,
+            ["live.cn"] = outlook,
             ["msn.com"] = outlook,
             ["qq.com"] = qq,
+            ["vip.qq.com"] = qq,
             ["foxmail.com"] = qq,
             ["163.com"] = netease163,
             ["126.com"] = netease126,
+            ["yeah.net"] = Standard("Yeah Mail", "yeah.net", requiresAppPassword: true),
+            ["188.com"] = Standard("188 Mail", "188.com", requiresAppPassword: true),
+            ["vip.163.com"] = Standard("163 VIP Mail", "vip.163.com", requiresAppPassword: true),
+            ["vip.126.com"] = Standard("126 VIP Mail", "vip.126.com", requiresAppPassword: true),
+            ["sina.com"] = Standard("Sina Mail", "sina.com", requiresAppPassword: true),
+            ["sina.cn"] = Standard("Sina Mail", "sina.cn", requiresAppPassword: true),
+            ["vip.sina.com"] = Standard("Sina VIP Mail", "vip.sina.com", requiresAppPassword: true),
+            ["sohu.com"] = Standard("Sohu Mail", "sohu.com", requiresAppPassword: true),
+            ["139.com"] = Standard("139 Mail", "139.com", requiresAppPassword: true),
+            ["189.cn"] = Standard("189 Mail", "189.cn", requiresAppPassword: true),
+            ["aliyun.com"] = Standard("Aliyun Mail", "aliyun.com", requiresAppPassword: false),
             ["yahoo.com"] = yahoo,
+            ["yahoo.co.uk"] = yahoo,
+            ["yahoo.fr"] = yahoo,
+            ["yahoo.de"] = yahoo,
+            ["yahoo.it"] = yahoo,
+            ["yahoo.es"] = yahoo,
+            ["yahoo.com.br"] = yahoo,
+            ["yahoo.ca"] = yahoo,
+            ["yahoo.co.in"] = yahoo,
+            ["yahoo.com.hk"] = yahoo,
+            ["yahoo.com.tw"] = yahoo,
+            ["yahoo.com.sg"] = yahoo,
+            ["yahoo.com.au"] = yahoo,
+            ["ymail.com"] = yahoo,
+            ["rocketmail.com"] = yahoo,
+            ["yahoo.co.jp"] = yahooJapan,
             ["icloud.com"] = icloud,
             ["me.com"] = icloud,
+            ["aol.com"] = Standard("AOL Mail", "aol.com", requiresAppPassword: true),
+            ["zoho.com"] = zoho,
+            ["zohomail.com"] = zoho,
+            ["fastmail.com"] = Standard("Fastmail", "fastmail.com", requiresAppPassword: true),
+            ["gmx.com"] = gmxCom,
+            ["gmx.us"] = gmxCom,
+            ["gmx.net"] = gmxNet,
+            ["gmx.de"] = gmxNet,
+            ["gmx.at"] = gmxNet,
+            ["gmx.ch"] = gmxNet,
+            ["mail.com"] = mailCom,
+            ["yandex.com"] = yandex,
+            ["yandex.ru"] = yandex,
+            ["ya.ru"] = yandex,
+            ["mail.ru"] = mailRu,
+            ["inbox.ru"] = mailRu,
+            ["list.ru"] = mailRu,
+            ["bk.ru"] = mailRu,
         };
+    }
+
+    /// <summary>
+    /// Creates the preset of a provider that serves IMAP and SMTP over implicit TLS on <c>imap.</c> and <c>smtp.</c>
+    /// hosts of one domain. It is marked as not storing sent mail itself; the caller changes that where it does.
+    /// </summary>
+    /// <param name="name">The provider name.</param>
+    /// <param name="serverDomain">The domain of the server host names.</param>
+    /// <param name="requiresAppPassword">Whether the user must create an app password / authorization code.</param>
+    /// <returns>The preset.</returns>
+    private static ProviderPreset Standard(string name, string serverDomain, bool requiresAppPassword)
+    {
+        return new ProviderPreset(
+            name,
+            new ServerEndpoint($"imap.{serverDomain}", 993, true),
+            new ServerEndpoint($"smtp.{serverDomain}", 465, true),
+            SavesSentCopyAutomatically: false,
+            RequiresAppPassword: requiresAppPassword);
     }
 }
