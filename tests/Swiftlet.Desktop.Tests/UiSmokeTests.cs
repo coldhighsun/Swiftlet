@@ -1627,7 +1627,7 @@ public class UiSmokeTests
                 var viewModel = new SettingsViewModel(new FakeAppSettings(), LocalizationManager.Instance, rules);
                 var window = new SettingsWindow { DataContext = viewModel };
                 Render(window, $"settings-remote-images-{language}", language);
-                SelectSettingsPage(window, 2, $"settings-remote-images-{language}");
+                SelectSettingsPage(window, 4, $"settings-remote-images-{language}");
 
                 var list = window.GetVisualDescendants().OfType<ListBox>().Single();
                 list.ItemCount.Should().Be(3);
@@ -1684,7 +1684,7 @@ public class UiSmokeTests
                     new FakeAppSettings(), LocalizationManager.Instance, new FakeRemoteImageRules());
                 var window = new SettingsWindow { DataContext = viewModel };
                 Render(window, $"settings-remote-images-empty-{language}", language);
-                SelectSettingsPage(window, 2, $"settings-remote-images-empty-{language}");
+                SelectSettingsPage(window, 4, $"settings-remote-images-empty-{language}");
 
                 window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible)
                     .Select(t => t.Text).Should().Contain(empty);
@@ -1927,30 +1927,42 @@ public class UiSmokeTests
                 Render(window, $"settings-general-{language}", language);
 
                 window.Title.Should().Be(title);
-                window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.IsEffectivelyVisible)
-                    .Select(c => c.SelectedItem).Should().Equal(
-                        selector.SelectedOption,
-                        viewModel.SelectedTheme,
-                        viewModel.SelectedColorScheme,
-                        viewModel.SelectedContactNameOrder,
-                        viewModel.SelectedTrayUnreadStyle,
-                        viewModel.SelectedLogLevel);
-                var generalBoxes = window.GetVisualDescendants().OfType<CheckBox>().ToList();
-                generalBoxes.Should().HaveCount(6);
-                generalBoxes.Take(2).Should().OnlyContain(
-                    b => b.IsChecked == false && b.IsEffectivelyVisible,
-                    "the start at sign-in and the hidden start are off by default");
-                generalBoxes.Skip(2).Should().OnlyContain(b => b.IsChecked == true, "the tray, notification, mail theme and delete confirmation settings are on by default");
+                List<object?> Choices() => window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.IsEffectivelyVisible)
+                    .Select(c => c.SelectedItem).ToList();
+                List<CheckBox> Boxes() => window.GetVisualDescendants().OfType<CheckBox>().ToList();
+                void AssertChoicesNamed() => window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.IsEffectivelyVisible)
+                    .Should().OnlyContain(c => !string.IsNullOrEmpty(Avalonia.Automation.AutomationProperties.GetName(c)));
+
+                Choices().Should().Equal(selector.SelectedOption, viewModel.SelectedContactNameOrder, viewModel.SelectedLogLevel);
+                AssertChoicesNamed();
+                Boxes().Should().ContainSingle().Which.IsChecked.Should().BeTrue("the delete confirmation is on by default");
                 window.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).Should().Contain(close);
 
-                SelectSettingsPage(window, 3, $"settings-performance-{language}");
+                SelectSettingsPage(window, 1, $"settings-appearance-{language}");
+
+                Choices().Should().Equal(viewModel.SelectedTheme, viewModel.SelectedColorScheme);
+                AssertChoicesNamed();
+                Boxes().Should().ContainSingle().Which.IsChecked.Should().BeTrue("mail follows the theme by default");
+
+                SelectSettingsPage(window, 2, $"settings-startup-{language}");
+
+                Choices().Should().Equal(viewModel.SelectedTrayUnreadStyle);
+                AssertChoicesNamed();
+                var startupBoxes = Boxes();
+                startupBoxes.Should().HaveCount(4);
+                startupBoxes.Take(2).Should().OnlyContain(
+                    b => b.IsChecked == false && b.IsEffectivelyVisible,
+                    "the start at sign-in and the hidden start are off by default");
+                startupBoxes.Skip(2).Should().OnlyContain(b => b.IsChecked == true, "the tray and notification settings are on by default");
+
+                SelectSettingsPage(window, 5, $"settings-performance-{language}");
 
                 var performanceBoxes = window.GetVisualDescendants().OfType<CheckBox>().ToList();
                 performanceBoxes.Select(b => b.IsChecked).Should().Equal(
                     [false, false, false],
                     "neither memory saving option is on by default and the animations are not turned off");
 
-                SelectSettingsPage(window, 1, $"settings-sync-{language}");
+                SelectSettingsPage(window, 3, $"settings-sync-{language}");
 
                 var boxes = window.GetVisualDescendants().OfType<CheckBox>().ToList();
                 boxes.Should().HaveCount(2);
@@ -1972,8 +1984,8 @@ public class UiSmokeTests
     /// <param name="pages">The expected names of the pages, separated by '|'.</param>
     /// <param name="openLogs">The expected caption of the log folder button.</param>
     [Theory]
-    [InlineData("zh-Hans", "通用|同步|隐私与安全|性能|AI|关于", "打开日志目录")]
-    [InlineData("en", "General|Sync|Privacy & security|Performance|AI|About", "Open log folder")]
+    [InlineData("zh-Hans", "通用|外观|启动与通知|同步|隐私与安全|性能|AI|关于", "打开日志目录")]
+    [InlineData("en", "General|Appearance|Startup & alerts|Sync|Privacy & security|Performance|AI|About", "Open log folder")]
     public async Task SettingsWindow_AboutPage_ShowsVersionLinksAndFolders(string language, string pages, string openLogs)
     {
         await Session.Dispatch(
@@ -1997,14 +2009,14 @@ public class UiSmokeTests
                 items.Select(Avalonia.Automation.AutomationProperties.GetName).Should().Equal(pages.Split('|'));
                 items.Should().OnlyContain(i => i.IsEffectivelyVisible && i.Bounds.Width > 0);
 
-                SelectSettingsPage(window, 4, $"settings-ai-{language}");
+                SelectSettingsPage(window, 6, $"settings-ai-{language}");
 
                 window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.IsEffectivelyVisible)
                     .Select(c => c.IsEditable).Should().Equal(false, true);
                 window.GetVisualDescendants().OfType<ComboBox>().Single(c => c.IsEditable && c.IsEffectivelyVisible)
                     .Text.Should().Be("claude-opus-5-5");
 
-                SelectSettingsPage(window, 5, $"settings-about-{language}");
+                SelectSettingsPage(window, 7, $"settings-about-{language}");
 
                 window.GetVisualDescendants().OfType<SelectableTextBlock>().Select(t => t.Text).Should().Contain(about.VersionText);
                 window.GetVisualDescendants().OfType<HyperlinkButton>().Select(l => l.NavigateUri).Should().Equal(
@@ -2041,7 +2053,7 @@ public class UiSmokeTests
                 var window = new SettingsWindow { DataContext = viewModel };
                 Render(window, $"settings-update-window-{language}", language);
 
-                SelectSettingsPage(window, 5, $"settings-about-update-{language}");
+                SelectSettingsPage(window, 7, $"settings-about-update-{language}");
 
                 window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == show)
                     .IsEffectivelyVisible.Should().BeTrue();
@@ -2144,7 +2156,7 @@ public class UiSmokeTests
                 Render(window, "settings-no-about", "en");
 
                 window.GetVisualDescendants().OfType<TabItem>().Select(i => i.IsEffectivelyVisible)
-                    .Should().Equal(true, true, true, true, false, false);
+                    .Should().Equal(true, true, true, true, true, true, false, false);
                 window.Close();
                 return Task.CompletedTask;
             },
@@ -2175,7 +2187,7 @@ public class UiSmokeTests
                 var window = new SettingsWindow { DataContext = viewModel };
                 Render(window, "settings-ai-guard", "en");
                 var tabs = window.GetVisualDescendants().OfType<TabControl>().Single();
-                tabs.SelectedIndex = 4;
+                tabs.SelectedIndex = 6;
                 Snapshot(window, "settings-ai-off");
 
                 var buttons = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("action")).ToList();
@@ -2195,7 +2207,7 @@ public class UiSmokeTests
                 ai.Endpoint = "https://example.com";
                 dialogs.ConfirmResult = false;
                 tabs.SelectedIndex = 0;
-                tabs.SelectedIndex.Should().Be(4, "declining keeps the user on the AI page");
+                tabs.SelectedIndex.Should().Be(6, "declining keeps the user on the AI page");
                 dialogs.Confirmations.Should().ContainSingle();
 
                 dialogs.ConfirmResult = true;
@@ -4299,6 +4311,8 @@ public class UiSmokeTests
                     var dialog = new SettingsWindow { DataContext = settings };
                     dialog.Show();
                     Dispatcher.UIThread.RunJobs();
+                    dialog.GetVisualDescendants().OfType<TabControl>().Single().SelectedIndex = 1;
+                    Dispatcher.UIThread.RunJobs();
                     var picker = dialog.GetVisualDescendants().OfType<ComboBox>()
                         .Single(c => c.ItemsSource == settings.ColorSchemeOptions);
                     picker.SelectedItem.Should().BeSameAs(settings.SelectedColorScheme);
@@ -5342,7 +5356,7 @@ public class UiSmokeTests
                             new FakeAppSettings(), localizer, new FakeRemoteImageRules(), protection, about: about),
                     };
                     Render(settings, "dark-settings-general");
-                    foreach (var (index, page) in ((int, string)[])[(1, "sync"), (2, "privacy"), (3, "performance"), (5, "about")])
+                    foreach (var (index, page) in ((int, string)[])[(1, "appearance"), (2, "startup"), (3, "sync"), (4, "privacy"), (5, "performance"), (7, "about")])
                     {
                         SelectSettingsPage(settings, index, $"dark-settings-{page}");
                     }

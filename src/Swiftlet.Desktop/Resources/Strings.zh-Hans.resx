@@ -441,6 +441,8 @@
   <data name="Settings_PagePrivacy" xml:space="preserve"><value>隐私与安全</value></data>
   <data name="Settings_PagePerformance" xml:space="preserve"><value>性能</value></data>
   <data name="Settings_PageAbout" xml:space="preserve"><value>关于</value></data>
+  <data name="Settings_PageAppearance" xml:space="preserve"><value>外观</value></data>
+  <data name="Settings_PageStartup" xml:space="preserve"><value>启动与通知</value></data>
   <data name="About_Description" xml:space="preserve"><value>跨平台邮件客户端。</value></data>
   <data name="About_Version" xml:space="preserve"><value>版本 {0}</value></data>
   <data name="About_Links" xml:space="preserve"><value>项目</value></data>

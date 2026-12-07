@@ -26,6 +26,24 @@
           </TabItem.Header>
           <pages:GeneralPage />
         </TabItem>
+        <TabItem AutomationProperties.Name="{loc:Loc Settings_PageAppearance}">
+          <TabItem.Header>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <PathIcon Data="{StaticResource Icon.Sun}" />
+              <TextBlock Text="{loc:Loc Settings_PageAppearance}" VerticalAlignment="Center" />
+            </StackPanel>
+          </TabItem.Header>
+          <pages:AppearancePage />
+        </TabItem>
+        <TabItem AutomationProperties.Name="{loc:Loc Settings_PageStartup}">
+          <TabItem.Header>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <PathIcon Data="{StaticResource Icon.Alert}" />
+              <TextBlock Text="{loc:Loc Settings_PageStartup}" VerticalAlignment="Center" />
+            </StackPanel>
+          </TabItem.Header>
+          <pages:StartupPage />
+        </TabItem>
         <TabItem AutomationProperties.Name="{loc:Loc Settings_SectionSync}">
           <TabItem.Header>
             <StackPanel Orientation="Horizontal" Spacing="12">
