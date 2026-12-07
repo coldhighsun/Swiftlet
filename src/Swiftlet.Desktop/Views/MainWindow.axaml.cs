@@ -129,7 +129,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Gives the keyboard focus to the message list, unless the user is typing somewhere else. The window may still be
-    /// inactive while the confirmation dialog closes, so the focus is set again once it is activated.
+    /// inactive while a confirmation dialog closes, so the focus is set again once it is activated.
     /// </summary>
     /// <param name="sender">The view model.</param>
     /// <param name="e">The event arguments.</param>
@@ -137,7 +137,7 @@ public partial class MainWindow : Window
     {
         _focusListOnActivation = true;
 
-        // Posted, because the dialog that asked for the deletion hands the focus back to the window as it closes.
+        // Posted, because a dialog that asked for the deletion hands the focus back to the window as it closes.
         Dispatcher.UIThread.Post(FocusMessageList, DispatcherPriority.Background);
     }
 

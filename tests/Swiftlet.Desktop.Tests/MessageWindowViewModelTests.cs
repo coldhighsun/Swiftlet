@@ -281,6 +281,43 @@ public class MessageWindowViewModelTests
     }
 
     /// <summary>
+    /// Verifies a window deletes to Trash without a question when the confirmation is switched off.
+    /// </summary>
+    [Fact]
+    public async Task Delete_ToTrashWithConfirmationOff_QueuesWithoutAsking()
+    {
+        var scenario = new Scenario();
+        scenario.Settings.ConfirmBeforeDelete = false;
+        AddTrashAndArchive(scenario);
+        AnswerQuickActions(scenario, QuickMailActionResult.Done);
+        var window = await OpenAsync(scenario);
+
+        await window.DeleteCommand.ExecuteAsync(null);
+        await scenario.ViewModel.WhenIdleAsync();
+
+        scenario.Dialogs.Confirmations.Should().BeEmpty();
+        scenario.Dispatcher.Sent<QuickMailActionCommand>().Should().ContainSingle()
+            .Which.Action.Should().Be(QuickMailAction.Delete);
+    }
+
+    /// <summary>
+    /// Verifies a window still asks before a permanent deletion although the setting is off.
+    /// </summary>
+    [Fact]
+    public async Task Delete_PermanentWithConfirmationOff_StillAsks()
+    {
+        var scenario = new Scenario();
+        scenario.Settings.ConfirmBeforeDelete = false;
+        var window = await OpenAsync(scenario);
+
+        await window.DeleteCommand.ExecuteAsync(null);
+
+        scenario.Dialogs.Confirmations.Should().ContainSingle().Which.Message.Should().Contain("永久删除");
+        scenario.Dispatcher.Sent<DeleteMessagesCommand>().Should().BeEmpty();
+        scenario.Dispatcher.Sent<QuickMailActionCommand>().Should().BeEmpty();
+    }
+
+    /// <summary>
     /// Verifies a delete to Trash names the folder the message was seen in, closes the window and selects the next row.
     /// </summary>
     [Fact]

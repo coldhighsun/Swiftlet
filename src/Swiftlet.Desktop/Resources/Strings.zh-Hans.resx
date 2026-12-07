@@ -384,6 +384,8 @@
   <data name="Settings_NoAnimationsHint" xml:space="preserve"><value>面板和弹出窗口不再淡入或滑动，颜色直接切换，同步图标不旋转。可节省处理器占用，尤其是在使用软件渲染时。立即生效。</value></data>
   <data name="Settings_MailFollowsTheme" xml:space="preserve"><value>深色主题下以深色显示邮件</value></data>
   <data name="Settings_MailFollowsThemeHint" xml:space="preserve"><value>深色主题下，HTML 邮件会以反色方式显示为深色。关闭后，邮件始终以原始颜色显示。立即生效。</value></data>
+  <data name="Settings_ConfirmBeforeDelete" xml:space="preserve"><value>删除邮件前确认</value></data>
+  <data name="Settings_ConfirmBeforeDeleteHint" xml:space="preserve"><value>关闭后，将邮件移到“已删除”文件夹时不再询问。永久删除邮件时仍会询问。</value></data>
   <data name="Settings_TrayUnread" xml:space="preserve"><value>托盘未读提示</value></data>
   <data name="Settings_TrayUnreadDot" xml:space="preserve"><value>右下角红点</value></data>
   <data name="Settings_TrayUnreadBlink" xml:space="preserve"><value>图标闪烁</value></data>

@@ -97,6 +97,8 @@
             <TextBlock Classes="caption" Text="{loc:Loc Settings_NewMailNotificationsHint}" TextWrapping="Wrap" Margin="28,0,0,0" />
             <CheckBox Content="{loc:Loc Settings_MailFollowsTheme}" IsChecked="{Binding MailFollowsTheme}" Margin="0,8,0,0" />
             <TextBlock Classes="caption" Text="{loc:Loc Settings_MailFollowsThemeHint}" TextWrapping="Wrap" Margin="28,0,0,0" />
+            <CheckBox Content="{loc:Loc Settings_ConfirmBeforeDelete}" IsChecked="{Binding ConfirmBeforeDelete}" Margin="0,8,0,0" />
+            <TextBlock Classes="caption" Text="{loc:Loc Settings_ConfirmBeforeDeleteHint}" TextWrapping="Wrap" Margin="28,0,0,0" />
           </StackPanel>
         </StackPanel>
       </Border>

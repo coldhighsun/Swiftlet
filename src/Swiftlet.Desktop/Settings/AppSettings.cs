@@ -111,6 +111,18 @@ public interface IAppSettings : ISyncSettings
     void SetShowNewMailNotifications(bool value);
 
     /// <summary>
+    /// Gets a value indicating whether moving messages to Trash asks for confirmation first. A permanent deletion
+    /// always asks.
+    /// </summary>
+    bool ConfirmBeforeDelete { get; }
+
+    /// <summary>
+    /// Changes whether moving messages to Trash asks for confirmation, and saves the choice.
+    /// </summary>
+    /// <param name="value">The new value.</param>
+    void SetConfirmBeforeDelete(bool value);
+
+    /// <summary>
     /// Gets how the tray icon points out unread mail, one of the <see cref="Settings.TrayUnreadStyle"/> values.
     /// </summary>
     string TrayUnreadStyle { get; }
@@ -258,6 +270,11 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     private volatile bool _showNewMailNotifications;
 
     /// <summary>
+    /// The in-memory value, read when messages are deleted.
+    /// </summary>
+    private volatile bool _confirmBeforeDelete;
+
+    /// <summary>
     /// The in-memory value, read when the application starts.
     /// </summary>
     private volatile bool _startMinimized;
@@ -345,6 +362,7 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
         _downloadFullHistory = file.DownloadFullHistory ?? true;
         _closeToTray = file.CloseToTray ?? true;
         _showNewMailNotifications = file.ShowNewMailNotifications ?? true;
+        _confirmBeforeDelete = file.ConfirmBeforeDelete ?? true;
         _startMinimized = file.StartMinimized ?? false;
         _useHardwareRendering = file.UseHardwareRendering ?? true;
         _releaseWebViewWhenHidden = file.ReleaseWebViewWhenHidden ?? false;
@@ -437,6 +455,7 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     /// <param name="CollapsedLabelGroups">The paths of the folded label groups; raw JSON for the same reason as the theme.</param>
     /// <param name="MailFollowsTheme">Whether HTML mail is drawn dark while the application theme is dark.</param>
     /// <param name="LogLevel">How much is written to the log; raw JSON for the same reason as the theme.</param>
+    /// <param name="ConfirmBeforeDelete">Whether moving messages to Trash asks for confirmation.</param>
     private sealed record SettingsFile(
         string? Language,
         bool? SyncServerDeletions,
@@ -457,7 +476,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
         JsonElement? ColorScheme = null,
         JsonElement? CollapsedLabelGroups = null,
         bool? MailFollowsTheme = null,
-        JsonElement? LogLevel = null);
+        JsonElement? LogLevel = null,
+        bool? ConfirmBeforeDelete = null);
 
     /// <inheritdoc />
     public bool RemoveServerDeletedMessages => _removeServerDeletedMessages;
@@ -476,6 +496,9 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
 
     /// <inheritdoc />
     public bool ShowNewMailNotifications => _showNewMailNotifications;
+
+    /// <inheritdoc />
+    public bool ConfirmBeforeDelete => _confirmBeforeDelete;
 
     /// <inheritdoc />
     public bool StartMinimized => _startMinimized;
@@ -648,6 +671,16 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     }
 
     /// <inheritdoc />
+    public void SetConfirmBeforeDelete(bool value)
+    {
+        lock (_gate)
+        {
+            Write(Snapshot() with { ConfirmBeforeDelete = value });
+            _confirmBeforeDelete = value;
+        }
+    }
+
+    /// <inheritdoc />
     public void SetStartMinimized(bool value)
     {
         lock (_gate)
@@ -793,7 +826,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
             JsonSerializer.SerializeToElement(_colorScheme),
             JsonSerializer.SerializeToElement(_collapsedLabelGroups.Order(StringComparer.Ordinal)),
             _mailFollowsTheme,
-            JsonSerializer.SerializeToElement(_logLevel));
+            JsonSerializer.SerializeToElement(_logLevel),
+            _confirmBeforeDelete);
     }
 
     /// <summary>

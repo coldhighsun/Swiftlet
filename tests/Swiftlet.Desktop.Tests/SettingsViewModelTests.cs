@@ -595,6 +595,36 @@ public class SettingsViewModelTests
     }
 
     /// <summary>
+    /// Verifies switching the delete confirmation off saves the choice.
+    /// </summary>
+    [Fact]
+    public void ConfirmBeforeDelete_Toggle_SavesValue()
+    {
+        var settings = new FakeAppSettings();
+        var viewModel = new SettingsViewModel(settings, TestLocalizer.English(), new FakeRemoteImageRules());
+        viewModel.ConfirmBeforeDelete.Should().BeTrue();
+
+        viewModel.ConfirmBeforeDelete = false;
+
+        settings.ConfirmBeforeDelete.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a failed save of the delete confirmation choice is reported and the checkbox returns to the stored value.
+    /// </summary>
+    [Fact]
+    public void ConfirmBeforeDelete_SaveFails_ShowsErrorAndRevertsValue()
+    {
+        var settings = new FakeAppSettings { Failure = new IOException("disk full") };
+        var viewModel = new SettingsViewModel(settings, TestLocalizer.English(), new FakeRemoteImageRules());
+
+        viewModel.ConfirmBeforeDelete = false;
+
+        viewModel.ConfirmBeforeDelete.Should().BeTrue();
+        viewModel.ErrorText.Should().Contain("disk full");
+    }
+
+    /// <summary>
     /// Verifies turning the animations off saves the inverted choice.
     /// </summary>
     [Fact]
