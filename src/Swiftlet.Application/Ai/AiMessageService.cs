@@ -127,6 +127,23 @@ public sealed class AiMessageService(
     }
 
     /// <summary>
+    /// Gets the kept translation of a message. No service is needed or asked.
+    /// </summary>
+    /// <param name="accountId">The account that owns the message.</param>
+    /// <param name="messageId">The message.</param>
+    /// <param name="language">The language of the translation.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The translation, or <see langword="null"/> when none is kept.</returns>
+    public Task<AiResult?> FindTranslationAsync(
+        Guid accountId,
+        Guid messageId,
+        AiLanguage language,
+        CancellationToken cancellationToken = default)
+    {
+        return FindKeptAsync(accountId, new AiResultKey(messageId, AiMessageTask.Translate, language), cancellationToken);
+    }
+
+    /// <summary>
     /// Translates an HTML message piece by piece and puts the translations back into it.
     /// </summary>
     /// <param name="target">The service.</param>

@@ -456,6 +456,151 @@ public sealed class AiAssistViewModelTests
     }
 
     /// <summary>
+    /// A message with a kept translation shows it by itself, without asking for a translation; closing it lasts only
+    /// until the message is shown again.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Show_KeptHtmlTranslation_OpensItWithoutAsking()
+    {
+        _dispatcher.On<GetKeptTranslationQuery>(q => q.MessageId == _message.Id
+            ? new AiResult("你好", true, false, "<p>你好</p>", 2)
+            : null);
+        var viewModel = Create();
+
+        viewModel.Show(_message);
+        await viewModel.Lookup;
+
+        viewModel.IsOpen.Should().BeTrue();
+        viewModel.Title.Should().Be("Translation");
+        viewModel.ResultMessageId.Should().Be(_message.Id);
+        viewModel.ShowsHtmlResult.Should().BeTrue();
+        viewModel.ShowsTextResult.Should().BeFalse();
+        viewModel.Text.Should().Be("你好");
+        viewModel.IsRunning.Should().BeFalse();
+        viewModel.NoticeText.Should().Contain("only its beginning").And.Contain("2");
+        viewModel.ToggleOriginalCommand.CanExecute(null).Should().BeTrue();
+        _dispatcher.Sent<TranslateMessageQuery>().Should().BeEmpty();
+
+        viewModel.CloseCommand.Execute(null);
+        viewModel.Show(_other);
+        await viewModel.Lookup;
+        viewModel.IsOpen.Should().BeFalse("the other message has no translation");
+        viewModel.Show(_message);
+        await viewModel.Lookup;
+        viewModel.ShowsHtmlResult.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The lookup uses the language of the interface, and a plain translation is shown as text.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Show_KeptTextTranslation_UsesTheInterfaceLanguage()
+    {
+        _dispatcher.On<GetKeptTranslationQuery>(_ => new AiResult("你好", false, true));
+        var localizer = TestLocalizer.Chinese();
+        localizer.SetPreference("zh-Hant");
+        var viewModel = Create(localizer);
+
+        viewModel.Show(_message);
+        await viewModel.Lookup;
+
+        _dispatcher.Sent<GetKeptTranslationQuery>().Should().ContainSingle().Which.Should().Be(
+            new GetKeptTranslationQuery(_message.AccountId, _message.Id, AiLanguage.TraditionalChinese));
+        viewModel.Language.Should().Be(AiLanguage.TraditionalChinese);
+        viewModel.ShowsTextResult.Should().BeTrue();
+        viewModel.NoticeText.Should().NotBeNull();
+    }
+
+    /// <summary>
+    /// Without a service for translating, nothing is looked up and no panel opens.
+    /// </summary>
+    [Fact]
+    public void Show_NoTranslationService_LooksNothingUp()
+    {
+        _settings.SetAi(_settings.Ai with { Assignments = _settings.Ai.Assignments with { Translation = null } });
+        var viewModel = Create();
+
+        viewModel.Show(_message);
+
+        _dispatcher.Sent<GetKeptTranslationQuery>().Should().BeEmpty();
+        viewModel.IsOpen.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// A service chosen while a message is shown brings up its kept translation.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task AiChanged_TranslationAssigned_ShowsTheKeptTranslation()
+    {
+        var ready = _settings.Ai;
+        _settings.SetAi(ready with { Assignments = ready.Assignments with { Translation = null } });
+        _dispatcher.On<GetKeptTranslationQuery>(_ => new AiResult("kept", false, false));
+        var viewModel = Create();
+        viewModel.Show(_message);
+
+        _settings.SetAi(ready);
+        await viewModel.Lookup;
+
+        viewModel.Text.Should().Be("kept");
+        viewModel.IsOpen.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// A translation that is found only after the user moved on or started something else is ignored.
+    /// </summary>
+    /// <param name="summarize">Whether the user asks for a summary instead of showing another message.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Show_LateTranslation_IsIgnored(bool summarize)
+    {
+        var late = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _dispatcher.OnAsync<GetKeptTranslationQuery>((q, _) =>
+            q.MessageId == _message.Id ? late.Task : Task.FromResult<object?>(null));
+        Answer(new AiOutput(AiOutputKind.Text, "summary"));
+        var viewModel = Create();
+        viewModel.Show(_message);
+        var first = viewModel.Lookup;
+
+        if (summarize)
+        {
+            viewModel.SummarizeCommand.Execute(null);
+            await viewModel.Running;
+        }
+        else
+        {
+            viewModel.Show(_other);
+        }
+
+        late.SetResult(new AiResult("late", false, false));
+        await first;
+
+        viewModel.Text.Should().Be(summarize ? "summary" : string.Empty);
+        viewModel.IsOpen.Should().Be(summarize);
+    }
+
+    /// <summary>
+    /// A failed lookup leaves the message as it is, without an error.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Show_LookupFails_StaysClosed()
+    {
+        _dispatcher.On<GetKeptTranslationQuery>(_ => throw new InvalidOperationException("broken"));
+        var viewModel = Create();
+
+        viewModel.Show(_message);
+        await viewModel.Lookup;
+
+        viewModel.IsOpen.Should().BeFalse();
+        viewModel.ErrorText.Should().BeNull();
+    }
+
+    /// <summary>
     /// Builds settings that allow requests.
     /// </summary>
     /// <returns>The settings.</returns>

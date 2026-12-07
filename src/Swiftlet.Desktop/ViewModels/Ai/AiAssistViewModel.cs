@@ -13,7 +13,8 @@ namespace Swiftlet.Desktop.ViewModels.Ai;
 
 /// <summary>
 /// The AI panel of the reading pane: it summarizes or translates the shown message when the user asks. Showing another
-/// message stops the request and closes the panel.
+/// message stops the request and closes the panel; when a translation of the new message into the language of the
+/// interface is already kept, the panel opens with it. Opening it that way never asks a service.
 /// </summary>
 public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
 {
@@ -61,6 +62,11 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     /// Cancels the running request; also tells a request whether it is still the current one.
     /// </summary>
     private CancellationTokenSource? _running;
+
+    /// <summary>
+    /// Counts what makes a lookup of a kept translation obsolete, so a late result is ignored.
+    /// </summary>
+    private int _lookupGeneration;
 
     /// <summary>
     /// The key of the notice shown, so it can follow the language.
@@ -332,6 +338,11 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     internal Task Running { get; private set; } = Task.CompletedTask;
 
     /// <summary>
+    /// Gets the latest lookup of a kept translation, so tests can wait for it.
+    /// </summary>
+    internal Task Lookup { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
     /// Creates a panel of its own for a window that shows one message, so it does not follow the selection of the list.
     /// The caller disposes it.
     /// </summary>
@@ -358,6 +369,10 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         _message = message;
         SummarizeCommand.NotifyCanExecuteChanged();
         TranslateCommand.NotifyCanExecuteChanged();
+        if (message is not null && CanTranslate)
+        {
+            Lookup = ShowKeptTranslationAsync(message);
+        }
     }
 
     /// <summary>
@@ -497,6 +512,60 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Opens the panel with the kept translation of a message into the language of the interface, if there is one and
+    /// nothing else happened in the meantime. The answer is put into the panel directly, not asked for as a translation,
+    /// so showing a message can never send it anywhere.
+    /// </summary>
+    /// <param name="message">The message that is now shown.</param>
+    /// <returns>A task that completes when the translation is shown or there is none to show.</returns>
+    private async Task ShowKeptTranslationAsync(MailMessage message)
+    {
+        var generation = _lookupGeneration;
+        var language = AiLanguages.FromCultureName(_localizer.Language);
+        AiResult? kept;
+        try
+        {
+            // Off the UI thread: reading the database blocks, and this runs for every message the user looks at.
+            var query = new GetKeptTranslationQuery(message.AccountId, message.Id, language);
+            kept = await Task.Run(() => _dispatcher.SendAsync(query));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The message itself is shown and the user asked for nothing, so there is nothing to report to them.
+            _logger?.LogWarning(ex, "A kept translation could not be looked up");
+            return;
+        }
+
+        if (kept is null || generation != _lookupGeneration || !CanTranslate)
+        {
+            return;
+        }
+
+        Clear();
+        _task = AiMessageTask.Translate;
+        Language = language;
+        OnPropertyChanged(nameof(Title));
+        IsOpen = true;
+        ResultMessageId = message.Id;
+        _untranslated = kept.Untranslated;
+        if (kept.IsInputTruncated)
+        {
+            _notices.Add(AiNotice.InputTruncated);
+        }
+
+        if (kept.IsOutputTruncated)
+        {
+            _notices.Add(AiNotice.OutputTruncated);
+        }
+
+        OnPropertyChanged(nameof(NoticeText));
+
+        // The HTML first, so the text of a translation with a layout is never shown in its place.
+        ResultHtml = kept.Html;
+        Text = kept.Text;
+    }
+
+    /// <summary>
     /// Switches the answer language when a language button is ticked.
     /// </summary>
     /// <param name="ticked">The new state of the button.</param>
@@ -627,10 +696,11 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Cancels the current request, if any.
+    /// Cancels the current request, if any, and discards a lookup still under way.
     /// </summary>
     private void Cancel()
     {
+        _lookupGeneration++;
         if (_running is not { } running)
         {
             return;
@@ -699,10 +769,17 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         // The event may come from any thread, and a failure of this update would only be a bug worth surfacing there.
         _ = _uiThread.InvokeAsync(() =>
         {
+            var couldTranslate = CanTranslate;
             ReadAvailability();
             if (IsOpen && !(_task == AiMessageTask.Summarize ? CanSummarize : CanTranslate))
             {
                 Close();
+            }
+
+            // The shown message was not looked up while translating had no service.
+            if (!couldTranslate && CanTranslate && !IsOpen && _message is { } message)
+            {
+                Lookup = ShowKeptTranslationAsync(message);
             }
 
             return Task.CompletedTask;

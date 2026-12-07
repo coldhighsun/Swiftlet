@@ -971,6 +971,31 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A kept translation is found for its language only, also after a restart and without a service, and looking for it
+    /// never asks the model.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task GetKeptTranslation_StoredOrNot_NeverAsksTheModel()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var id = await AddHtmlMessageAsync();
+        _model.Reply = content => MapPieces(content, Translate);
+        await TranslateAsync(id);
+        await using var restarted = BuildServices();
+        _settings.SetAi(_settings.Ai.Without(AiFeature.Translation));
+        await using var scope = restarted.CreateAsyncScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+
+        var kept = await sender.Send(new GetKeptTranslationQuery(_message.AccountId, id, AiLanguage.SimplifiedChinese), ct);
+        var other = await sender.Send(new GetKeptTranslationQuery(_message.AccountId, id, AiLanguage.English), ct);
+
+        kept!.Html.Should().Contain("再见");
+        other.Should().BeNull();
+        _model.Prompts.Should().ContainSingle("only the translation itself asked");
+    }
+
+    /// <summary>
     /// A stored answer that cannot be read does not stop the request: the model is asked.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>

@@ -68,3 +68,34 @@ public sealed class TranslateMessageQueryHandler(AiMessageService service)
             query.AccountId, query.MessageId, AiMessageTask.Translate, query.Language, query.Fresh, cancellationToken);
     }
 }
+
+/// <summary>
+/// Gets the translation of a message that is already kept, without ever asking a service.
+/// </summary>
+/// <param name="AccountId">The account that owns the message.</param>
+/// <param name="MessageId">The message.</param>
+/// <param name="Language">The language of the translation.</param>
+public sealed record GetKeptTranslationQuery(Guid AccountId, Guid MessageId, AiLanguage Language)
+    : IQuery<AiResult?>, IAccountRequest, ILogDetails
+{
+    /// <inheritdoc />
+    public string DescribeForLog(LogNames names)
+    {
+        return $"message {MessageId}, language {Language}";
+    }
+}
+
+/// <summary>
+/// Handles <see cref="GetKeptTranslationQuery"/>.
+/// </summary>
+/// <param name="service">The service keeping the answers.</param>
+public sealed class GetKeptTranslationQueryHandler(AiMessageService service)
+    : IQueryHandler<GetKeptTranslationQuery, AiResult?>
+{
+    /// <inheritdoc />
+    public async ValueTask<AiResult?> Handle(GetKeptTranslationQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return await service.FindTranslationAsync(query.AccountId, query.MessageId, query.Language, cancellationToken);
+    }
+}
