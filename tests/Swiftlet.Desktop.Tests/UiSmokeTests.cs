@@ -2012,9 +2012,7 @@ public class UiSmokeTests
                 SelectSettingsPage(window, 6, $"settings-ai-{language}");
 
                 window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.IsEffectivelyVisible)
-                    .Select(c => c.IsEditable).Should().Equal(false, true);
-                window.GetVisualDescendants().OfType<ComboBox>().Single(c => c.IsEditable && c.IsEffectivelyVisible)
-                    .Text.Should().Be("claude-opus-5-5");
+                    .Should().HaveCount(4, "one per AI feature");
 
                 SelectSettingsPage(window, 7, $"settings-about-{language}");
 
@@ -2136,10 +2134,8 @@ public class UiSmokeTests
     /// <returns>The view model.</returns>
     private static AiSettingsViewModel CreateAiPage()
     {
-        var dispatcher = new FakeDispatcher();
-        dispatcher.On<Swiftlet.Application.Ai.HasAiKeyQuery>(_ => false);
         return new AiSettingsViewModel(
-            new Swiftlet.Application.Ai.DisabledAiSettings(), dispatcher, new FakeDialogService(), LocalizationManager.Instance);
+            new Swiftlet.Application.Ai.DisabledAiSettings(), new FakeDispatcher(), new FakeDialogService(), LocalizationManager.Instance);
     }
 
     /// <summary>
@@ -2164,56 +2160,120 @@ public class UiSmokeTests
     }
 
     /// <summary>
-    /// Verifies the AI page offers only "test and turn on" while AI is off, shows the status card with a turn-off
-    /// button and a retest button once a test passed, and holds back leaving the page with unsaved changes until the
-    /// user agrees.
+    /// Verifies the AI page lists the services with their buttons, has one drop-down per feature that assigns it, and
+    /// allows the automatic classification only once classifying has a service.
+    /// </summary>
+    /// <param name="language">The UI language.</param>
+    [Theory]
+    [InlineData("zh-Hans")]
+    [InlineData("en")]
+    public async Task SettingsWindow_AiPage_ListsServicesAndAssignsFeatures(string language)
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference(language);
+                var settings = new Swiftlet.Application.Ai.DisabledAiSettings();
+                var profile = AiAssistViewModelTests.Ready().Profiles[0];
+                settings.SetAi(new Swiftlet.Application.Ai.AiConfiguration(
+                    [profile, profile with { Id = Guid.NewGuid(), Name = "Local model" }],
+                    new Swiftlet.Application.Ai.AiAssignments(Summary: profile.Id)));
+                var dispatcher = new FakeDispatcher();
+                dispatcher.On<Swiftlet.Application.Ai.AssignAiFeatureCommand>(c =>
+                {
+                    settings.SetAi(settings.Ai with { Assignments = settings.Ai.Assignments.With(c.Feature, c.ProfileId) });
+                    return Mediator.Unit.Value;
+                });
+                var ai = new AiSettingsViewModel(settings, dispatcher, new FakeDialogService(), LocalizationManager.Instance);
+                var viewModel = new SettingsViewModel(
+                    new FakeAppSettings(), LocalizationManager.Instance, new FakeRemoteImageRules(), ai: ai);
+                var window = new SettingsWindow { DataContext = viewModel };
+                Render(window, $"settings-ai-{language}", language);
+                SelectSettingsPage(window, 6, $"settings-ai-page-{language}");
+
+                var page = window.GetVisualDescendants().OfType<Swiftlet.Desktop.Views.SettingsPages.AiPage>().Single();
+                page.FindControl<ItemsControl>("ProfileList")!.GetVisualDescendants().OfType<Button>()
+                    .Should().HaveCount(4, "each service can be edited and deleted");
+                var choices = page.FindControl<ItemsControl>("FeatureList")!.GetVisualDescendants().OfType<ComboBox>().ToList();
+                choices.Select(c => c.SelectedIndex).Should().Equal(1, 0, 0, 0);
+                var automatic = page.GetVisualDescendants().OfType<CheckBox>().ToList();
+                automatic.Should().OnlyContain(b => !b.IsEffectivelyEnabled);
+
+                choices[3].SelectedIndex = 2;
+                await ai.Saving;
+
+                settings.Ai.Assignments.Classification.Should().Be(settings.Ai.Profiles[1].Id);
+                choices[3].SelectedIndex.Should().Be(2);
+                automatic[0].IsEffectivelyEnabled.Should().BeTrue();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies a drop-down goes back to what is stored when the choice cannot be saved, even though the failure comes
+    /// while the control is still applying the choice (the view model test cannot show that).
     /// </summary>
     [Fact]
-    public async Task SettingsWindow_AiPage_EnablesOnlyAfterTestAndGuardsUnsavedChanges()
+    public async Task SettingsWindow_AiAssignmentFails_PutsTheDropDownBack()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var settings = new Swiftlet.Application.Ai.DisabledAiSettings();
+                settings.SetAi(new Swiftlet.Application.Ai.AiConfiguration(
+                    AiAssistViewModelTests.Ready().Profiles, new Swiftlet.Application.Ai.AiAssignments()));
+                var dispatcher = new FakeDispatcher();
+                dispatcher.On<Swiftlet.Application.Ai.AssignAiFeatureCommand>(_ => throw new IOException("disk full"));
+                var ai = new AiSettingsViewModel(settings, dispatcher, new FakeDialogService(), LocalizationManager.Instance);
+                var viewModel = new SettingsViewModel(
+                    new FakeAppSettings(), LocalizationManager.Instance, new FakeRemoteImageRules(), ai: ai);
+                var window = new SettingsWindow { DataContext = viewModel };
+                Render(window, "settings-ai-failed", "en");
+                SelectSettingsPage(window, 6, "settings-ai-failed-page");
+                var choice = window.GetVisualDescendants().OfType<Swiftlet.Desktop.Views.SettingsPages.AiPage>().Single()
+                    .FindControl<ItemsControl>("FeatureList")!.GetVisualDescendants().OfType<ComboBox>().First();
+
+                choice.SelectedIndex = 1;
+                await ai.Saving;
+
+                ai.ErrorText.Should().Contain("disk full");
+                choice.SelectedIndex.Should().Be(0);
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the dialog of an AI service shows its fields and buttons, in both languages.
+    /// </summary>
+    /// <param name="language">The UI language.</param>
+    /// <param name="save">The expected caption of the save button.</param>
+    [Theory]
+    [InlineData("zh-Hans", "测试并保存")]
+    [InlineData("en", "Test and save")]
+    public async Task AiProfileWindow_NewService_ShowsTheForm(string language, string save)
     {
         await Session.Dispatch(
             () =>
             {
-                LocalizationManager.Instance.SetPreference("en");
-                var dialogs = new FakeDialogService();
+                LocalizationManager.Instance.SetPreference(language);
                 var dispatcher = new FakeDispatcher();
                 dispatcher.On<Swiftlet.Application.Ai.HasAiKeyQuery>(_ => false);
-                dispatcher.On<Swiftlet.Application.Ai.SetAiOptionsCommand>(_ => Mediator.Unit.Value);
-                dispatcher.On<Swiftlet.Application.Ai.EnableAiCommand>(_ => Mediator.Unit.Value);
-                var ai = new AiSettingsViewModel(
-                    new Swiftlet.Application.Ai.DisabledAiSettings(), dispatcher, dialogs, LocalizationManager.Instance);
-                var viewModel = new SettingsViewModel(
-                    new FakeAppSettings(), LocalizationManager.Instance, new FakeRemoteImageRules(), ai: ai, dialogs: dialogs);
-                var window = new SettingsWindow { DataContext = viewModel };
-                Render(window, "settings-ai-guard", "en");
-                var tabs = window.GetVisualDescendants().OfType<TabControl>().Single();
-                tabs.SelectedIndex = 6;
-                Snapshot(window, "settings-ai-off");
+                var viewModel = new AiProfileViewModel(
+                    new Swiftlet.Application.Ai.DisabledAiSettings(), dispatcher, new FakeDialogService(),
+                    LocalizationManager.Instance, null);
+                var window = new AiProfileWindow { DataContext = viewModel };
+                Render(window, $"ai-profile-{language}", language);
 
-                var buttons = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("action")).ToList();
-                buttons.Where(b => b.IsEffectivelyVisible).Should().ContainSingle("only the test-and-turn-on button is shown")
-                    .Which.Content.Should().Be("Test and turn on");
-
-                ai.ApiKey = "key";
-                dialogs.ConfirmResult = true;
-                ai.EnableCommand.Execute(null);
-                ai.EnableCommand.ExecutionTask?.Wait(TestContext.Current.CancellationToken);
-                ai.IsActive.Should().BeTrue();
-                dialogs.Confirmations.Should().ContainSingle("the new destination was asked about once");
-                dialogs.Confirmations.Clear();
-                Snapshot(window, "settings-ai-on");
-                buttons.Where(b => b.IsEffectivelyVisible).Select(b => b.Content).Should().BeEquivalentTo(["Turn off", "Test connection"]);
-
-                ai.Endpoint = "https://example.com";
-                dialogs.ConfirmResult = false;
-                tabs.SelectedIndex = 0;
-                tabs.SelectedIndex.Should().Be(6, "declining keeps the user on the AI page");
-                dialogs.Confirmations.Should().ContainSingle();
-
-                dialogs.ConfirmResult = true;
-                tabs.SelectedIndex = 0;
-                tabs.SelectedIndex.Should().Be(0);
-                ai.HasUnsavedChanges.Should().BeFalse();
+                window.FindControl<TextBox>("NameBox")!.IsEffectivelyVisible.Should().BeTrue();
+                var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Command == viewModel.SaveCommand);
+                button.Content.Should().Be(save);
+                window.GetVisualDescendants().OfType<ComboBox>().Single(c => c.IsEditable && c.IsEffectivelyVisible)
+                    .Text.Should().Be("claude-opus-5-5");
+                button.TranslatePoint(new Point(0, button.Bounds.Height), window)!.Value.Y
+                    .Should().BeLessThanOrEqualTo(window.Bounds.Height);
                 window.Close();
                 return Task.CompletedTask;
             },

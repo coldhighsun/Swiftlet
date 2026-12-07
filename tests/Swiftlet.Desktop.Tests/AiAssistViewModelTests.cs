@@ -62,9 +62,32 @@ public sealed class AiAssistViewModelTests
         viewModel.Show(_message);
         viewModel.SummarizeCommand.CanExecute(null).Should().BeTrue();
 
-        _settings.SetAi(_settings.Ai with { IsEnabled = false });
-        viewModel.IsAvailable.Should().BeFalse();
+        _settings.SetAi(_settings.Ai with { Assignments = _settings.Ai.Assignments with { Translation = null } });
+        viewModel.CanTranslate.Should().BeFalse();
         viewModel.TranslateCommand.CanExecute(null).Should().BeFalse();
+        viewModel.CanSummarize.Should().BeTrue("each action has its own service");
+        viewModel.SummarizeCommand.CanExecute(null).Should().BeTrue();
+        viewModel.CanClassify.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// An open panel closes only when its own action loses its service.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task AiChanged_OpenSummary_ClosesOnlyWhenSummarizingIsUnassigned()
+    {
+        Answer(new AiOutput(AiOutputKind.Text, "answer"));
+        var viewModel = Create();
+        viewModel.Show(_message);
+        viewModel.SummarizeCommand.Execute(null);
+        await viewModel.Running;
+
+        _settings.SetAi(_settings.Ai with { Assignments = _settings.Ai.Assignments with { Translation = null } });
+        viewModel.IsOpen.Should().BeTrue();
+
+        _settings.SetAi(_settings.Ai with { Assignments = _settings.Ai.Assignments with { Summary = null } });
+        viewModel.IsOpen.Should().BeFalse();
     }
 
     /// <summary>
@@ -438,11 +461,16 @@ public sealed class AiAssistViewModelTests
     /// <returns>The settings.</returns>
     internal static AiConfiguration Ready()
     {
-        return AiConfiguration.Default with
-        {
-            IsEnabled = true,
-            ConfirmedDestination = "Claude|https://api.anthropic.com",
-        };
+        var id = Guid.NewGuid();
+        var profile = new AiProfile(
+            id,
+            "Test",
+            AiProvider.Claude,
+            "https://api.anthropic.com",
+            AiModels.DefaultClaudeModel,
+            AiConfiguration.DefaultMaxInputCharacters,
+            "Claude|https://api.anthropic.com");
+        return new AiConfiguration([profile], new AiAssignments(id, id, id, id));
     }
 
     /// <summary>

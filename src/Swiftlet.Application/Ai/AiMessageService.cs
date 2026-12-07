@@ -65,7 +65,8 @@ public sealed class AiMessageService(
         bool fresh,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var target = answers.RequireTarget();
+        var target = answers.RequireTarget(
+            task == AiMessageTask.Summarize ? AiFeature.Summary : AiFeature.Translation);
         var key = new AiResultKey(messageId, task, language);
         if (!fresh && await FindKeptAsync(accountId, key, cancellationToken) is { } kept)
         {
@@ -94,7 +95,7 @@ public sealed class AiMessageService(
         }
 
         var content = AiContentBuilder.Build(
-            message, target.Configuration.MaxInputCharacters, keepQuotes: task == AiMessageTask.Translate);
+            message, target.Profile.MaxInputCharacters, keepQuotes: task == AiMessageTask.Translate);
         if (content.IsTruncated)
         {
             yield return new AiOutput(AiOutputKind.InputTruncated);
@@ -137,7 +138,7 @@ public sealed class AiMessageService(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var texts = plan.Texts;
-        var limit = target.Configuration.MaxInputCharacters;
+        var limit = target.Profile.MaxInputCharacters;
         var taken = 0;
         var characters = 0;
         while (taken < texts.Count && (taken == 0 || characters + texts[taken].Length <= limit))

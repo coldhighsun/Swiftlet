@@ -580,11 +580,10 @@
   <data name="About_Downloading" xml:space="preserve"><value>正在下载版本 {0}…</value></data>
   <data name="About_CheckFailed" xml:space="preserve"><value>检查更新失败：{0}</value></data>
   <data name="Settings_PageAi" xml:space="preserve"><value>AI</value></data>
-  <data name="Ai_Hint" xml:space="preserve"><value>你使用某个 AI 操作时，邮件内容会发送到下面的服务；如果同时开启自动分类，每封新邮件的内容也会发送。服务通过测试后才会启用 AI。附件不会发送。</value></data>
+  <data name="Ai_Hint" xml:space="preserve"><value>在这里添加一个或多个 AI 服务，再为每个功能选择使用哪一个。服务通过测试后才会保存。附件不会发送。</value></data>
   <data name="Ai_AutoClassify" xml:space="preserve"><value>自动分类新邮件</value></data>
-  <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>每封新的未读收件箱邮件的内容都会发送到上面的服务，AI 建议的标签会立即应用，不再询问。标签仅保存在本机。</value></data>
+  <data name="Ai_AutoClassifyHint" xml:space="preserve"><value>每封新的未读收件箱邮件的内容都会发送到分类功能所选的服务，AI 建议的标签会立即应用，不再询问。标签仅保存在本机。</value></data>
   <data name="Ai_AutoCreateLabels" xml:space="preserve"><value>允许自动创建新标签</value></data>
-  <data name="Ai_Service" xml:space="preserve"><value>服务</value></data>
   <data name="Ai_Provider" xml:space="preserve"><value>提供方</value></data>
   <data name="Ai_ProviderClaude" xml:space="preserve"><value>Claude</value></data>
   <data name="Ai_ProviderOpenAi" xml:space="preserve"><value>OpenAI 兼容（含本地服务）</value></data>
@@ -595,26 +594,17 @@
   <data name="Ai_KeySaved" xml:space="preserve"><value>已保存密钥，留空则继续使用</value></data>
   <data name="Ai_KeyEmpty" xml:space="preserve"><value>输入 API Key</value></data>
   <data name="Ai_KeyOptional" xml:space="preserve"><value>本地服务可不填</value></data>
-  <data name="Ai_RemoveKey" xml:space="preserve"><value>删除已保存的密钥</value></data>
   <data name="Ai_MaxInput" xml:space="preserve"><value>单次最多发送的正文字符数</value></data>
   <data name="Ai_MaxInputHint" xml:space="preserve"><value>按字符数计算，不是 token，也不是模型的上下文窗口；超出的正文会被截断。大致换算：1 个 token 约等于 4 个英文字符，或 1 到 2 个汉字，提示词和回答也要占用空间。推荐值：12,000（默认）；本地小模型（Ollama、LM Studio，上下文常只有 4K 到 8K token，超出部分会被悄悄丢弃）设 4,000 到 8,000；128K token 的云端模型可设 30,000 到 100,000，但更慢也更贵。</value></data>
-  <data name="Ai_StatusOff" xml:space="preserve"><value>AI 未启用</value></data>
-  <data name="Ai_StatusOn" xml:space="preserve"><value>AI 已启用</value></data>
-  <data name="Ai_Disable" xml:space="preserve"><value>停用</value></data>
-  <data name="Ai_TestAndEnable" xml:space="preserve"><value>测试并启用</value></data>
-  <data name="Ai_TestAndSave" xml:space="preserve"><value>测试并保存修改</value></data>
-  <data name="Ai_EnabledNow" xml:space="preserve"><value>服务已响应，AI 已启用。</value></data>
-  <data name="Ai_Disabled" xml:space="preserve"><value>AI 已停用。</value></data>
-  <data name="Ai_PendingChanges" xml:space="preserve"><value>这些修改尚未生效。新服务通过测试之前，AI 继续使用已保存的服务。</value></data>
+  <data name="Ai_TestAndSave" xml:space="preserve"><value>测试并保存</value></data>
   <data name="Ai_Test" xml:space="preserve"><value>测试连接</value></data>
   <data name="Ai_Testing" xml:space="preserve"><value>正在测试连接…</value></data>
   <data name="Ai_TestSucceeded" xml:space="preserve"><value>连接成功。</value></data>
-  <data name="Ai_KeyRemoved" xml:space="preserve"><value>已删除保存的密钥。</value></data>
   <data name="Ai_InvalidEndpoint" xml:space="preserve"><value>请输入 https 地址，或本机的 http 地址。</value></data>
   <data name="Ai_ModelRequired" xml:space="preserve"><value>请填写模型。</value></data>
   <data name="Ai_KeyRequired" xml:space="preserve"><value>请为该地址填写 API Key。</value></data>
   <data name="Ai_ConsentTitle" xml:space="preserve"><value>要把邮件内容发送到该服务吗？</value></data>
-  <data name="Ai_ConsentMessage" xml:space="preserve"><value>使用 AI 操作时，相关邮件的主题、发件人、时间和正文，或你撰写的文字（分类时还包括你的标签名称），会发送到 {0}。该服务按其自身条款处理这些内容，并可能向你收费。</value></data>
+  <data name="Ai_ConsentMessage" xml:space="preserve"><value>你分配给该服务的 AI 功能会把相关邮件的主题、发件人、时间和正文，或你撰写的文字（分类时还包括你的标签名称），发送到 {0}。这发生在你使用这些功能时；如果开启自动分类，每封新邮件也会发送。该服务按其自身条款处理这些内容，并可能向你收费。</value></data>
   <data name="Ai_ConsentAllow" xml:space="preserve"><value>允许</value></data>
   <data name="Ai_ErrorUnauthorized" xml:space="preserve"><value>服务拒绝了该 API Key。</value></data>
   <data name="Ai_ErrorNotFound" xml:space="preserve"><value>找不到该地址或模型。</value></data>
@@ -645,7 +635,7 @@
   <data name="Ai_OutputTruncated" xml:space="preserve"><value>结果达到长度上限，已被截断。</value></data>
   <data name="Ai_Refused" xml:space="preserve"><value>模型拒绝处理此邮件。</value></data>
   <data name="Ai_EmptyAnswer" xml:space="preserve"><value>模型没有返回内容。</value></data>
-  <data name="Ai_ErrorNotConfigured" xml:space="preserve"><value>AI 尚未配置，请检查设置中的 AI 页。</value></data>
+  <data name="Ai_ErrorNotConfigured" xml:space="preserve"><value>此功能尚未选择 AI 服务，请检查设置中的 AI 页。</value></data>
   <data name="Ai_Writing" xml:space="preserve"><value>写作辅助</value></data>
   <data name="Ai_Notes" xml:space="preserve"><value>想回复什么？（可不填）</value></data>
   <data name="Ai_DraftReply" xml:space="preserve"><value>起草回复</value></data>
@@ -661,10 +651,28 @@
   <data name="Ai_Insert" xml:space="preserve"><value>插入到上方</value></data>
   <data name="Ai_Discard" xml:space="preserve"><value>丢弃</value></data>
   <data name="Ai_UnsavedTitle" xml:space="preserve"><value>未保存的修改</value></data>
-  <data name="Ai_UnsavedMessage" xml:space="preserve"><value>AI 页中的服务设置尚未保存，确定放弃吗？</value></data>
+  <data name="Ai_UnsavedMessage" xml:space="preserve"><value>该 AI 服务尚未保存，确定放弃修改吗？</value></data>
   <data name="Ai_NothingToRewrite" xml:space="preserve"><value>请先写一些内容；引用的邮件不会被改写。</value></data>
   <data name="Ai_TextChanged" xml:space="preserve"><value>提问后你的内容有改动，因此没有替换。请改用插入，或重新提问。</value></data>
-  <data name="Ai_ErrorTooLong" xml:space="preserve"><value>内容超过了 AI 设置中的字符上限，没有发送。</value></data>
+  <data name="Ai_ErrorTooLong" xml:space="preserve"><value>内容超过了该 AI 服务的字符上限，没有发送。</value></data>
+  <data name="Ai_Services" xml:space="preserve"><value>AI 服务</value></data>
+  <data name="Ai_AddService" xml:space="preserve"><value>添加服务…</value></data>
+  <data name="Ai_NoServices" xml:space="preserve"><value>还没有 AI 服务。添加服务并在下方选择之前，AI 功能不可用。</value></data>
+  <data name="Ai_EditService" xml:space="preserve"><value>编辑</value></data>
+  <data name="Ai_DeleteService" xml:space="preserve"><value>删除</value></data>
+  <data name="Ai_AddTitle" xml:space="preserve"><value>添加 AI 服务</value></data>
+  <data name="Ai_EditTitle" xml:space="preserve"><value>编辑 AI 服务</value></data>
+  <data name="Ai_Name" xml:space="preserve"><value>名称</value></data>
+  <data name="Ai_NameRequired" xml:space="preserve"><value>请填写名称。</value></data>
+  <data name="Ai_NameTaken" xml:space="preserve"><value>已有同名的服务。</value></data>
+  <data name="Ai_Features" xml:space="preserve"><value>功能分配</value></data>
+  <data name="Ai_FeaturesHint" xml:space="preserve"><value>未选择服务的功能不可用。</value></data>
+  <data name="Ai_FeatureClassification" xml:space="preserve"><value>分类</value></data>
+  <data name="Ai_Unassigned" xml:space="preserve"><value>未设置</value></data>
+  <data name="Ai_DeleteTitle" xml:space="preserve"><value>删除 AI 服务</value></data>
+  <data name="Ai_DeleteMessage" xml:space="preserve"><value>删除“{0}”及其保存的 API Key？</value></data>
+  <data name="Ai_DeleteInUse" xml:space="preserve"><value>删除“{0}”及其保存的 API Key？以下功能将变为不可用：{1}。</value></data>
+  <data name="Ai_ListSeparator" xml:space="preserve"><value>、</value></data>
   <data name="Menu_Message_Classify" xml:space="preserve"><value>AI 分类…</value></data>
   <data name="Classify_Title" xml:space="preserve"><value>邮件分类</value></data>
   <data name="Classify_Hint" xml:space="preserve"><value>只有点击“应用”后，勾选的建议才会生效。标签仅保存在本机。</value></data>

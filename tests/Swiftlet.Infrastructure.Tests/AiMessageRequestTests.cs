@@ -58,11 +58,7 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
             account.Id, folder.Id, 1, "private-subject", "A", "a@example.com", "r", DateTimeOffset.UtcNow, "private-body");
         await _database.CreateMessageRepository().AddAsync(_message, ct);
 
-        _settings.SetAi(AiConfiguration.Default with
-        {
-            IsEnabled = true,
-            ConfirmedDestination = "Claude|https://api.anthropic.com",
-        });
+        _settings.SetAi(AiTestSettings.Ready());
         _services = BuildServices();
     }
 
@@ -136,7 +132,8 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     [Fact]
     public async Task Translate_NotReady_ThrowsWithoutSending()
     {
-        _settings.SetAi(_settings.Ai with { IsEnabled = false });
+        // The other features keep their service: only translation has none.
+        _settings.SetAi(_settings.Ai.Without(AiFeature.Translation));
 
         var act = async () =>
         {
@@ -160,7 +157,7 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     [Fact]
     public async Task Summarize_Truncated_ReportsBothEnds()
     {
-        _settings.SetAi(_settings.Ai with { MaxInputCharacters = 3 });
+        _settings.SetAi(_settings.Ai.WithService(p => p with { MaxInputCharacters = 3 }));
         _model.Pieces = ["a"];
         _model.Finish = ChatFinishReason.Length;
         AiOutputKind[] expected = [AiOutputKind.InputTruncated, AiOutputKind.Text, AiOutputKind.OutputTruncated];
@@ -196,12 +193,12 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     [Fact]
     public async Task Summarize_CompatibleService_SetsNoOutputLimit()
     {
-        _settings.SetAi(_settings.Ai with
+        _settings.SetAi(_settings.Ai.WithService(p => p with
         {
             Provider = AiProvider.OpenAiCompatible,
             Endpoint = "http://localhost:11434/v1",
             ConfirmedDestination = "OpenAiCompatible|http://localhost:11434",
-        });
+        }));
         _model.Pieces = ["a"];
 
         await SummarizeAsync();
@@ -254,7 +251,7 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     [InlineData(true)]
     public async Task Writing_TextAboveTheLimit_SendsNothing(bool draft)
     {
-        _settings.SetAi(_settings.Ai with { MaxInputCharacters = 3 });
+        _settings.SetAi(_settings.Ai.WithService(p => p with { MaxInputCharacters = 3 }));
         IStreamQuery<AiOutput> query = draft
             ? new DraftReplyQuery(_message.AccountId, _message.Id, "long notes")
             : new RewriteTextQuery("long text", AiWritingAction.Polish);
@@ -272,12 +269,34 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     [Fact]
     public async Task Rewrite_NotReady_SendsNothing()
     {
-        _settings.SetAi(_settings.Ai with { IsEnabled = false });
+        _settings.SetAi(_settings.Ai.Without(AiFeature.Writing));
 
         var act = () => StreamAsync(new RewriteTextQuery("text", AiWritingAction.Polish));
 
         (await act.Should().ThrowAsync<AiException>()).Which.Failure.Should().Be(AiFailure.NotConfigured);
         _model.Prompts.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Every feature asks the service assigned to it, not another one.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Features_DifferentServices_EachUsesItsOwn()
+    {
+        var first = AiTestSettings.Ready();
+        var other = first.Profiles[0] with { Id = Guid.NewGuid(), Name = "Other", Model = "other-model" };
+        _settings.SetAi(first with
+        {
+            Profiles = [first.Profiles[0], other],
+            Assignments = first.Assignments with { Writing = other.Id },
+        });
+        _model.Pieces = ["answer"];
+
+        await SummarizeAsync();
+        await StreamAsync(new RewriteTextQuery("text", AiWritingAction.Polish));
+
+        _model.Connections.Select(c => c.Model).Should().Equal(AiModels.DefaultClaudeModel, "other-model");
     }
 
     /// <summary>
@@ -645,7 +664,7 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
         _model.Pieces = ["first"];
         await SummarizeAsync();
         await using var restarted = BuildServices();
-        _settings.SetAi(_settings.Ai with { Model = "another-model" });
+        _settings.SetAi(_settings.Ai.WithService(p => p with { Model = "another-model" }));
 
         var kept = await SummarizeAsync(restarted);
         _model.Prompts.Should().ContainSingle("the stored answer is used without asking");
@@ -895,9 +914,15 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
         /// </summary>
         public List<ChatOptions?> Options { get; } = [];
 
+        /// <summary>
+        /// Gets the connections clients were created for.
+        /// </summary>
+        public List<AiConnection> Connections { get; } = [];
+
         /// <inheritdoc />
         public IChatClient Create(AiConnection connection)
         {
+            Connections.Add(connection);
             return this;
         }
 

@@ -1,13 +1,13 @@
 # Swiftlet Privacy Statement
 
-Effective date: November 27, 2026
+Effective date: December 7, 2026
 
 Swiftlet is a desktop email client. It runs on your computer and connects directly to your mail provider. This statement describes what data the app handles, where it goes and how you can remove it.
 
 ## Summary
 
 - Swiftlet has no server of its own. The project and its maintainers do not receive your mail, passwords, tokens or usage data.
-- AI features are off by default. When you switch them on, a message, or text you are writing, is sent to the AI service you chose only when you ask for an action on it.
+- AI features are off by default. A feature works only after you choose an AI service for it, and then sends a message, or text you are writing, to that service when you ask for an action on it. The one exception is the automatic classification of new mail, which you have to switch on separately.
 - The app contains no telemetry, analytics, advertising or crash reporting. It does ask GitHub whether a newer version exists, which you can switch off.
 - Your data stays on your computer, except for what the app exchanges with the services described under [Network connections](#network-connections).
 
@@ -17,10 +17,11 @@ Swiftlet is a desktop email client. It runs on your computer and connects direct
 | --- | --- |
 | Account settings (email address, display name, server settings) | Connecting to your mail accounts |
 | Passwords, app passwords or OAuth tokens | Signing in |
-| API key of an AI service, if you enter one | Using that service |
+| Settings and API keys of the AI services you add | Using those services |
 | Cached folders, messages and attachment information | Showing and searching your mail |
 | Contacts you add or import, addresses you send mail to, and addresses you removed from the suggestions | Address book and recipient suggestions |
-| Labels, message priorities, remote image rules (sender addresses or domains) and app settings | Features you configure |
+| Summaries and translations made by an AI service | Showing them again without a new request |
+| Labels, remote image rules (sender addresses or domains) and app settings | Features you configure |
 | Log files (at most 7) | Troubleshooting |
 
 Attachment contents are downloaded when you ask for them and saved where you choose.
@@ -45,7 +46,7 @@ Logs can contain your email addresses, mail folder names, remote image rules, se
 | Your mail servers (IMAP and SMTP) | Synchronizing, searching for new mail, sending and managing messages | Your sign-in data and mail |
 | Microsoft or Google sign-in services | When you sign in with them, and to renew the sign-in | Authorization codes and tokens |
 | Servers hosting images referenced in a message | Only when you load remote images, or a saved rule allows the sender | The image request, including your IP address |
-| The AI service you configure (the Claude API, another service, or a program on your computer) | Only when you use an AI action, or test the connection | For a summary or translation: the subject, sender, date and plain text of that message, up to the length limit in the settings. For a reply draft: the same of the message you are answering, and the notes you typed for the draft. For rewriting: the text you wrote above the quoted mail. For classifying: the subject, sender, date and the beginning of the plain text of each selected message (at most 20 at a time, one request per message), and the names of your labels. For a test: a fixed short text. Your API key, and your IP address. No attachments and no recipient fields; nothing else of the message you are writing |
+| The AI services you add (the Claude API, another service, or a program on your computer) | When you use an AI action or test a connection, and for new mail while automatic classification is on | For a summary or translation: the subject, sender, date and plain text of that message, up to the length limit in the settings. For a reply draft: the same of the message you are answering, and the notes you typed for the draft. For rewriting: the text you wrote above the quoted mail. For classifying: the subject, sender, date and the beginning of the plain text of each selected message, or of each new unread inbox message while automatic classification is on (one request per message), and the names of your labels. For a test: a fixed short text. Your API key, and your IP address. No attachments and no recipient fields; nothing else of the message you are writing |
 | Web sites | When you open a link | Handled by your web browser |
 | GitHub (`api.github.com` and GitHub's download servers) | Release builds check for a new version after starting and then daily, and when you ask; the installer is downloaded only when you choose to update | The request, including your IP address, the name of the update library and the files requested. No mail, account or settings data |
 
@@ -57,7 +58,7 @@ Swiftlet displays mail with the web view component of your operating system and 
 
 ## AI features
 
-You choose the service and provide your own API key; the project has no part in it. Before AI features can send anything to a new address, Swiftlet asks you. The service processes what it receives under its own terms and may keep it or charge you, so read them first, and check whether your organization allows sending work mail to it. The text of a message can itself name recipients or quote earlier mail, and is sent as it is. Summaries and translations are kept in memory only until you quit. Of a classification, only the labels and priorities you apply are stored, on your computer. Switching AI off on the "AI" page of the settings stops all of this; the saved key can be removed there.
+You choose the services and provide your own API keys; the project has no part in it. You can add several services and choose which one each feature (summary, translation, writing help, classification) uses, so each feature sends only to its own service. Before anything is sent to a new address, Swiftlet asks you. A service processes what it receives under its own terms and may keep it or charge you, so read them first, and check whether your organization allows sending work mail to it. The text of a message can itself name recipients or quote earlier mail, and is sent as it is. Summaries and translations are stored on your computer in the database of the account, and are removed with the message or the account. Of a classification, only the labels that are applied are stored. On the "AI" page of the settings, setting a feature to "Not set" stops it from sending anything further (a request already under way is not recalled), and deleting a service also removes its saved key.
 
 ## Sign in with Microsoft
 

@@ -929,7 +929,7 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     /// Reads the stored AI settings.
     /// </summary>
     /// <param name="stored">The JSON value, if any.</param>
-    /// <returns>The settings; the switched off defaults when they are missing or unusable.</returns>
+    /// <returns>The settings; the defaults without any service when they are missing or unusable.</returns>
     private static AiConfiguration ReadAi(JsonElement? stored)
     {
         if (stored is not { ValueKind: JsonValueKind.Object } element)
@@ -939,28 +939,173 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
 
         try
         {
-            var value = element.Deserialize<AiConfiguration>(AiOptions);
-            if (value is not { Endpoint: not null, Model: not null } || !Enum.IsDefined(value.Provider))
-            {
-                return AiConfiguration.Default;
-            }
-
-            return value with
-            {
-                MaxInputCharacters = value.MaxInputCharacters <= 0
-                    ? AiConfiguration.DefaultMaxInputCharacters
-                    : Math.Clamp(
-                        value.MaxInputCharacters,
-                        AiConfiguration.MinInputCharacters,
-                        AiConfiguration.MaxAllowedInputCharacters),
-            };
+            return element.TryGetProperty("profiles", out var profiles)
+                ? ReadAiProfiles(element, profiles)
+                : ReadSingleAiService(element);
         }
         catch (JsonException)
         {
-            // Damaged AI settings only leave AI switched off.
+            // Damaged AI settings only leave the AI features off.
             return AiConfiguration.Default;
         }
     }
+
+    /// <summary>
+    /// Reads the saved services and assignments; an unusable service is left out, and so is every assignment to a
+    /// service that is not there.
+    /// </summary>
+    /// <param name="element">The AI settings.</param>
+    /// <param name="stored">Their list of services.</param>
+    /// <returns>The settings.</returns>
+    private static AiConfiguration ReadAiProfiles(JsonElement element, JsonElement stored)
+    {
+        List<AiProfile> profiles = [];
+        if (stored.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in stored.EnumerateArray())
+            {
+                if (ReadAiProfile(item) is { } profile && profiles.All(p => p.Id != profile.Id))
+                {
+                    profiles.Add(profile);
+                }
+            }
+        }
+
+        var assignments = new AiAssignments();
+        if (element.TryGetProperty("assignments", out var assigned) && assigned.ValueKind == JsonValueKind.Object)
+        {
+            // Read one by one: a damaged value only leaves its own feature without a service.
+            foreach (var feature in Enum.GetValues<AiFeature>())
+            {
+                if (assigned.TryGetProperty(JsonNamingPolicy.CamelCase.ConvertName(feature.ToString()), out var value)
+                    && value.ValueKind == JsonValueKind.String
+                    && value.TryGetGuid(out var id)
+                    && profiles.Any(p => p.Id == id))
+                {
+                    assignments = assignments.With(feature, id);
+                }
+            }
+        }
+
+        return new AiConfiguration(
+            profiles,
+            assignments,
+            assignments.Classification is not null && ReadFlag(element, "autoClassifyNewMail", false),
+            ReadFlag(element, "autoCreateLabels", true));
+    }
+
+    /// <summary>
+    /// Reads one saved service.
+    /// </summary>
+    /// <param name="stored">The JSON value.</param>
+    /// <returns>The service, or <see langword="null"/> when it is unusable.</returns>
+    private static AiProfile? ReadAiProfile(JsonElement stored)
+    {
+        if (stored.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        try
+        {
+            var value = stored.Deserialize<AiProfile>(AiOptions);
+            if (value is not { Name: not null, Endpoint: not null, Model: not null }
+                || value.Id == Guid.Empty
+                || !Enum.IsDefined(value.Provider))
+            {
+                return null;
+            }
+
+            return value with { MaxInputCharacters = ClampInputLimit(value.MaxInputCharacters) };
+        }
+        catch (JsonException)
+        {
+            // One damaged service must not take the others with it.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Takes over the single service of earlier versions. It is kept only when the user had agreed to its destination;
+    /// when AI was switched on, every feature uses it.
+    /// </summary>
+    /// <param name="element">The AI settings.</param>
+    /// <returns>The settings.</returns>
+    private static AiConfiguration ReadSingleAiService(JsonElement element)
+    {
+        var old = element.Deserialize<SingleAiService>(AiOptions);
+        if (old is not { Endpoint: not null, Model: not null } || !Enum.IsDefined(old.Provider))
+        {
+            return AiConfiguration.Default;
+        }
+
+        var model = old.Model.Trim();
+        var profile = new AiProfile(
+            AiProfile.MigratedId,
+            model.Length > AiProfile.MaxNameLength ? model[..AiProfile.MaxNameLength] : model,
+            old.Provider,
+            old.Endpoint,
+            old.Model,
+            ClampInputLimit(old.MaxInputCharacters),
+            old.ConfirmedDestination);
+        var assignments = new AiAssignments();
+        if (profile.IsReady && old.IsEnabled)
+        {
+            foreach (var feature in Enum.GetValues<AiFeature>())
+            {
+                assignments = assignments.With(feature, profile.Id);
+            }
+        }
+
+        return new AiConfiguration(
+            profile.IsReady ? [profile] : [],
+            assignments,
+            assignments.Classification is not null && ReadFlag(element, "autoClassifyNewMail", false),
+            ReadFlag(element, "autoCreateLabels", true));
+    }
+
+    /// <summary>
+    /// Brings a stored input limit into the allowed range.
+    /// </summary>
+    /// <param name="limit">The stored limit; zero or less when none was stored.</param>
+    /// <returns>The limit.</returns>
+    private static int ClampInputLimit(int limit)
+    {
+        return limit <= 0
+            ? AiConfiguration.DefaultMaxInputCharacters
+            : Math.Clamp(limit, AiConfiguration.MinInputCharacters, AiConfiguration.MaxAllowedInputCharacters);
+    }
+
+    /// <summary>
+    /// Reads a boolean property.
+    /// </summary>
+    /// <param name="element">The object.</param>
+    /// <param name="name">The property.</param>
+    /// <param name="fallback">The value when it is missing or not a boolean.</param>
+    /// <returns>The value.</returns>
+    private static bool ReadFlag(JsonElement element, string name, bool fallback)
+    {
+        return element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? value.GetBoolean()
+            : fallback;
+    }
+
+    /// <summary>
+    /// The AI settings of earlier versions, which had one service and one switch.
+    /// </summary>
+    /// <param name="IsEnabled">Whether AI was switched on.</param>
+    /// <param name="Provider">The kind of service.</param>
+    /// <param name="Endpoint">The base address.</param>
+    /// <param name="Model">The model identifier.</param>
+    /// <param name="MaxInputCharacters">The input limit.</param>
+    /// <param name="ConfirmedDestination">The destination the user agreed to.</param>
+    private sealed record SingleAiService(
+        bool IsEnabled,
+        AiProvider Provider,
+        string? Endpoint,
+        string? Model,
+        int MaxInputCharacters,
+        string? ConfirmedDestination);
 
     /// <summary>
     /// Reads the settings file.

@@ -106,7 +106,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         _settings = settings;
         _uiThread = uiThread;
         _logger = logger;
-        IsAvailable = settings.Ai.IsReady;
+        ReadAvailability();
         settings.AiChanged += OnSettingsChanged;
     }
 
@@ -122,7 +122,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         _settings = other._settings;
         _uiThread = other._uiThread;
         _logger = other._logger;
-        IsAvailable = _settings.Ai.IsReady;
+        ReadAvailability();
         _settings.AiChanged += OnSettingsChanged;
     }
 
@@ -148,11 +148,24 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the AI actions are offered.
+    /// Gets or sets a value indicating whether summarizing is offered.
     /// </summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SummarizeCommand), nameof(TranslateCommand))]
-    public partial bool IsAvailable { get; set; }
+    [NotifyCanExecuteChangedFor(nameof(SummarizeCommand))]
+    public partial bool CanSummarize { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether translating is offered.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TranslateCommand))]
+    public partial bool CanTranslate { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether classifying messages is offered.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool CanClassify { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the panel is shown.
@@ -369,7 +382,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Summarizes the shown message.
     /// </summary>
-    [RelayCommand(CanExecute = nameof(CanAsk))]
+    [RelayCommand(CanExecute = nameof(CanRunSummary))]
     private void Summarize()
     {
         Open(AiMessageTask.Summarize);
@@ -378,7 +391,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Translates the shown message.
     /// </summary>
-    [RelayCommand(CanExecute = nameof(CanAsk))]
+    [RelayCommand(CanExecute = nameof(CanRunTranslation))]
     private void Translate()
     {
         Open(AiMessageTask.Translate);
@@ -452,9 +465,14 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     private bool CanToggleOriginal => !IsRunning && (HasText || ResultHtml is not null);
 
     /// <summary>
-    /// Gets a value indicating whether an action can be started.
+    /// Gets a value indicating whether a summary can be started.
     /// </summary>
-    private bool CanAsk => IsAvailable && _message is not null;
+    private bool CanRunSummary => CanSummarize && _message is not null;
+
+    /// <summary>
+    /// Gets a value indicating whether a translation can be started.
+    /// </summary>
+    private bool CanRunTranslation => CanTranslate && _message is not null;
 
     /// <summary>
     /// Gets a value indicating whether the answer can be asked for again.
@@ -661,6 +679,17 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Reads which actions have a service.
+    /// </summary>
+    private void ReadAvailability()
+    {
+        var ai = _settings.Ai;
+        CanSummarize = ai.IsAvailable(AiFeature.Summary);
+        CanTranslate = ai.IsAvailable(AiFeature.Translation);
+        CanClassify = ai.IsAvailable(AiFeature.Classification);
+    }
+
+    /// <summary>
     /// Offers or withdraws the actions after the settings changed.
     /// </summary>
     /// <param name="sender">The event sender.</param>
@@ -670,8 +699,8 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         // The event may come from any thread, and a failure of this update would only be a bug worth surfacing there.
         _ = _uiThread.InvokeAsync(() =>
         {
-            IsAvailable = _settings.Ai.IsReady;
-            if (!IsAvailable)
+            ReadAvailability();
+            if (IsOpen && !(_task == AiMessageTask.Summarize ? CanSummarize : CanTranslate))
             {
                 Close();
             }

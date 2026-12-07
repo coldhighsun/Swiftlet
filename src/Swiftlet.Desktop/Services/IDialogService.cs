@@ -149,6 +149,13 @@ public interface IDialogService
     Task<LabelEdit?> ShowEditLabelAsync(string name, string? color);
 
     /// <summary>
+    /// Shows the dialog that adds or changes an AI service.
+    /// </summary>
+    /// <param name="profileId">The service to change, or <see langword="null"/> to add one.</param>
+    /// <returns><see langword="true"/> if the service was saved.</returns>
+    Task<bool> ShowAiProfileAsync(Guid? profileId);
+
+    /// <summary>
     /// Shows the dialog that suggests labels for messages and applies what the user keeps ticked.
     /// </summary>
     /// <param name="messages">The messages.</param>

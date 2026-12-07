@@ -60,7 +60,13 @@ public sealed record MessageClassification(
 /// </summary>
 /// <param name="Messages">The messages; only the first <see cref="MaxMessages"/> are classified.</param>
 /// <param name="Language">The language new label names are written in: the one of the interface.</param>
-public sealed record ClassifyMessagesQuery(IReadOnlyList<MessageReference> Messages, AiLanguage Language = AiLanguage.English)
+/// <param name="IsAutomatic">
+/// Whether the automatic classification asks; it then sends nothing more once the user switched it off.
+/// </param>
+public sealed record ClassifyMessagesQuery(
+    IReadOnlyList<MessageReference> Messages,
+    AiLanguage Language = AiLanguage.English,
+    bool IsAutomatic = false)
     : IStreamQuery<MessageClassification>, ILogDetails
 {
     /// <summary>
@@ -114,7 +120,7 @@ public sealed class ClassifyMessagesQueryHandler(
         ClassifyMessagesQuery query,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var target = answers.RequireTarget();
+        var target = answers.RequireTarget(AiFeature.Classification);
         var existing = await labels.GetAllAsync(cancellationToken);
 
         // Read one after the other, because they share a database context; only the requests overlap.
@@ -127,7 +133,7 @@ public sealed class ClassifyMessagesQueryHandler(
         using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var slots = new RequestSlots(Concurrency);
         var tasks = loaded
-            .Select(item => ClassifyAsync(target, item.Reference, item.Message, existing, query.Language, slots, running.Token))
+            .Select(item => ClassifyAsync(target, item.Reference, item.Message, existing, query, slots, running.Token))
             .ToList();
         try
         {
@@ -152,7 +158,7 @@ public sealed class ClassifyMessagesQueryHandler(
     /// <param name="reference">The message identifiers.</param>
     /// <param name="message">The message, or <see langword="null"/> when it is gone.</param>
     /// <param name="existing">The existing labels.</param>
-    /// <param name="language">The language new label names are written in.</param>
+    /// <param name="query">The request.</param>
     /// <param name="slots">Limits the requests running at once and stops them after a general failure.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result.</returns>
@@ -162,7 +168,7 @@ public sealed class ClassifyMessagesQueryHandler(
         MessageReference reference,
         MailMessage? message,
         IReadOnlyList<Label> existing,
-        AiLanguage language,
+        ClassifyMessagesQuery query,
         RequestSlots slots,
         CancellationToken cancellationToken)
     {
@@ -181,9 +187,16 @@ public sealed class ClassifyMessagesQueryHandler(
                 throw new AiException(earlier.Failure, earlier.StatusCode);
             }
 
+            // The user may have taken the service away, or switched the automatic classification off, meanwhile.
+            if (!answers.IsStillTarget(AiFeature.Classification, target)
+                || (query.IsAutomatic && !answers.IsAutoClassifyActive))
+            {
+                throw new AiException(AiFailure.NotConfigured);
+            }
+
             var content = AiContentBuilder.Build(
-                message, Math.Min(target.Configuration.MaxInputCharacters, MaxBodyCharacters));
-            var instructions = AiPrompts.Classify([.. existing.Select(l => l.Name)], content.Tag, language);
+                message, Math.Min(target.Profile.MaxInputCharacters, MaxBodyCharacters));
+            var instructions = AiPrompts.Classify([.. existing.Select(l => l.Name)], content.Tag, query.Language);
             var answer = new StringBuilder();
             await foreach (var part in answers.AskAsync(target, instructions, content.Text, cancellationToken))
             {
@@ -195,7 +208,7 @@ public sealed class ClassifyMessagesQueryHandler(
                 answer.Append(part.Text);
             }
 
-            var (ids, newNames) = ClassificationParser.Parse(answer.ToString(), existing, language);
+            var (ids, newNames) = ClassificationParser.Parse(answer.ToString(), existing, query.Language);
             var added = ids.Where(id => message.Labels.All(l => l.Id != id)).ToList();
             var status = added.Count > 0 || newNames.Count > 0
                 ? ClassificationStatus.Suggested

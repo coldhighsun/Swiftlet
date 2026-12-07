@@ -178,6 +178,30 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
     }
 
     /// <inheritdoc />
+    public async Task<bool> ShowAiProfileAsync(Guid? profileId)
+    {
+        var owner = ActiveWindow;
+        if (owner is null)
+        {
+            return false;
+        }
+
+        var viewModel = new AiProfileViewModel(
+            services.GetRequiredService<IAiSettings>(),
+            services.GetRequiredService<IRequestDispatcher>(),
+            this,
+            services.GetRequiredService<ILocalizer>(),
+            profileId);
+        var window = new AiProfileWindow { DataContext = viewModel };
+        viewModel.CloseRequested += (_, _) => window.Close();
+
+        // A running test must stop however the window is closed.
+        window.Closed += (_, _) => viewModel.Detach();
+        await window.ShowDialog(owner);
+        return viewModel.IsSaved;
+    }
+
+    /// <inheritdoc />
     public async Task<bool> ShowClassifyAsync(IReadOnlyList<MailMessage> messages, IReadOnlyList<Swiftlet.Domain.Labels.Label> labels)
     {
         var owner = ActiveWindow;

@@ -133,6 +133,22 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Without a service for classifying nothing is sent, even with the switch on and other features set up.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task ProcessAsync_NoServiceForClassification_SendsNothing()
+    {
+        _settings.SetAi(_settings.Ai.Without(AiFeature.Classification));
+        _model.Reply = _ => """{"newLabels":["Invoices"]}""";
+
+        await _worker.ProcessAsync([Reference(_message)], TestContext.Current.CancellationToken);
+
+        _model.Prompts.Should().BeEmpty();
+        (await LabelNamesOfAsync(_message)).Should().BeEmpty();
+    }
+
+    /// <summary>
     /// An existing label is applied at once, without asking.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
@@ -323,6 +339,44 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
         await _worker.ProcessAsync([Reference(_message)], TestContext.Current.CancellationToken);
 
         (await LabelNamesOfAsync(_message)).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Once the service is taken away or the switch is turned off, the rest of a batch is not sent.
+    /// </summary>
+    /// <param name="removeService">Whether the service is taken away rather than the switch turned off.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProcessAsync_SettingsChangedDuringBatch_SendsNoFurtherMessage(bool removeService)
+    {
+        var second = await AddMessageAsync(2);
+        var third = await AddMessageAsync(3);
+        _model.Reply = _ =>
+        {
+            if (removeService)
+            {
+                _settings.SetAi(_settings.Ai.Without(AiFeature.Classification));
+            }
+            else
+            {
+                Configure(auto: false, create: true);
+            }
+
+            return "{}";
+        };
+
+        await _worker.ProcessAsync(
+            [Reference(_message), Reference(second), Reference(third)], TestContext.Current.CancellationToken);
+
+        _model.Prompts.Should().ContainSingle();
+
+        // No pause: with a service again the next announcement is asked about at once.
+        Configure(auto: true, create: true);
+        _model.Reply = _ => "{}";
+        await _worker.ProcessAsync([Reference(third)], TestContext.Current.CancellationToken);
+        _model.Prompts.Should().HaveCount(2);
     }
 
     /// <summary>
@@ -637,10 +691,8 @@ public sealed class AutoClassifyWorkerTests : IAsyncLifetime
     /// <param name="create">Whether labels may be created.</param>
     private void Configure(bool auto, bool create)
     {
-        _settings.SetAi(AiConfiguration.Default with
+        _settings.SetAi(AiTestSettings.Ready() with
         {
-            IsEnabled = true,
-            ConfirmedDestination = "Claude|https://api.anthropic.com",
             AutoClassifyNewMail = auto,
             AutoCreateLabels = create,
         });

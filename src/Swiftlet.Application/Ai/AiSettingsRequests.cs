@@ -1,20 +1,25 @@
 using Mediator;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using Swiftlet.Application.Logging;
 
 namespace Swiftlet.Application.Ai;
 
 /// <summary>
-/// Switches AI on for a service, or saves a changed service while AI is on. The service is asked for a tiny answer
-/// first, and nothing is saved unless it answers: AI counts as enabled only after a successful test. Switching on
-/// records the destination as confirmed, so the caller must have asked the user first when that destination is new.
+/// Adds a service, or saves a changed one. The service is asked for a tiny answer first, and nothing is saved unless it
+/// answers. Saving records the destination as confirmed, so the caller must have asked the user first when that
+/// destination is new. Assignments are not changed.
 /// </summary>
+/// <param name="Id">The service; an unknown identifier adds one.</param>
+/// <param name="Name">The name, which no other service may have.</param>
 /// <param name="Provider">The kind of service.</param>
 /// <param name="Endpoint">The base address.</param>
 /// <param name="Model">The model identifier.</param>
 /// <param name="MaxInputCharacters">The largest amount of message text sent with one request.</param>
 /// <param name="ApiKey">A newly typed API key, or <see langword="null"/> to use and keep the stored one.</param>
-public sealed record EnableAiCommand(
+public sealed record SaveAiProfileCommand(
+    Guid Id,
+    string Name,
     AiProvider Provider,
     string Endpoint,
     string Model,
@@ -39,17 +44,22 @@ public sealed record EnableAiCommand(
 }
 
 /// <summary>
-/// Handles <see cref="EnableAiCommand"/>; it fails with <see cref="AiException"/> when the service does not answer, and
-/// then changes nothing.
+/// Handles <see cref="SaveAiProfileCommand"/>; it fails with <see cref="AiException"/> when the service does not answer,
+/// and then changes nothing.
 /// </summary>
 /// <param name="settings">The settings store.</param>
 /// <param name="keys">The API key store.</param>
 /// <param name="clients">The client factory.</param>
-public sealed class EnableAiCommandHandler(IAiSettings settings, AiKeyStore keys, IAiClientFactory clients)
-    : ICommandHandler<EnableAiCommand, Unit>
+/// <param name="logger">The logger.</param>
+public sealed class SaveAiProfileCommandHandler(
+    IAiSettings settings,
+    AiKeyStore keys,
+    IAiClientFactory clients,
+    ILogger<SaveAiProfileCommandHandler>? logger = null)
+    : ICommandHandler<SaveAiProfileCommand, Unit>
 {
     /// <inheritdoc />
-    public async ValueTask<Unit> Handle(EnableAiCommand command, CancellationToken cancellationToken)
+    public async ValueTask<Unit> Handle(SaveAiProfileCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (!AiEndpoint.TryParse(command.Endpoint, out var endpoint))
@@ -58,58 +68,190 @@ public sealed class EnableAiCommandHandler(IAiSettings settings, AiKeyStore keys
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Model);
-        var apiKey = command.ApiKey?.Trim();
-        await AiConnectionProbe.RunAsync(
-            clients, keys, command.Provider, endpoint, command.Model.Trim(), apiKey, cancellationToken);
-
-        // The service answered: only now is anything stored. A caller that gave up meanwhile (for example one that
-        // switched AI off) must not see AI switched on afterwards.
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!string.IsNullOrEmpty(apiKey))
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.Name);
+        var name = command.Name.Trim();
+        if (name.Length > AiProfile.MaxNameLength
+            || settings.Ai.Profiles.Any(
+                p => p.Id != command.Id && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
-            await keys.SetAsync(command.Provider, endpoint, apiKey, cancellationToken);
+            throw new ArgumentException("The name is too long or already used.", nameof(command));
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        var apiKey = command.ApiKey?.Trim();
+        await AiConnectionProbe.RunAsync(
+            clients, keys, command.Id, command.Provider, endpoint, command.Model.Trim(), apiKey, cancellationToken);
 
-        settings.SetAi(settings.Ai with
-        {
-            IsEnabled = true,
-            Provider = command.Provider,
-            Endpoint = command.Endpoint.Trim(),
-            Model = command.Model.Trim(),
-            MaxInputCharacters = Math.Clamp(
+        // The service answered: only now is anything stored. A caller that gave up meanwhile must not see the service
+        // saved afterwards.
+        cancellationToken.ThrowIfCancellationRequested();
+        var profile = new AiProfile(
+            command.Id,
+            name,
+            command.Provider,
+            command.Endpoint.Trim(),
+            command.Model.Trim(),
+            Math.Clamp(
                 command.MaxInputCharacters, AiConfiguration.MinInputCharacters, AiConfiguration.MaxAllowedInputCharacters),
-            ConfirmedDestination = AiEndpoint.Destination(command.Provider, endpoint),
+            AiEndpoint.Destination(command.Provider, endpoint));
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            Store(profile);
+            return Unit.Value;
+        }
+
+        var previousKey = await keys.ReadEntryAsync(command.Id, cancellationToken);
+        await keys.SetAsync(command.Id, command.Provider, endpoint, apiKey, cancellationToken);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Store(profile);
+        }
+        catch
+        {
+            // The new key belongs to a service that was not saved: without this the previous service would lose its
+            // key, or a key would stay behind for a service that does not exist. The failure itself goes on.
+            if (!settings.Ai.Profiles.Contains(profile))
+            {
+                await RestoreKeyAsync(command.Id, previousKey);
+            }
+
+            throw;
+        }
+
+        return Unit.Value;
+    }
+
+    /// <summary>
+    /// Adds the service to the settings, or replaces the one with its identifier.
+    /// </summary>
+    /// <param name="profile">The service.</param>
+    private void Store(AiProfile profile)
+    {
+        var current = settings.Ai;
+        List<AiProfile> profiles = [.. current.Profiles];
+        var index = profiles.FindIndex(p => p.Id == profile.Id);
+        if (index < 0)
+        {
+            profiles.Add(profile);
+        }
+        else
+        {
+            profiles[index] = profile;
+        }
+
+        settings.SetAi(current with { Profiles = profiles });
+    }
+
+    /// <summary>
+    /// Puts the key entry back as it was. A failure is only logged, so that the reason of the failed save is the one
+    /// that reaches the user.
+    /// </summary>
+    /// <param name="id">The service.</param>
+    /// <param name="entry">The previous entry, or <see langword="null"/> when there was none.</param>
+    /// <returns>A task that completes when the entry was restored or the attempt failed.</returns>
+    private async Task RestoreKeyAsync(Guid id, string? entry)
+    {
+        try
+        {
+            // Not cancellable: it undoes a change after the caller already gave up.
+            await keys.RestoreEntryAsync(id, entry, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "The previous API key of an AI service could not be restored");
+        }
+    }
+}
+
+/// <summary>
+/// Removes a service with its key; the features that used it have none afterwards.
+/// </summary>
+/// <param name="Id">The service.</param>
+public sealed record DeleteAiProfileCommand(Guid Id) : ICommand<Unit>;
+
+/// <summary>
+/// Handles <see cref="DeleteAiProfileCommand"/>.
+/// </summary>
+/// <param name="settings">The settings store.</param>
+/// <param name="keys">The API key store.</param>
+public sealed class DeleteAiProfileCommandHandler(IAiSettings settings, AiKeyStore keys)
+    : ICommandHandler<DeleteAiProfileCommand, Unit>
+{
+    /// <inheritdoc />
+    public async ValueTask<Unit> Handle(DeleteAiProfileCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        // The key first: when it cannot be removed the service stays listed, so the user can delete it again.
+        await keys.RemoveAsync(command.Id, cancellationToken);
+
+        var current = settings.Ai;
+        var assignments = current.Assignments;
+        foreach (var feature in Enum.GetValues<AiFeature>())
+        {
+            if (assignments.For(feature) == command.Id)
+            {
+                assignments = assignments.With(feature, null);
+            }
+        }
+
+        settings.SetAi(current with
+        {
+            Profiles = [.. current.Profiles.Where(p => p.Id != command.Id)],
+            Assignments = assignments,
+            // Without a service the automatic classification is switched off, so that choosing a service later does
+            // not start sending new mail without the user asking for it again.
+            AutoClassifyNewMail = current.AutoClassifyNewMail && assignments.Classification is not null,
         });
+
         return Unit.Value;
     }
 }
 
 /// <summary>
-/// Switches AI off. The service settings, the stored key and the agreed destination stay, so switching on again for the
-/// same service needs only a successful test.
+/// Chooses the service of a feature, or takes it away.
 /// </summary>
-public sealed record DisableAiCommand : ICommand<Unit>;
-
-/// <summary>
-/// Handles <see cref="DisableAiCommand"/>.
-/// </summary>
-/// <param name="settings">The settings store.</param>
-public sealed class DisableAiCommandHandler(IAiSettings settings) : ICommandHandler<DisableAiCommand, Unit>
+/// <param name="Feature">The feature.</param>
+/// <param name="ProfileId">The service, or <see langword="null"/> to switch the feature off.</param>
+public sealed record AssignAiFeatureCommand(AiFeature Feature, Guid? ProfileId) : ICommand<Unit>, ILogDetails
 {
     /// <inheritdoc />
-    public ValueTask<Unit> Handle(DisableAiCommand command, CancellationToken cancellationToken)
+    public string DescribeForLog(LogNames names)
+    {
+        return $"feature {Feature}, assigned {ProfileId is not null}";
+    }
+}
+
+/// <summary>
+/// Handles <see cref="AssignAiFeatureCommand"/>.
+/// </summary>
+/// <param name="settings">The settings store.</param>
+public sealed class AssignAiFeatureCommandHandler(IAiSettings settings) : ICommandHandler<AssignAiFeatureCommand, Unit>
+{
+    /// <inheritdoc />
+    public ValueTask<Unit> Handle(AssignAiFeatureCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        settings.SetAi(settings.Ai with { IsEnabled = false });
+        var current = settings.Ai;
+        if (command.ProfileId is { } id && !current.Profiles.Any(p => p.Id == id && p.IsReady))
+        {
+            throw new InvalidOperationException($"AI service {id} cannot be used.");
+        }
+
+        var assignments = current.Assignments.With(command.Feature, command.ProfileId);
+        settings.SetAi(current with
+        {
+            Assignments = assignments,
+            // See DeleteAiProfileCommandHandler: taking the service away also switches the automatic classification off.
+            AutoClassifyNewMail = current.AutoClassifyNewMail && assignments.Classification is not null,
+        });
         return ValueTask.FromResult(Unit.Value);
     }
 }
 
 /// <summary>
-/// Saves the two switches of the automatic classification and leaves everything else as it was. It never switches AI on:
-/// that happens only through <see cref="EnableAiCommand"/>.
+/// Saves the two switches of the automatic classification and leaves everything else as it was. It gives no feature a
+/// service: that happens only through <see cref="AssignAiFeatureCommand"/>.
 /// </summary>
 /// <param name="AutoClassifyNewMail">Whether new mail is classified and labelled automatically.</param>
 /// <param name="AutoCreateLabels">Whether the automatic classification may create labels.</param>
@@ -133,9 +275,11 @@ public sealed class SetAiOptionsCommandHandler(IAiSettings settings) : ICommandH
     public ValueTask<Unit> Handle(SetAiOptionsCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        settings.SetAi(settings.Ai with
+        var current = settings.Ai;
+        settings.SetAi(current with
         {
-            AutoClassifyNewMail = command.AutoClassifyNewMail,
+            // Never on without a service for classifying, whatever the page showed when the choice was made.
+            AutoClassifyNewMail = command.AutoClassifyNewMail && current.Assignments.Classification is not null,
             AutoCreateLabels = command.AutoCreateLabels,
         });
         return ValueTask.FromResult(Unit.Value);
@@ -143,42 +287,19 @@ public sealed class SetAiOptionsCommandHandler(IAiSettings settings) : ICommandH
 }
 
 /// <summary>
-/// Removes the stored API key of a provider.
-/// </summary>
-/// <param name="Provider">The provider.</param>
-public sealed record RemoveAiKeyCommand(AiProvider Provider) : ICommand<Unit>, ILogDetails
-{
-    /// <inheritdoc />
-    public string DescribeForLog(LogNames names)
-    {
-        return $"provider {Provider}";
-    }
-}
-
-/// <summary>
-/// Handles <see cref="RemoveAiKeyCommand"/>.
-/// </summary>
-/// <param name="keys">The API key store.</param>
-public sealed class RemoveAiKeyCommandHandler(AiKeyStore keys) : ICommandHandler<RemoveAiKeyCommand, Unit>
-{
-    /// <inheritdoc />
-    public async ValueTask<Unit> Handle(RemoveAiKeyCommand command, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-        await keys.RemoveAsync(command.Provider, cancellationToken);
-        return Unit.Value;
-    }
-}
-
-/// <summary>
 /// Sends a tiny request holding no mail content to check that a service answers.
 /// </summary>
+/// <param name="ProfileId">The service whose stored key is used when none is typed.</param>
 /// <param name="Provider">The kind of service.</param>
 /// <param name="Endpoint">The base address.</param>
 /// <param name="Model">The model identifier.</param>
 /// <param name="ApiKey">A newly typed API key, or <see langword="null"/> to use the stored one.</param>
-public sealed record TestAiConnectionCommand(AiProvider Provider, string Endpoint, string Model, string? ApiKey)
-    : ICommand<Unit>, ILogDetails
+public sealed record TestAiConnectionCommand(
+    Guid ProfileId,
+    AiProvider Provider,
+    string Endpoint,
+    string Model,
+    string? ApiKey) : ICommand<Unit>, ILogDetails
 {
     /// <inheritdoc />
     public string DescribeForLog(LogNames names)
@@ -217,17 +338,25 @@ public sealed class TestAiConnectionCommandHandler(IAiClientFactory clients, AiK
 
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Model);
         await AiConnectionProbe.RunAsync(
-            clients, keys, command.Provider, endpoint, command.Model.Trim(), command.ApiKey?.Trim(), cancellationToken);
+            clients,
+            keys,
+            command.ProfileId,
+            command.Provider,
+            endpoint,
+            command.Model.Trim(),
+            command.ApiKey?.Trim(),
+            cancellationToken);
         return Unit.Value;
     }
 }
 
 /// <summary>
-/// Asks whether an API key is stored for a destination.
+/// Asks whether an API key is stored for a service and destination.
 /// </summary>
+/// <param name="ProfileId">The service.</param>
 /// <param name="Provider">The kind of service.</param>
 /// <param name="Endpoint">The base address.</param>
-public sealed record HasAiKeyQuery(AiProvider Provider, string Endpoint) : IQuery<bool>;
+public sealed record HasAiKeyQuery(Guid ProfileId, AiProvider Provider, string Endpoint) : IQuery<bool>;
 
 /// <summary>
 /// Handles <see cref="HasAiKeyQuery"/>.
@@ -240,7 +369,7 @@ public sealed class HasAiKeyQueryHandler(AiKeyStore keys) : IQueryHandler<HasAiK
     {
         ArgumentNullException.ThrowIfNull(query);
         return AiEndpoint.TryParse(query.Endpoint, out var endpoint)
-            && await keys.GetAsync(query.Provider, endpoint, cancellationToken) is not null;
+            && await keys.GetAsync(query.ProfileId, query.Provider, endpoint, cancellationToken) is not null;
     }
 }
 
@@ -259,6 +388,7 @@ internal static class AiConnectionProbe
     /// </summary>
     /// <param name="clients">The client factory.</param>
     /// <param name="keys">The API key store, used when no key was typed.</param>
+    /// <param name="profileId">The service whose stored key is used.</param>
     /// <param name="provider">The kind of service.</param>
     /// <param name="endpoint">The base address.</param>
     /// <param name="model">The model identifier.</param>
@@ -268,6 +398,7 @@ internal static class AiConnectionProbe
     public static async Task RunAsync(
         IAiClientFactory clients,
         AiKeyStore keys,
+        Guid profileId,
         AiProvider provider,
         Uri endpoint,
         string model,
@@ -276,7 +407,7 @@ internal static class AiConnectionProbe
     {
         if (string.IsNullOrEmpty(apiKey))
         {
-            apiKey = await keys.GetAsync(provider, endpoint, cancellationToken);
+            apiKey = await keys.GetAsync(profileId, provider, endpoint, cancellationToken);
         }
 
         using var client = clients.Create(new AiConnection(provider, endpoint, model, apiKey));
