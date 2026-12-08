@@ -13,7 +13,8 @@ using Swiftlet.Infrastructure.Resilience;
 namespace Swiftlet.Infrastructure.Sync;
 
 /// <summary>
-/// Background service that keeps an IMAP IDLE connection open on the inbox of every account and triggers a sync when the server reports a change.
+/// Background service that keeps an IMAP IDLE connection open on the inbox of every account and triggers a sync when the server reports a change:
+/// the whole account after every (re)connect, and only the inbox afterwards.
 /// Accounts whose server lacks IDLE are left to the polling <see cref="AccountSyncWorker"/>.
 /// </summary>
 /// <param name="scopeFactory">The service scope factory.</param>
@@ -224,6 +225,7 @@ public sealed class InboxWatcher(
     private async Task<WatchOutcome> WatchAsync(Guid accountId, Action onWaitCompleted, CancellationToken cancellationToken)
     {
         MailAccount account;
+        Guid inboxId;
         string inboxName;
         while (true)
         {
@@ -243,6 +245,7 @@ public sealed class InboxWatcher(
 
             if (inbox is not null)
             {
+                inboxId = inbox.Id;
                 inboxName = inbox.FullName;
                 break;
             }
@@ -268,6 +271,9 @@ public sealed class InboxWatcher(
             // The first wait of a session always reports a change (it records the baseline), so a sync follows every (re)connect and
             // the wait after it is compared against the baseline taken before that sync: mail arriving meanwhile is not lost.
             var firstWait = true;
+
+            // Only the inbox is watched, so a change needs only the inbox; after a (re)connect, or when that failed, every folder is synced.
+            var needsFullSync = true;
             while (true)
             {
                 var changed = await session.WaitForInboxChangeAsync(inboxName, MaxWait, cancellationToken);
@@ -281,30 +287,73 @@ public sealed class InboxWatcher(
                 firstWait = false;
                 if (changed)
                 {
-                    await SyncAsync(accountId, cancellationToken);
+                    needsFullSync = needsFullSync
+                        ? !await SyncAccountAsync(accountId, inboxName, cancellationToken)
+                        : !await SyncInboxAsync(accountId, inboxId, cancellationToken);
                 }
             }
         }
     }
 
     /// <summary>
-    /// Runs a sync of one account in a fresh scope, which opens its own connection; a failure is logged and swallowed.
+    /// Synchronizes the whole account.
     /// </summary>
     /// <param name="accountId">The account identifier.</param>
+    /// <param name="inboxName">The full name of the inbox.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when the sync attempt is over.</returns>
-    private async Task SyncAsync(Guid accountId, CancellationToken cancellationToken)
+    /// <returns>
+    /// <see langword="true"/> if the inbox is up to date. Another folder that failed is left to the timer: one that always fails
+    /// would otherwise make every change synchronize the whole account.
+    /// </returns>
+    private Task<bool> SyncAccountAsync(Guid accountId, string inboxName, CancellationToken cancellationToken)
+    {
+        return RunSyncAsync(
+            accountId,
+            async (sender, token) => !(await sender.Send(new SyncAccountCommand(accountId), token)).FailedFolders.Contains(inboxName),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Synchronizes only the inbox.
+    /// </summary>
+    /// <param name="accountId">The account identifier.</param>
+    /// <param name="inboxId">The inbox folder identifier.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><see langword="true"/> if the sync succeeded.</returns>
+    private Task<bool> SyncInboxAsync(Guid accountId, Guid inboxId, CancellationToken cancellationToken)
+    {
+        return RunSyncAsync(
+            accountId,
+            async (sender, token) =>
+            {
+                await sender.Send(new SyncFolderCommand(accountId, inboxId), token);
+                return true;
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs a sync in a fresh scope; a failure is logged and swallowed.
+    /// </summary>
+    /// <param name="accountId">The account identifier.</param>
+    /// <param name="sync">Sends the sync command and tells whether the inbox is up to date.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>What <paramref name="sync"/> returned, or <see langword="false"/> if it failed.</returns>
+    private async Task<bool> RunSyncAsync(
+        Guid accountId,
+        Func<ISender, CancellationToken, Task<bool>> sync,
+        CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-            await sender.Send(new SyncAccountCommand(accountId), cancellationToken);
+            return await sync(scope.ServiceProvider.GetRequiredService<ISender>(), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // A failed sync (offline, bad credentials, a timed-out token refresh) must not tear down the IDLE connection; the next change or poll retries.
             logger.LogError(ex, "IDLE-triggered sync failed for account {Account}.", _names.Account(accountId));
+            return false;
         }
     }
 

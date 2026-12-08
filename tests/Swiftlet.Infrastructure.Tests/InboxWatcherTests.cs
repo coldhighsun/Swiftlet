@@ -299,6 +299,127 @@ public class InboxWatcherTests
     }
 
     /// <summary>
+    /// Verifies changes after the first one synchronize only the inbox.
+    /// </summary>
+    [Fact]
+    public async Task Loop_LaterChange_SyncsOnlyTheInbox()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = await WatcherHarness.CreateAsync(ct);
+        var account = await h.AddAccountAsync(withInbox: true, ct);
+        var calls = 0;
+        h.Session.OnWaitForChange = (_, _, token) => ++calls <= 3
+            ? Task.FromResult(true)
+            : WatcherHarness.BlockUntilCancelled("INBOX", TimeSpan.Zero, token);
+
+        await h.Watcher.ReconcileAsync(ct);
+        await WatcherHarness.WaitUntilAsync(() => h.Session.WaitCount == 4, ct);
+
+        h.Events.Snapshot().Should().Equal("sync", "inbox", "inbox");
+        h.Sender.SyncedFolders.Should().OnlyContain(f => f.AccountId == account.Id && f.FolderId != Guid.Empty);
+    }
+
+    /// <summary>
+    /// Verifies a new connection starts with a full sync again.
+    /// </summary>
+    [Fact]
+    public async Task Loop_Reconnected_SyncsTheWholeAccountAgain()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = await WatcherHarness.CreateAsync(ct);
+        await h.AddAccountAsync(withInbox: true, ct);
+        var calls = 0;
+        h.Session.OnWaitForChange = (_, _, token) => ++calls switch
+        {
+            1 or 2 or 4 => Task.FromResult(true),
+            3 => Task.FromException<bool>(new IOException("connection dropped")),
+            _ => WatcherHarness.BlockUntilCancelled("INBOX", TimeSpan.Zero, token),
+        };
+
+        await h.Watcher.ReconcileAsync(ct);
+        await WatcherHarness.WaitUntilAsync(() => h.Time.PendingTimerCount == 1, ct);
+        h.Time.Advance(TimeSpan.FromSeconds(5));
+        await WatcherHarness.WaitUntilAsync(() => h.Session.WaitCount == 5, ct);
+
+        h.Events.Snapshot().Should().Equal("sync", "inbox", "sync");
+    }
+
+    /// <summary>
+    /// Verifies a failed full sync is not followed by an inbox-only one.
+    /// </summary>
+    [Fact]
+    public async Task Loop_FullSyncFails_NextChangeSyncsTheWholeAccountAgain()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = await WatcherHarness.CreateAsync(ct);
+        await h.AddAccountAsync(withInbox: true, ct);
+        h.Sender.Failure = new InvalidOperationException("sync broke");
+        var calls = 0;
+        h.Session.OnWaitForChange = (_, _, token) =>
+        {
+            if (++calls == 2)
+            {
+                h.Sender.Failure = null;
+            }
+
+            return calls <= 3 ? Task.FromResult(true) : WatcherHarness.BlockUntilCancelled("INBOX", TimeSpan.Zero, token);
+        };
+
+        await h.Watcher.ReconcileAsync(ct);
+        await WatcherHarness.WaitUntilAsync(() => h.Session.WaitCount == 4, ct);
+
+        h.Events.Snapshot().Should().Equal("sync", "sync", "inbox");
+    }
+
+    /// <summary>
+    /// Verifies a failed inbox sync escalates to a full sync without reconnecting.
+    /// </summary>
+    [Fact]
+    public async Task Loop_InboxSyncFails_NextChangeSyncsTheWholeAccount()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = await WatcherHarness.CreateAsync(ct);
+        await h.AddAccountAsync(withInbox: true, ct);
+        var calls = 0;
+        h.Session.OnWaitForChange = (_, _, token) =>
+        {
+            h.Sender.Failure = ++calls == 2 ? new IOException("inbox failed") : null;
+            return calls <= 3 ? Task.FromResult(true) : WatcherHarness.BlockUntilCancelled("INBOX", TimeSpan.Zero, token);
+        };
+
+        await h.Watcher.ReconcileAsync(ct);
+        await WatcherHarness.WaitUntilAsync(() => h.Session.WaitCount == 4, ct);
+
+        h.Events.Snapshot().Should().Equal("sync", "inbox", "sync");
+        h.Factory.ConnectCount.Should().Be(1);
+    }
+
+    /// <summary>
+    /// Verifies a full sync in which the inbox failed is repeated, while another failed folder is not a reason to.
+    /// </summary>
+    /// <param name="failedFolder">The folder the full sync reports as failed.</param>
+    /// <param name="second">The kind of sync expected for the next change.</param>
+    [Theory]
+    [InlineData("INBOX", "sync")]
+    [InlineData("Sent", "inbox")]
+    public async Task Loop_FullSyncReportsFailedFolder_RepeatsItOnlyForTheInbox(string failedFolder, string second)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = await WatcherHarness.CreateAsync(ct);
+        await h.AddAccountAsync(withInbox: true, ct);
+        h.Sender.FailedFolders = [failedFolder];
+        var calls = 0;
+        h.Session.OnWaitForChange = (_, _, token) => ++calls <= 2
+            ? Task.FromResult(true)
+            : WatcherHarness.BlockUntilCancelled("INBOX", TimeSpan.Zero, token);
+
+        await h.Watcher.ReconcileAsync(ct);
+        await WatcherHarness.WaitUntilAsync(() => h.Session.WaitCount == 3, ct);
+
+        h.Events.Snapshot().Should().Equal("sync", second);
+    }
+
+    /// <summary>
     /// Verifies a server without IDLE is connected to once, then left to the polling worker.
     /// </summary>
     [Fact]
@@ -769,7 +890,7 @@ internal sealed class EventLog
 }
 
 /// <summary>
-/// An <see cref="ISender"/> that records <see cref="SyncAccountCommand"/>s instead of running them.
+/// An <see cref="ISender"/> that records sync commands instead of running them.
 /// </summary>
 /// <param name="events">The shared event log.</param>
 internal sealed class RecordingSender(EventLog events) : ISender
@@ -794,7 +915,31 @@ internal sealed class RecordingSender(EventLog events) : ISender
     }
 
     /// <summary>
-    /// Gets or sets an exception to throw from the sync command.
+    /// The folder syncs.
+    /// </summary>
+    private readonly List<SyncFolderCommand> _folders = [];
+
+    /// <summary>
+    /// Gets the folder syncs that were requested.
+    /// </summary>
+    public IReadOnlyList<SyncFolderCommand> SyncedFolders
+    {
+        get
+        {
+            lock (_synced)
+            {
+                return [.. _folders];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the folders an account sync reports as failed.
+    /// </summary>
+    public IReadOnlyList<string> FailedFolders { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets an exception to throw from the sync commands.
     /// </summary>
     public Exception? Failure { get; set; }
 
@@ -814,7 +959,23 @@ internal sealed class RecordingSender(EventLog events) : ISender
                 throw Failure;
             }
 
-            return ValueTask.FromResult((TResponse)(object)new SyncResult(0, 0, []));
+            return ValueTask.FromResult((TResponse)(object)new SyncResult(0, 0, FailedFolders));
+        }
+
+        if (command is SyncFolderCommand folder)
+        {
+            events.Add("inbox");
+            lock (_synced)
+            {
+                _folders.Add(folder);
+            }
+
+            if (Failure is not null)
+            {
+                throw Failure;
+            }
+
+            return ValueTask.FromResult((TResponse)(object)new FolderSyncResult(0, false));
         }
 
         throw new NotSupportedException();
