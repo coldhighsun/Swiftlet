@@ -45,6 +45,16 @@
                          FormatString="0" Width="180" HorizontalAlignment="Left"
                          AutomationProperties.Name="{loc:Loc Ai_MaxInput}" />
           <TextBlock Classes="caption" Text="{loc:Loc Ai_MaxInputHint}" TextWrapping="Wrap" />
+          <TextBlock Classes="secondary" Text="{loc:Loc Ai_Segment}" Margin="0,8,0,0" />
+          <ComboBox ItemsSource="{Binding SegmentOptions}" SelectedItem="{Binding SelectedSegment}"
+                    HorizontalAlignment="Stretch" AutomationProperties.Name="{loc:Loc Ai_Segment}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="settings:ChoiceOptionViewModel">
+                <TextBlock Text="{Binding DisplayName}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Classes="caption" Text="{loc:Loc Ai_SegmentHint}" TextWrapping="Wrap" />
         </StackPanel>
         <TextBlock Classes="secondary" Text="{Binding StatusText}" TextWrapping="Wrap"
                    IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

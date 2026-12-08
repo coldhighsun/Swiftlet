@@ -46,7 +46,7 @@ public sealed partial class AiProfileViewModel : ObservableObject
     /// <summary>
     /// The values the dialog started with; what the form is compared with.
     /// </summary>
-    private readonly (string Name, string Provider, string Endpoint, string Model, decimal? Limit) _baseline;
+    private readonly (string Name, string Provider, string Endpoint, string Model, decimal? Limit, string Segment) _baseline;
 
     /// <summary>
     /// The destination the user agreed to in this dialog, so that saving after a test does not ask again.
@@ -98,7 +98,15 @@ public sealed partial class AiProfileViewModel : ObservableObject
         }
 
         MaxInputCharacters = _saved?.MaxInputCharacters ?? AiConfiguration.DefaultMaxInputCharacters;
-        _baseline = (Name, SelectedProvider.Code, Endpoint, Model ?? string.Empty, MaxInputCharacters);
+        SegmentOptions =
+        [
+            new ChoiceOptionViewModel(nameof(AiTranslationSegment.Small), () => localizer["Ai_SegmentSmall"]),
+            new ChoiceOptionViewModel(nameof(AiTranslationSegment.Standard), () => localizer["Ai_SegmentStandard"]),
+            new ChoiceOptionViewModel(nameof(AiTranslationSegment.Large), () => localizer["Ai_SegmentLarge"]),
+        ];
+        var segment = _saved?.TranslationSegment ?? AiTranslationSegment.Standard;
+        SelectedSegment = SegmentOptions.First(o => o.Code == segment.ToString());
+        _baseline = (Name, SelectedProvider.Code, Endpoint, Model ?? string.Empty, MaxInputCharacters, SelectedSegment.Code);
         KeyCheck = RefreshStoredKeyAsync();
     }
 
@@ -153,6 +161,17 @@ public sealed partial class AiProfileViewModel : ObservableObject
     public partial decimal? MaxInputCharacters { get; set; }
 
     /// <summary>
+    /// Gets the sizes of the parts of a long message when translating.
+    /// </summary>
+    public IReadOnlyList<ChoiceOptionViewModel> SegmentOptions { get; }
+
+    /// <summary>
+    /// Gets or sets the selected size of those parts.
+    /// </summary>
+    [ObservableProperty]
+    public partial ChoiceOptionViewModel SelectedSegment { get; set; }
+
+    /// <summary>
     /// Gets or sets the newly typed API key.
     /// </summary>
     [ObservableProperty]
@@ -201,6 +220,7 @@ public sealed partial class AiProfileViewModel : ObservableObject
         || Endpoint != _baseline.Endpoint
         || (Model ?? string.Empty) != _baseline.Model
         || MaxInputCharacters != _baseline.Limit
+        || SelectedSegment.Code != _baseline.Segment
         || !string.IsNullOrWhiteSpace(ApiKey);
 
     /// <summary>
@@ -296,8 +316,10 @@ public sealed partial class AiProfileViewModel : ObservableObject
                 var limit = MaxInputCharacters is { } typed
                     ? (int)Math.Clamp(typed, AiConfiguration.MinInputCharacters, AiConfiguration.MaxAllowedInputCharacters)
                     : AiConfiguration.DefaultMaxInputCharacters;
+                var segment = Enum.Parse<AiTranslationSegment>(SelectedSegment.Code);
                 await _dispatcher.SendAsync(
-                    new SaveAiProfileCommand(_id, Name.Trim(), provider, address, model, limit, key), cancellationToken);
+                    new SaveAiProfileCommand(_id, Name.Trim(), provider, address, model, limit, key, segment),
+                    cancellationToken);
                 IsSaved = true;
                 StatusText = null;
                 CloseRequested?.Invoke(this, EventArgs.Empty);

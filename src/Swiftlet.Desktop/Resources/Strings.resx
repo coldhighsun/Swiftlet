@@ -596,6 +596,11 @@
   <data name="Ai_KeyOptional" xml:space="preserve"><value>Optional for local services</value></data>
   <data name="Ai_MaxInput" xml:space="preserve"><value>Characters of message text sent at most</value></data>
   <data name="Ai_MaxInputHint" xml:space="preserve"><value>Counted in characters, not tokens, and it is not the model's context window. Summaries and reply drafts cut longer mail at this limit; translation sends all of it in several parts. Roughly 1 token is 4 English characters or 1 to 2 Chinese characters, and the prompt and the answer need room too. Recommended: 12,000 (default); 4,000 to 8,000 for small local models (Ollama, LM Studio; they often have only 4K to 8K tokens of context and silently drop the excess); 30,000 to 100,000 for 128K-token cloud models, which is slower and costs more.</value></data>
+  <data name="Ai_Segment" xml:space="preserve"><value>Translation segment size</value></data>
+  <data name="Ai_SegmentSmall" xml:space="preserve"><value>Small (2,000 characters, for local models)</value></data>
+  <data name="Ai_SegmentStandard" xml:space="preserve"><value>Standard (4,000 characters, default)</value></data>
+  <data name="Ai_SegmentLarge" xml:space="preserve"><value>Large (8,000 characters, fewer requests, more context)</value></data>
+  <data name="Ai_SegmentHint" xml:space="preserve"><value>A long message is translated in several requests; this sets how much each one carries, never more than the limit above. Larger parts mean fewer requests and more consistent wording, but a small model may cut its answer off or lose format.</value></data>
   <data name="Ai_TestAndSave" xml:space="preserve"><value>Test and save</value></data>
   <data name="Ai_Test" xml:space="preserve"><value>Test connection</value></data>
   <data name="Ai_Testing" xml:space="preserve"><value>Testing the connection…</value></data>

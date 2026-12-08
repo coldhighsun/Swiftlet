@@ -17,6 +17,7 @@ namespace Swiftlet.Application.Ai;
 /// <param name="Model">The model identifier.</param>
 /// <param name="MaxInputCharacters">The largest amount of message text sent with one request.</param>
 /// <param name="ApiKey">A newly typed API key, or <see langword="null"/> to use and keep the stored one.</param>
+/// <param name="TranslationSegment">How large the parts of a long message are when translating.</param>
 public sealed record SaveAiProfileCommand(
     Guid Id,
     string Name,
@@ -24,13 +25,14 @@ public sealed record SaveAiProfileCommand(
     string Endpoint,
     string Model,
     int MaxInputCharacters,
-    string? ApiKey) : ICommand<Unit>, ILogDetails
+    string? ApiKey,
+    AiTranslationSegment TranslationSegment = AiTranslationSegment.Standard) : ICommand<Unit>, ILogDetails
 {
     /// <inheritdoc />
     public string DescribeForLog(LogNames names)
     {
         var host = AiEndpoint.TryParse(Endpoint, out var endpoint) ? endpoint.Host : "invalid";
-        return $"provider {Provider}, host {host}, model {Model}, new key {ApiKey is not null}";
+        return $"provider {Provider}, host {host}, model {Model}, segment {TranslationSegment}, new key {ApiKey is not null}";
     }
 
     /// <summary>
@@ -92,7 +94,8 @@ public sealed class SaveAiProfileCommandHandler(
             command.Model.Trim(),
             Math.Clamp(
                 command.MaxInputCharacters, AiConfiguration.MinInputCharacters, AiConfiguration.MaxAllowedInputCharacters),
-            AiEndpoint.Destination(command.Provider, endpoint));
+            AiEndpoint.Destination(command.Provider, endpoint),
+            command.TranslationSegment);
         if (string.IsNullOrEmpty(apiKey))
         {
             Store(profile);

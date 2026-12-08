@@ -296,7 +296,8 @@ public sealed class AiSettingsViewModelTests
         try
         {
             var profile = new AiProfile(
-                Guid.NewGuid(), "Local", AiProvider.OpenAiCompatible, "http://localhost:11434/v1", "llama", 8_000, "x");
+                Guid.NewGuid(), "Local", AiProvider.OpenAiCompatible, "http://localhost:11434/v1", "llama", 8_000, "x",
+                AiTranslationSegment.Large);
             var value = new AiConfiguration([profile], new AiAssignments(Translation: profile.Id, Classification: profile.Id), true, false);
             var store = new AppSettings(path);
             var changes = 0;
@@ -308,6 +309,33 @@ public sealed class AiSettingsViewModelTests
             new AppSettings(path).Ai.Should().BeEquivalentTo(value);
             File.ReadAllText(path).Should().Contain("\"OpenAiCompatible\"");
             changes.Should().Be(1);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// A translation segment size that does not exist becomes the standard one.
+    /// </summary>
+    /// <param name="stored">The stored value.</param>
+    [Theory]
+    [InlineData("7")]
+    [InlineData("\"Huge\"")]
+    [InlineData("null")]
+    [InlineData("{\"size\":1}")]
+    public void AppSettings_UnknownTranslationSegment_UsesStandard(string stored)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"swiftlet-ai-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(
+                path,
+                $$$"""{"ai":{"profiles":[{"id":"{{{Guid.NewGuid()}}}","name":"A","provider":"Claude","endpoint":"https://a","model":"m","translationSegment":{{{stored}}}}]}}""");
+
+            new AppSettings(path).Ai.Profiles.Should().ContainSingle().Which.TranslationSegment
+                .Should().Be(AiTranslationSegment.Standard);
         }
         finally
         {
@@ -338,7 +366,8 @@ public sealed class AiSettingsViewModelTests
             var ai = new AppSettings(path).Ai;
 
             ai.Profiles.Should().ContainSingle().Which.Should().Match<AiProfile>(p =>
-                p.Name == "Good" && p.MaxInputCharacters == AiConfiguration.DefaultMaxInputCharacters);
+                p.Name == "Good" && p.MaxInputCharacters == AiConfiguration.DefaultMaxInputCharacters
+                && p.TranslationSegment == AiTranslationSegment.Standard);
             ai.Assignments.Should().Be(new AiAssignments(Writing: kept));
         }
         finally

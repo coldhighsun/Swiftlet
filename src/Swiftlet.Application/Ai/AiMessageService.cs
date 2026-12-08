@@ -29,16 +29,6 @@ public sealed class AiMessageService(
     private const int MaxSegmentsPerPiece = 60;
 
     /// <summary>
-    /// How many characters of a message one request of a translation carries at most.
-    /// </summary>
-    private const int MaxRequestCharacters = 4000;
-
-    /// <summary>
-    /// How many pieces of text of an HTML message one request carries at most.
-    /// </summary>
-    private const int MaxPiecesPerRequest = 60;
-
-    /// <summary>
     /// How many extra requests one translation may spend on splitting batches the model answered without a list (two per
     /// split), so a model that never returns a list cannot cost a request per piece.
     /// </summary>
@@ -177,7 +167,28 @@ public sealed class AiMessageService(
     /// <returns>The number of characters.</returns>
     private static int RequestSize(AiTarget target)
     {
-        return Math.Min(target.Profile.MaxInputCharacters, MaxRequestCharacters);
+        var characters = target.Profile.TranslationSegment switch
+        {
+            AiTranslationSegment.Small => 2000,
+            AiTranslationSegment.Large => 8000,
+            _ => 4000,
+        };
+        return Math.Min(target.Profile.MaxInputCharacters, characters);
+    }
+
+    /// <summary>
+    /// Gets how many pieces of text of an HTML message one request carries at most.
+    /// </summary>
+    /// <param name="target">The service.</param>
+    /// <returns>The number of pieces.</returns>
+    private static int PiecesPerRequest(AiTarget target)
+    {
+        return target.Profile.TranslationSegment switch
+        {
+            AiTranslationSegment.Small => 30,
+            AiTranslationSegment.Large => 120,
+            _ => 60,
+        };
     }
 
     /// <summary>
@@ -315,6 +326,7 @@ public sealed class AiMessageService(
     {
         var texts = plan.Texts;
         var requestSize = RequestSize(target);
+        var piecesPerRequest = PiecesPerRequest(target);
 
         // First, so the caller knows this is a translation by pieces before any text arrives.
         yield return new AiOutput(AiOutputKind.Progress, Done: 0, Total: texts.Count);
@@ -327,7 +339,7 @@ public sealed class AiMessageService(
         {
             var end = start;
             var size = 0;
-            while (end < texts.Count && end - start < MaxPiecesPerRequest && (end == start || size + texts[end].Length <= requestSize))
+            while (end < texts.Count && end - start < piecesPerRequest && (end == start || size + texts[end].Length <= requestSize))
             {
                 size += texts[end].Length;
                 end++;
