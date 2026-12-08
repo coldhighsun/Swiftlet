@@ -236,7 +236,8 @@ public sealed class AppSettings : ILanguagePreferenceStore, IAppSettings, IAiSet
     /// </summary>
     private static readonly JsonSerializerOptions AiOptions = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new JsonStringEnumConverter() },
+        // The first converter that fits wins.
+        Converters = { new TranslationSegmentConverter(), new JsonStringEnumConverter() },
     };
 
     /// <summary>

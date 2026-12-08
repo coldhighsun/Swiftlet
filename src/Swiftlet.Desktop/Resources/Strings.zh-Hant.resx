@@ -596,6 +596,11 @@
   <data name="Ai_KeyOptional" xml:space="preserve"><value>本地服務可不填</value></data>
   <data name="Ai_MaxInput" xml:space="preserve"><value>單次最多傳送的正文字元數</value></data>
   <data name="Ai_MaxInputHint" xml:space="preserve"><value>依字元數計算，不是 token，也不是模型的上下文視窗；摘要和回覆草稿超出的部分會被截斷，翻譯則分段傳送全文。大致換算：1 個 token 約等於 4 個英文字元，或 1 到 2 個漢字，提示詞和回答也要佔用空間。建議值：12,000（預設）；本機小型模型（Ollama、LM Studio，上下文常只有 4K 到 8K token，超出部分會被悄悄丟棄）設 4,000 到 8,000；128K token 的雲端模型可設 30,000 到 100,000，但更慢也更貴。</value></data>
+  <data name="Ai_Segment" xml:space="preserve"><value>翻譯分段大小</value></data>
+  <data name="Ai_SegmentSmall" xml:space="preserve"><value>較小（2,000 字元，適合本機模型）</value></data>
+  <data name="Ai_SegmentStandard" xml:space="preserve"><value>標準（4,000 字元，預設）</value></data>
+  <data name="Ai_SegmentLarge" xml:space="preserve"><value>較大（8,000 字元，請求更少、上下文更多）</value></data>
+  <data name="Ai_SegmentHint" xml:space="preserve"><value>長郵件分多次請求翻譯，這裡決定每次傳送多少，且不超過上面的字元上限。分段大則請求少、用詞更一致，但小型模型的回答可能被截斷或遺失格式。</value></data>
   <data name="Ai_TestAndSave" xml:space="preserve"><value>測試並儲存</value></data>
   <data name="Ai_Test" xml:space="preserve"><value>測試連線</value></data>
   <data name="Ai_Testing" xml:space="preserve"><value>正在測試連線…</value></data>

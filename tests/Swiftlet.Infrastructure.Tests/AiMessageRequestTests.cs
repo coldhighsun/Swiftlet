@@ -979,6 +979,52 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// The segment size of the service decides how many requests a long plain message takes, and a lower input limit
+    /// wins over it.
+    /// </summary>
+    /// <param name="segment">The size.</param>
+    /// <param name="limit">The input limit.</param>
+    /// <param name="requests">How many requests are expected for about 12,000 characters.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData(AiTranslationSegment.Small, 12_000, 8)]
+    [InlineData(AiTranslationSegment.Standard, 12_000, 4)]
+    [InlineData(AiTranslationSegment.Large, 12_000, 2)]
+    [InlineData(AiTranslationSegment.Large, 4_000, 4)]
+    public async Task Translate_SegmentSize_DecidesTheRequests(AiTranslationSegment segment, int limit, int requests)
+    {
+        // Eight paragraphs of 1,500 characters: a part holds one, two or five of them.
+        var id = await AddPlainMessageAsync(string.Join("\n\n", Enumerable.Repeat(new string('a', 1500), 8)));
+        _settings.SetAi(_settings.Ai.WithService(p => p with { TranslationSegment = segment, MaxInputCharacters = limit }));
+        _model.Pieces = ["ok"];
+
+        await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(requests);
+    }
+
+    /// <summary>
+    /// The segment size also decides how many pieces of an HTML message one request carries.
+    /// </summary>
+    /// <param name="segment">The size.</param>
+    /// <param name="requests">How many requests 120 short pieces take.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData(AiTranslationSegment.Small, 4)]
+    [InlineData(AiTranslationSegment.Standard, 2)]
+    [InlineData(AiTranslationSegment.Large, 1)]
+    public async Task Translate_HtmlSegmentSize_DecidesThePiecesPerRequest(AiTranslationSegment segment, int requests)
+    {
+        var id = await AddHtmlMessageAsync(string.Concat(Enumerable.Repeat("<p>Bye</p>", 120)));
+        _settings.SetAi(_settings.Ai.WithService(p => p with { TranslationSegment = segment }));
+        _model.Reply = content => MapPieces(content, Translate);
+
+        await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(requests);
+    }
+
+    /// <summary>
     /// Parts translated into English are separated by a space after a Chinese sentence, but a link cut for its length
     /// stays whole.
     /// </summary>

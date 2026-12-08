@@ -45,6 +45,27 @@ public enum AiFeature
 }
 
 /// <summary>
+/// How much of a long message one request of a translation carries. The input limit of the service still applies.
+/// </summary>
+public enum AiTranslationSegment
+{
+    /// <summary>
+    /// The default.
+    /// </summary>
+    Standard,
+
+    /// <summary>
+    /// Small parts, for small local models.
+    /// </summary>
+    Small,
+
+    /// <summary>
+    /// Large parts: fewer requests and more context, for capable models.
+    /// </summary>
+    Large,
+}
+
+/// <summary>
 /// One saved AI service. The API key is not part of it; it lives in the secret store.
 /// </summary>
 /// <param name="Id">The identifier, which assignments and the stored key refer to.</param>
@@ -54,6 +75,7 @@ public enum AiFeature
 /// <param name="Model">The model identifier.</param>
 /// <param name="MaxInputCharacters">The largest amount of message text sent with one request.</param>
 /// <param name="ConfirmedDestination">The destination the user agreed to send mail content to, see <see cref="AiEndpoint.Destination"/>.</param>
+/// <param name="TranslationSegment">How large the parts of a long message are when translating.</param>
 public sealed record AiProfile(
     Guid Id,
     string Name,
@@ -61,7 +83,8 @@ public sealed record AiProfile(
     string Endpoint,
     string Model,
     int MaxInputCharacters,
-    string? ConfirmedDestination)
+    string? ConfirmedDestination,
+    AiTranslationSegment TranslationSegment = AiTranslationSegment.Standard)
 {
     /// <summary>
     /// The longest name a service can have.

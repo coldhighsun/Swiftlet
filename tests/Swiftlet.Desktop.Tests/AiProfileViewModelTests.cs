@@ -140,6 +140,43 @@ public sealed class AiProfileViewModelTests
     }
 
     /// <summary>
+    /// A new service translates in standard parts, a saved one shows its own size.
+    /// </summary>
+    [Fact]
+    public void Constructor_TranslationSegment_ShowsTheSavedOne()
+    {
+        var profile = Save("Local", AiProvider.OpenAiCompatible, "http://localhost:11434/v1", "llama");
+        _settings.SetAi(_settings.Ai with { Profiles = [profile with { TranslationSegment = AiTranslationSegment.Large }] });
+
+        Create().SelectedSegment.Code.Should().Be(nameof(AiTranslationSegment.Standard));
+        var edited = Create(profile.Id);
+
+        edited.SelectedSegment.Code.Should().Be(nameof(AiTranslationSegment.Large));
+        edited.SegmentOptions.Select(o => o.Code).Should().Equal("Small", "Standard", "Large");
+        edited.HasUnsavedChanges.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Another size is an unsaved change and is saved with the service.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task SaveCommand_OtherTranslationSegment_SavesIt()
+    {
+        _dialogs.ConfirmResult = true;
+        var viewModel = Create();
+        viewModel.SelectedSegment = viewModel.SegmentOptions[0];
+        viewModel.HasUnsavedChanges.Should().BeTrue();
+        viewModel.Name = "Main";
+        viewModel.ApiKey = "key";
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        _dispatcher.Sent<SaveAiProfileCommand>().Should().ContainSingle().Which.TranslationSegment
+            .Should().Be(AiTranslationSegment.Small);
+    }
+
+    /// <summary>
     /// A destination a saved service already uses is not asked about again.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
