@@ -91,6 +91,11 @@ public sealed partial class HtmlTranslationPlan
     private const int MaxElements = 20_000;
 
     /// <summary>
+    /// The longest piece of text when the caller names no limit.
+    /// </summary>
+    public const int DefaultMaxPieceCharacters = 4000;
+
+    /// <summary>
     /// The parsed message.
     /// </summary>
     private readonly IHtmlDocument _document;
@@ -101,6 +106,11 @@ public sealed partial class HtmlTranslationPlan
     private readonly List<Piece> _pieces = [];
 
     /// <summary>
+    /// The longest piece of text; a longer one is cut into several.
+    /// </summary>
+    private readonly int _maxPieceCharacters;
+
+    /// <summary>
     /// Whether <see cref="Apply"/> has changed the document.
     /// </summary>
     private bool _applied;
@@ -109,9 +119,11 @@ public sealed partial class HtmlTranslationPlan
     /// Initializes a new instance of the <see cref="HtmlTranslationPlan"/> class.
     /// </summary>
     /// <param name="document">The parsed message.</param>
-    private HtmlTranslationPlan(IHtmlDocument document)
+    /// <param name="maxPieceCharacters">The longest piece of text.</param>
+    private HtmlTranslationPlan(IHtmlDocument document, int maxPieceCharacters)
     {
         _document = document;
+        _maxPieceCharacters = maxPieceCharacters;
     }
 
     /// <summary>
@@ -123,12 +135,17 @@ public sealed partial class HtmlTranslationPlan
     /// Parses a message and finds the texts in it.
     /// </summary>
     /// <param name="html">The HTML of the message.</param>
+    /// <param name="maxPieceCharacters">
+    /// The longest piece of text: a longer block (often a whole mail separated by line breaks only) is cut at its line
+    /// breaks, between its elements or inside its text.
+    /// </param>
     /// <returns>The plan; it has no texts when the message has nothing to translate.</returns>
-    public static HtmlTranslationPlan Create(string html)
+    public static HtmlTranslationPlan Create(string html, int maxPieceCharacters = DefaultMaxPieceCharacters)
     {
         ArgumentNullException.ThrowIfNull(html);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxPieceCharacters, 1);
         var document = new HtmlParser().ParseDocument(html);
-        var plan = new HtmlTranslationPlan(document);
+        var plan = new HtmlTranslationPlan(document, maxPieceCharacters);
         if (document.Body is { } body && IsWithinLimits(body))
         {
             plan.Walk(body, false);
@@ -273,8 +290,12 @@ public sealed partial class HtmlTranslationPlan
     /// Puts translations into the message. A text without a usable translation stays as it was. Call it once.
     /// </summary>
     /// <param name="translations">One entry per text of <see cref="Texts"/>; <see langword="null"/> for none.</param>
+    /// <param name="spaceAfterSentences">
+    /// Whether the translation puts a space between sentences, as English does: a long text cut between two Chinese
+    /// sentences has none there.
+    /// </param>
     /// <returns>The message with the translations.</returns>
-    public HtmlTranslationResult Apply(IReadOnlyList<string?> translations)
+    public HtmlTranslationResult Apply(IReadOnlyList<string?> translations, bool spaceAfterSentences = false)
     {
         ArgumentNullException.ThrowIfNull(translations);
         if (_applied)
@@ -287,7 +308,8 @@ public sealed partial class HtmlTranslationPlan
         for (var i = 0; i < _pieces.Count; i++)
         {
             var translation = i < translations.Count ? translations[i] : null;
-            if (!string.IsNullOrWhiteSpace(translation) && Replace(_pieces[i], translation))
+            if (!string.IsNullOrWhiteSpace(translation)
+                && Replace(_pieces[i], translation, spaceAfterSentences && _pieces[i].EndsCutSentence))
             {
                 applied++;
             }
@@ -371,7 +393,7 @@ public sealed partial class HtmlTranslationPlan
     }
 
     /// <summary>
-    /// Turns the nodes collected so far into a piece of text, if they hold any words.
+    /// Turns the nodes collected so far into pieces of text.
     /// </summary>
     /// <param name="run">The nodes; emptied.</param>
     /// <param name="preformatted">Whether whitespace counts.</param>
@@ -382,6 +404,193 @@ public sealed partial class HtmlTranslationPlan
             return;
         }
 
+        if (MarkupLength(run, preformatted) <= _maxPieceCharacters)
+        {
+            AddPiece(run, preformatted);
+        }
+        else
+        {
+            AddSplit(run, preformatted);
+        }
+
+        run.Clear();
+    }
+
+    /// <summary>
+    /// Cuts sibling nodes that are too long for one piece into several, preferably at line breaks. A line break at a cut
+    /// belongs to no piece, so no translation can lose it.
+    /// </summary>
+    /// <param name="nodes">The nodes.</param>
+    /// <param name="preformatted">Whether whitespace counts.</param>
+    private void AddSplit(IReadOnlyList<INode> nodes, bool preformatted)
+    {
+        var group = new List<INode>();
+
+        // The group as it is written, so that the numbers of its markers count with their real length.
+        var written = new StringBuilder();
+        var markers = new Dictionary<int, IElement>();
+        var hasWords = false;
+        foreach (var node in nodes)
+        {
+            Append(node, written, markers, preformatted, ref hasWords);
+            while (group.Count > 0 && written.Length > _maxPieceCharacters)
+            {
+                // Up to the last line break, if there is one; what follows it stays for the next piece.
+                var lineBreak = group.FindLastIndex(IsLineBreak);
+                var taken = lineBreak > 0 ? lineBreak : group.Count;
+                AddCutPiece(group.Take(taken), preformatted);
+                group.RemoveRange(0, taken);
+
+                written.Clear();
+                markers.Clear();
+                foreach (var kept in group.Append(node))
+                {
+                    Append(kept, written, markers, preformatted, ref hasWords);
+                }
+            }
+
+            if (written.Length <= _maxPieceCharacters)
+            {
+                group.Add(node);
+                continue;
+            }
+
+            // The group is empty now: this node alone is too long.
+            written.Clear();
+            markers.Clear();
+            switch (node)
+            {
+                // The element stays where it is and what is inside it is cut the same way.
+                case IElement element:
+                    AddSplit([.. element.ChildNodes], preformatted);
+                    break;
+                case IText text:
+                    AddSplitText(text, preformatted);
+                    break;
+            }
+        }
+
+        AddCutPiece(group, preformatted);
+    }
+
+    /// <summary>
+    /// Cuts one long text node into several nodes, each a piece; the whitespace between them belongs to no piece.
+    /// </summary>
+    /// <param name="text">The node.</param>
+    /// <param name="preformatted">Whether whitespace counts.</param>
+    private void AddSplitText(IText text, bool preformatted)
+    {
+        if (text.Parent is not { } parent)
+        {
+            return;
+        }
+
+        foreach (var chunk in SplitForSending(text.Data, preformatted))
+        {
+            if (chunk.Text.Length > 0)
+            {
+                var part = _document.CreateTextNode(chunk.Text);
+                parent.InsertBefore(part, text);
+                AddPiece([part], preformatted, isCut: true);
+            }
+
+            if (chunk.Separator.Length > 0)
+            {
+                parent.InsertBefore(_document.CreateTextNode(chunk.Separator), text);
+            }
+        }
+
+        parent.RemoveChild(text);
+    }
+
+    /// <summary>
+    /// Cuts a text so that every part fits once it is escaped for the model, which makes some characters longer.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="preformatted">Whether whitespace counts.</param>
+    /// <returns>The parts.</returns>
+    private IEnumerable<AiTextChunk> SplitForSending(string text, bool preformatted)
+    {
+        var pending = new Stack<AiTextChunk>(
+            AiTextChunker.Split(text, _maxPieceCharacters, byLines: preformatted).Reverse());
+        while (pending.TryPop(out var chunk))
+        {
+            var length = Escape(chunk.Text).Length;
+            if (length <= _maxPieceCharacters || chunk.Text.Length <= 1)
+            {
+                yield return chunk;
+                continue;
+            }
+
+            // Shorter by the share the escapes added, and always shorter than before, so this ends.
+            var limit = (int)Math.Clamp((long)chunk.Text.Length * _maxPieceCharacters / length, 1, chunk.Text.Length - 1);
+            var parts = AiTextChunker.Split(chunk.Text, limit, byLines: preformatted);
+            pending.Push(parts[^1] with { Separator = parts[^1].Separator + chunk.Separator });
+            for (var i = parts.Count - 2; i >= 0; i--)
+            {
+                pending.Push(parts[i]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Measures sibling nodes as they would be written into one piece.
+    /// </summary>
+    /// <param name="nodes">The nodes.</param>
+    /// <param name="preformatted">Whether whitespace counts.</param>
+    /// <returns>The number of characters.</returns>
+    private static int MarkupLength(IEnumerable<INode> nodes, bool preformatted)
+    {
+        var builder = new StringBuilder();
+        var markers = new Dictionary<int, IElement>();
+        var hasWords = false;
+        foreach (var node in nodes)
+        {
+            Append(node, builder, markers, preformatted, ref hasWords);
+        }
+
+        return builder.Length;
+    }
+
+    /// <summary>
+    /// Determines whether a node is a line break.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> for a <c>br</c> element.</returns>
+    private static bool IsLineBreak(INode node)
+    {
+        return node is IElement element && string.Equals(element.LocalName, "br", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Determines whether a node only separates the text around it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> for a line break and for whitespace.</returns>
+    private static bool IsBreakOrSpace(INode node)
+    {
+        return IsLineBreak(node) || (node is IText text && string.IsNullOrWhiteSpace(text.Data));
+    }
+
+    /// <summary>
+    /// Adds a piece cut out of a longer run; line breaks and whitespace at either end of it stay outside.
+    /// </summary>
+    /// <param name="nodes">The nodes.</param>
+    /// <param name="preformatted">Whether whitespace counts.</param>
+    private void AddCutPiece(IEnumerable<INode> nodes, bool preformatted)
+    {
+        var run = nodes.SkipWhile(IsBreakOrSpace).Reverse().SkipWhile(IsBreakOrSpace).Reverse().ToList();
+        AddPiece(run, preformatted, isCut: true);
+    }
+
+    /// <summary>
+    /// Turns sibling nodes into a piece of text, if they hold any words.
+    /// </summary>
+    /// <param name="run">The nodes.</param>
+    /// <param name="preformatted">Whether whitespace counts.</param>
+    /// <param name="isCut">Whether the nodes were cut out of a longer text.</param>
+    private void AddPiece(IReadOnlyList<INode> run, bool preformatted, bool isCut = false)
+    {
         var markers = new Dictionary<int, IElement>();
         var builder = new StringBuilder();
         var hasWords = false;
@@ -398,11 +607,10 @@ public sealed partial class HtmlTranslationPlan
             var markup = preformatted ? raw : raw.Trim(' ');
             if (markup.Length > 0)
             {
-                _pieces.Add(new Piece([.. run], markers, markup, lead, trail, preformatted));
+                var endsSentence = isCut && !trail && AiTextChunker.EndsWideSentence(PlainText(markup));
+                _pieces.Add(new Piece([.. run], markers, markup, lead, trail, preformatted, endsSentence));
             }
         }
-
-        run.Clear();
     }
 
     /// <summary>
@@ -452,13 +660,19 @@ public sealed partial class HtmlTranslationPlan
     /// </summary>
     /// <param name="piece">The piece.</param>
     /// <param name="translation">The translation, with the markers of the piece.</param>
+    /// <param name="addSpace">Whether a space follows the translation.</param>
     /// <returns><see langword="true"/> if the translation was used.</returns>
-    private bool Replace(Piece piece, string translation)
+    private bool Replace(Piece piece, string translation, bool addSpace)
     {
         var fragment = Rebuild(piece, translation);
         if (fragment is null || piece.Nodes[0].Parent is not { } parent)
         {
             return false;
+        }
+
+        if (addSpace)
+        {
+            fragment.AppendChild(_document.CreateTextNode(" "));
         }
 
         var first = piece.Nodes[0];
@@ -618,11 +832,13 @@ public sealed partial class HtmlTranslationPlan
     /// <param name="LeadingSpace">Whether the original started with a space.</param>
     /// <param name="TrailingSpace">Whether the original ended with a space.</param>
     /// <param name="Preformatted">Whether whitespace counts in it.</param>
+    /// <param name="EndsCutSentence">Whether it was cut out of a longer text right after a Chinese sentence.</param>
     private sealed record Piece(
         IReadOnlyList<INode> Nodes,
         IReadOnlyDictionary<int, IElement> Markers,
         string Markup,
         bool LeadingSpace,
         bool TrailingSpace,
-        bool Preformatted);
+        bool Preformatted,
+        bool EndsCutSentence);
 }

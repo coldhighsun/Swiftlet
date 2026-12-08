@@ -24,14 +24,19 @@ public sealed class AiMessageService(
     ILogger<AiMessageService>? logger = null)
 {
     /// <summary>
-    /// The most pieces of text of an HTML message sent in one request.
+    /// The most parts of one piece of text that are translated between its markers in one request.
     /// </summary>
-    private const int MaxPiecesPerRequest = 60;
+    private const int MaxSegmentsPerPiece = 60;
 
     /// <summary>
-    /// The most characters of an HTML message sent in one request.
+    /// How many characters of a message one request of a translation carries at most.
     /// </summary>
     private const int MaxRequestCharacters = 4000;
+
+    /// <summary>
+    /// How many pieces of text of an HTML message one request carries at most.
+    /// </summary>
+    private const int MaxPiecesPerRequest = 60;
 
     /// <summary>
     /// How many extra requests one translation may spend on splitting batches the model answered without a list (two per
@@ -89,7 +94,7 @@ public sealed class AiMessageService(
             ?? throw new InvalidOperationException($"Message {messageId} was not found.");
         if (task == AiMessageTask.Translate && !string.IsNullOrWhiteSpace(message.BodyHtml))
         {
-            var plan = HtmlTranslationPlan.Create(message.BodyHtml);
+            var plan = HtmlTranslationPlan.Create(message.BodyHtml, RequestSize(target));
             if (plan.Texts.Count > 0)
             {
                 await foreach (var part in StreamHtmlAsync(target, plan, accountId, key, language, cancellationToken))
@@ -101,8 +106,25 @@ public sealed class AiMessageService(
             }
         }
 
+        if (task == AiMessageTask.Translate)
+        {
+            var parts = AiContentBuilder.BuildTranslationParts(message, RequestSize(target));
+            if (parts.Count > 1)
+            {
+                await foreach (var part in StreamPartsAsync(target, parts, accountId, key, language, cancellationToken))
+                {
+                    yield return part;
+                }
+
+                yield break;
+            }
+        }
+
+        // A translation gets here only when the whole message fits into one request.
         var content = AiContentBuilder.Build(
-            message, target.Profile.MaxInputCharacters, keepQuotes: task == AiMessageTask.Translate);
+            message,
+            task == AiMessageTask.Translate ? int.MaxValue : target.Profile.MaxInputCharacters,
+            keepQuotes: task == AiMessageTask.Translate);
         if (content.IsTruncated)
         {
             yield return new AiOutput(AiOutputKind.InputTruncated);
@@ -112,6 +134,11 @@ public sealed class AiMessageService(
         var refused = false;
         var cut = false;
         var instructions = AiPrompts.System(task, language, content.Tag);
+        if (task == AiMessageTask.Translate)
+        {
+            RequireStillTarget(target);
+        }
+
         await foreach (var part in answers.AskAsync(target, instructions, content.Text, cancellationToken))
         {
             answer.Append(part.Text);
@@ -144,6 +171,131 @@ public sealed class AiMessageService(
     }
 
     /// <summary>
+    /// Gets how many characters of a message one request of a translation carries.
+    /// </summary>
+    /// <param name="target">The service.</param>
+    /// <returns>The number of characters.</returns>
+    private static int RequestSize(AiTarget target)
+    {
+        return Math.Min(target.Profile.MaxInputCharacters, MaxRequestCharacters);
+    }
+
+    /// <summary>
+    /// Makes sure the user has not taken the service away from translating since the work began.
+    /// </summary>
+    /// <param name="target">The service the work began with.</param>
+    /// <exception cref="AiException">Translating uses another service now, or none.</exception>
+    private void RequireStillTarget(AiTarget target)
+    {
+        if (!answers.IsStillTarget(AiFeature.Translation, target))
+        {
+            throw new AiException(AiFailure.NotConfigured);
+        }
+    }
+
+    /// <summary>
+    /// Translates a long plain-text message part by part, in order, streaming the text as it arrives. A part without an
+    /// answer stays in its language.
+    /// </summary>
+    /// <param name="target">The service.</param>
+    /// <param name="parts">The parts of the message.</param>
+    /// <param name="accountId">The account that owns the message.</param>
+    /// <param name="key">The key under which a complete answer is kept.</param>
+    /// <param name="language">The language to translate into.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The parts of the answer.</returns>
+    private async IAsyncEnumerable<AiOutput> StreamPartsAsync(
+        AiTarget target,
+        IReadOnlyList<AiMailPart> parts,
+        Guid accountId,
+        AiResultKey key,
+        AiLanguage language,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var answer = new StringBuilder();
+        var separator = string.Empty;
+        var untranslated = 0;
+        var cut = false;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            RequireStillTarget(target);
+            var content = parts[i].Content;
+            var instructions = AiPrompts.TranslatePart(language, content.Tag, isFirst: i == 0);
+
+            // The whitespace around an answer is the model's; between parts the original one is used.
+            var started = false;
+            var held = string.Empty;
+            await foreach (var output in answers.AskAsync(target, instructions, content.Text, cancellationToken))
+            {
+                if (output.Kind == AiOutputKind.Refused)
+                {
+                    yield return output;
+                    yield break;
+                }
+
+                if (output.Kind == AiOutputKind.OutputTruncated)
+                {
+                    cut = true;
+                    continue;
+                }
+
+                var text = held + output.Text;
+                if (!started)
+                {
+                    text = text.TrimStart();
+                }
+
+                var visible = text.TrimEnd();
+                held = text[visible.Length..];
+                if (visible.Length == 0)
+                {
+                    continue;
+                }
+
+                if (!started)
+                {
+                    started = true;
+                    visible = separator + visible;
+                }
+
+                answer.Append(visible);
+                yield return new AiOutput(AiOutputKind.Text, visible);
+            }
+
+            if (!started)
+            {
+                untranslated++;
+                var original = separator + parts[i].Body;
+                answer.Append(original);
+                yield return new AiOutput(AiOutputKind.Text, original);
+            }
+
+            // English needs a space where Chinese was cut between two sentences without one. Elsewhere a cut without
+            // whitespace may be inside a link, which must stay whole.
+            separator = parts[i].Separator.Length == 0 && language == AiLanguage.English
+                && AiTextChunker.EndsWideSentence(parts[i].Body)
+                    ? " "
+                    : parts[i].Separator;
+        }
+
+        if (untranslated > 0)
+        {
+            yield return new AiOutput(AiOutputKind.PartlyTranslated, Done: untranslated);
+        }
+
+        if (cut)
+        {
+            yield return new AiOutput(AiOutputKind.OutputTruncated);
+        }
+
+        if (untranslated < parts.Count)
+        {
+            await RememberAsync(
+                accountId, key, new AiResult(answer.ToString(), false, cut, Untranslated: untranslated), cancellationToken);
+        }
+    }
+
+    /// <summary>
     /// Translates an HTML message piece by piece and puts the translations back into it.
     /// </summary>
     /// <param name="target">The service.</param>
@@ -162,32 +314,20 @@ public sealed class AiMessageService(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var texts = plan.Texts;
-        var limit = target.Profile.MaxInputCharacters;
-        var taken = 0;
-        var characters = 0;
-        while (taken < texts.Count && (taken == 0 || characters + texts[taken].Length <= limit))
-        {
-            characters += texts[taken].Length;
-            taken++;
-        }
-
-        if (taken < texts.Count)
-        {
-            yield return new AiOutput(AiOutputKind.InputTruncated);
-        }
+        var requestSize = RequestSize(target);
 
         // First, so the caller knows this is a translation by pieces before any text arrives.
-        yield return new AiOutput(AiOutputKind.Progress, Done: 0, Total: taken);
+        yield return new AiOutput(AiOutputKind.Progress, Done: 0, Total: texts.Count);
         var translations = new string?[texts.Count];
         var splits = new RequestBudget(MaxSplitRequests);
         var retries = new RequestBudget(MaxPieceRequests);
         var plain = new StringBuilder();
         var start = 0;
-        while (start < taken)
+        while (start < texts.Count)
         {
             var end = start;
             var size = 0;
-            while (end < taken && end - start < MaxPiecesPerRequest && (end == start || size + texts[end].Length <= MaxRequestCharacters))
+            while (end < texts.Count && end - start < MaxPiecesPerRequest && (end == start || size + texts[end].Length <= requestSize))
             {
                 size += texts[end].Length;
                 end++;
@@ -223,17 +363,17 @@ public sealed class AiMessageService(
             }
 
             start = end;
-            yield return new AiOutput(AiOutputKind.Progress, Done: end, Total: taken);
+            yield return new AiOutput(AiOutputKind.Progress, Done: end, Total: texts.Count);
         }
 
-        LogUntranslated(plan, translations, taken);
-        var result = plan.Apply(translations);
+        LogUntranslated(plan, translations);
+        var result = plan.Apply(translations, spaceAfterSentences: language == AiLanguage.English);
         if (result.Applied == 0)
         {
             yield break;
         }
 
-        var untranslated = Math.Max(0, result.Skipped - (texts.Count - taken));
+        var untranslated = result.Skipped;
         yield return new AiOutput(AiOutputKind.Html, result.Html);
         if (untranslated > 0)
         {
@@ -243,7 +383,7 @@ public sealed class AiMessageService(
         await RememberAsync(
             accountId,
             key,
-            new AiResult(plain.ToString(), taken < texts.Count, false, result.Html, untranslated),
+            new AiResult(plain.ToString(), false, false, result.Html, untranslated),
             cancellationToken);
     }
 
@@ -256,7 +396,7 @@ public sealed class AiMessageService(
     /// <returns>The answer, or <see langword="null"/> when none is kept.</returns>
     private async Task<AiResult?> FindKeptAsync(Guid accountId, AiResultKey key, CancellationToken cancellationToken)
     {
-        if (cache.Get(key) is { } inMemory)
+        if (cache.Get(key) is { } inMemory && IsUsable(key, inMemory))
         {
             return inMemory;
         }
@@ -264,11 +404,12 @@ public sealed class AiMessageService(
         try
         {
             var stored = await store.GetAsync(accountId, key.MessageId, key.Task, key.Language, cancellationToken);
-            if (stored is not null)
+            if (stored is null || !IsUsable(key, stored))
             {
-                cache.Set(key, stored);
+                return null;
             }
 
+            cache.Set(key, stored);
             return stored;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -277,6 +418,18 @@ public sealed class AiMessageService(
             logger?.LogWarning(ex, "A stored AI answer could not be read");
             return null;
         }
+    }
+
+    /// <summary>
+    /// Determines whether a kept answer is still shown. Earlier versions translated only the beginning of a long
+    /// message; such a translation is made again, whole, when asked for.
+    /// </summary>
+    /// <param name="key">The key of the answer.</param>
+    /// <param name="result">The answer.</param>
+    /// <returns><see langword="false"/> for a translation of a cut message.</returns>
+    private static bool IsUsable(AiResultKey key, AiResult result)
+    {
+        return key.Task != AiMessageTask.Translate || !result.IsInputTruncated;
     }
 
     /// <summary>
@@ -386,7 +539,7 @@ public sealed class AiMessageService(
 
                 // Not when it would be a long list of its own, or the very request that was just made.
                 var segments = plan.Segments(i);
-                if (segments.Count > MaxPiecesPerRequest || (segments is [var only] && only == texts[i]))
+                if (segments.Count > MaxSegmentsPerPiece || (segments is [var only] && only == texts[i]))
                 {
                     continue;
                 }
@@ -401,8 +554,9 @@ public sealed class AiMessageService(
                     logger?.LogInformation("A piece was translated between its markers");
                 }
             }
-            catch (AiException ex)
+            catch (AiException ex) when (ex.Failure != AiFailure.NotConfigured)
             {
+                // NotConfigured is not caught: the service was taken away, so nothing of this translation is kept.
                 // Retrying only improves a translation that is already there, so it must not turn it into an error.
                 budget.RetriesFailed = true;
                 logger?.LogWarning("Asking again for a piece of a translation failed: {Failure}", ex.Failure);
@@ -411,14 +565,13 @@ public sealed class AiMessageService(
     }
 
     /// <summary>
-    /// Logs how many of the pieces that were sent stay in the original language, and why; never their text.
+    /// Logs how many of the pieces stay in the original language, and why; never their text.
     /// </summary>
     /// <param name="plan">The pieces of text of the message.</param>
-    /// <param name="translations">The translations.</param>
-    /// <param name="taken">How many pieces were sent.</param>
-    private void LogUntranslated(HtmlTranslationPlan plan, string?[] translations, int taken)
+    /// <param name="translations">The translations, one per piece.</param>
+    private void LogUntranslated(HtmlTranslationPlan plan, string?[] translations)
     {
-        var problems = Enumerable.Range(0, taken)
+        var problems = Enumerable.Range(0, translations.Length)
             .Select(i => plan.Check(i, translations[i]))
             .Where(p => p != HtmlTranslationProblem.None)
             .ToList();
@@ -430,7 +583,7 @@ public sealed class AiMessageService(
         logger?.LogWarning(
             "{Untranslated} of {Total} pieces stayed untranslated: {NoList} without a list, {Empty} empty, {Mismatch} with different markers",
             problems.Count,
-            taken,
+            translations.Length,
             problems.Count(p => p == HtmlTranslationProblem.Missing),
             problems.Count(p => p == HtmlTranslationProblem.Empty),
             problems.Count(p => p == HtmlTranslationProblem.MarkerMismatch));
@@ -453,6 +606,7 @@ public sealed class AiMessageService(
         RequestBudget budget,
         CancellationToken cancellationToken)
     {
+        RequireStillTarget(target);
         var wrapped = AiContentBuilder.Wrap("pieces", JsonSerializer.Serialize(pieces, PieceJson));
         var instructions = AiPrompts.TranslatePieces(language, wrapped.Tag);
         var reply = new StringBuilder();

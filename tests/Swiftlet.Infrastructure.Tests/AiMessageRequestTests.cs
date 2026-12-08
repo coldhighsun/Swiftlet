@@ -871,6 +871,211 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A plain message longer than one request is translated whole, part by part, with its line breaks, and nothing is
+    /// reported as cut.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_LongPlainMessage_SendsEveryPartAndJoinsThem()
+    {
+        var id = await AddPlainMessageAsync("first paragraph\n\nsecond paragraph\n\nthird paragraph");
+        _settings.SetAi(_settings.Ai.WithService(p => p with { MaxInputCharacters = 20 }));
+        _model.Reply = content => content.Contains("first", StringComparison.Ordinal) ? "\n一\n"
+            : content.Contains("second", StringComparison.Ordinal) ? "二" : "三\n";
+
+        var parts = await TranslateAsync(id);
+        var kept = await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(3);
+        _model.Prompts[0][1].Text.Should().Contain("Subject: long-subject");
+        _model.Prompts[1][1].Text.Should().Contain("second paragraph").And.NotContain("long-subject");
+        _model.Prompts[2][0].Text.Should().Contain("part by part");
+        parts.Should().OnlyContain(p => p.Kind == AiOutputKind.Text);
+        string.Concat(parts.Select(p => p.Text)).Should().Be("一\n\n二\n\n三");
+        kept.Should().Equal(new AiOutput(AiOutputKind.Text, "一\n\n二\n\n三"));
+    }
+
+    /// <summary>
+    /// A part without an answer stays in its language and the answer says so.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_LongPlainMessagePartWithoutAnswer_KeepsTheOriginal()
+    {
+        var id = await AddPlainMessageAsync("first paragraph\n\nsecond paragraph");
+        _settings.SetAi(_settings.Ai.WithService(p => p with { MaxInputCharacters = 20 }));
+        _model.Reply = content => content.Contains("first", StringComparison.Ordinal) ? "一" : " ";
+
+        var parts = await TranslateAsync(id);
+
+        string.Concat(parts.Where(p => p.Kind == AiOutputKind.Text).Select(p => p.Text))
+            .Should().Be("一\n\nsecond paragraph");
+        parts.Should().Contain(new AiOutput(AiOutputKind.PartlyTranslated, Done: 1));
+    }
+
+    /// <summary>
+    /// A refused part ends the translation, and nothing is kept.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_LongPlainMessageRefused_StopsAndKeepsNothing()
+    {
+        var id = await AddPlainMessageAsync("first paragraph\n\nsecond paragraph");
+        _settings.SetAi(_settings.Ai.WithService(p => p with { MaxInputCharacters = 20 }));
+        _model.Pieces = ["x"];
+        _model.Finish = ChatFinishReason.ContentFilter;
+
+        var parts = await TranslateAsync(id);
+
+        parts[^1].Kind.Should().Be(AiOutputKind.Refused);
+        _model.Prompts.Should().ContainSingle();
+        (await _database.CreateAiResultStore().GetAsync(
+            _message.AccountId, id, AiMessageTask.Translate, AiLanguage.SimplifiedChinese, TestContext.Current.CancellationToken))
+            .Should().BeNull();
+    }
+
+    /// <summary>
+    /// Once translating gets another service, nothing more is sent to the old one.
+    /// </summary>
+    /// <param name="html">Whether the message has an HTML body.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Translate_ServiceChangedMidway_SendsNothingMore(bool html)
+    {
+        var id = html
+            ? await AddHtmlMessageAsync("<p>first paragraph</p><p>second paragraph</p>")
+            : await AddPlainMessageAsync("first paragraph\n\nsecond paragraph");
+        _settings.SetAi(_settings.Ai.WithService(p => p with { MaxInputCharacters = 20 }));
+        _model.Reply = content =>
+        {
+            _settings.SetAi(_settings.Ai.Without(AiFeature.Translation));
+            return html ? MapPieces(content, Translate) : "一";
+        };
+
+        var act = () => TranslateAsync(id);
+
+        (await act.Should().ThrowAsync<AiException>()).Which.Failure.Should().Be(AiFailure.NotConfigured);
+        _model.Prompts.Should().ContainSingle();
+    }
+
+    /// <summary>
+    /// An HTML message longer than the input limit is translated whole in several requests.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_HtmlMessageAboveTheLimit_TranslatesEveryPiece()
+    {
+        var id = await AddHtmlMessageAsync("<p>Hello world, one</p><div>Hello world<br>Bye for now</div>");
+        _settings.SetAi(_settings.Ai.WithService(p => p with { MaxInputCharacters = 18 }));
+        _model.Reply = content => MapPieces(content, Translate);
+
+        var parts = await TranslateAsync(id);
+
+        _model.Prompts.Should().HaveCount(3);
+        parts.Should().NotContain(p => p.Kind == AiOutputKind.InputTruncated || p.Kind == AiOutputKind.PartlyTranslated);
+        parts.Single(p => p.Kind == AiOutputKind.Html).Text.Should().Contain("<div>你好 世界<br>再见 for now</div>");
+    }
+
+    /// <summary>
+    /// Parts translated into English are separated by a space after a Chinese sentence, but a link cut for its length
+    /// stays whole.
+    /// </summary>
+    /// <param name="body">The body, longer than one part.</param>
+    /// <param name="expected">The joined answer when every part is answered with itself.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData("今天下雨了很久很久。后来停了一会儿又开始下了。", "A。 B")]
+    [InlineData("https://example.com/aaaaaaaaaaaaaaaaaaaaaa", "AB")]
+    public async Task Translate_PartsCutWithoutWhitespace_JoinsThemByTheirEnding(string body, string expected)
+    {
+        var id = await AddPlainMessageAsync(body);
+        _settings.SetAi(_settings.Ai.WithService(p => p with { MaxInputCharacters = body.Length - 8 }));
+        var first = expected.StartsWith("A。", StringComparison.Ordinal) ? "A。" : "A";
+        _model.Reply = _ => _model.Prompts.Count == 1 ? first : "B";
+
+        await using var scope = _services.CreateAsyncScope();
+        var answer = new System.Text.StringBuilder();
+        await foreach (var part in scope.ServiceProvider.GetRequiredService<ISender>().CreateStream(
+            new TranslateMessageQuery(_message.AccountId, id, AiLanguage.English), TestContext.Current.CancellationToken))
+        {
+            answer.Append(part.Text);
+        }
+
+        answer.ToString().Should().Be(expected);
+    }
+
+    /// <summary>
+    /// A service taken away while pieces are asked again ends the translation, and nothing of it is kept.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_ServiceRemovedBeforeARetry_KeepsNothing()
+    {
+        var id = await AddHtmlMessageAsync("<p><b>one</b></p><p>Bye</p>");
+        _model.Reply = content =>
+        {
+            _settings.SetAi(_settings.Ai.Without(AiFeature.Translation));
+            return MapPieces(content, text => text == "Bye" ? "再见" : "丢了标记");
+        };
+
+        var act = () => TranslateAsync(id);
+
+        (await act.Should().ThrowAsync<AiException>()).Which.Failure.Should().Be(AiFailure.NotConfigured);
+        _model.Prompts.Should().ContainSingle();
+        (await _database.CreateAiResultStore().GetAsync(
+            _message.AccountId, id, AiMessageTask.Translate, AiLanguage.SimplifiedChinese, TestContext.Current.CancellationToken))
+            .Should().BeNull();
+    }
+
+    /// <summary>
+    /// A translation in one request also checks that the service is still the one before sending.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_ServiceRemovedBeforeTheOnlyRequest_SendsNothing()
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddApplication()
+            .AddSingleton<IAiSettings>(_settings)
+            .AddSingleton<IAiClientFactory>(_model)
+            .AddSingleton<ISecretStore>(new EmptySecrets())
+            .AddScoped<IMessageRepository>(_ => _database.CreateMessageRepository())
+            .AddScoped<ILabelRepository>(_ => _database.CreateLabelRepository())
+            .AddScoped<IAiResultStore>(_ => new ActingStore(
+                () => _settings.SetAi(_settings.Ai.Without(AiFeature.Translation))))
+            .BuildServiceProvider();
+
+        var act = () => TranslateAsync(_message.Id, services);
+
+        (await act.Should().ThrowAsync<AiException>()).Which.Failure.Should().Be(AiFailure.NotConfigured);
+        _model.Prompts.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A translation an earlier version made of the beginning only is not shown; asking makes a whole one.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Translate_StoredCutTranslation_IsMadeAgain()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _database.CreateAiResultStore().SaveAsync(
+            _message.AccountId, _message.Id, AiMessageTask.Translate, AiLanguage.SimplifiedChinese, new AiResult("half", true, false), ct);
+        _model.Pieces = ["whole"];
+        await using var scope = _services.CreateAsyncScope();
+
+        var kept = await scope.ServiceProvider.GetRequiredService<ISender>()
+            .Send(new GetKeptTranslationQuery(_message.AccountId, _message.Id, AiLanguage.SimplifiedChinese), ct);
+        var parts = await TranslateAsync(_message.Id);
+
+        kept.Should().BeNull();
+        parts.Should().Equal(new AiOutput(AiOutputKind.Text, "whole"));
+    }
+
+    /// <summary>
     /// An answer is stored in the database: after a restart (empty memory) and with other settings it is shown without
     /// asking the model, and a fresh request asks again and replaces it.
     /// </summary>
@@ -1021,6 +1226,19 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Seeds a message with a plain body only.
+    /// </summary>
+    /// <param name="body">The body.</param>
+    /// <returns>The id of the message.</returns>
+    private async Task<Guid> AddPlainMessageAsync(string body)
+    {
+        var plain = MailMessage.Create(
+            _message.AccountId, _message.FolderId, 5, "long-subject", "A", "a@example.com", "r", DateTimeOffset.UtcNow, body);
+        await _database.CreateMessageRepository().AddAsync(plain, TestContext.Current.CancellationToken);
+        return plain.Id;
+    }
+
+    /// <summary>
     /// Seeds a message with an HTML body.
     /// </summary>
     /// <param name="body">The HTML; a small table and a paragraph when omitted.</param>
@@ -1096,6 +1314,27 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
         }
 
         return parts;
+    }
+
+    /// <summary>
+    /// A store without answers that does something when it is read, between choosing the service and sending.
+    /// </summary>
+    private sealed class ActingStore(Action onRead) : IAiResultStore
+    {
+        /// <inheritdoc />
+        public Task<AiResult?> GetAsync(
+            Guid accountId, Guid messageId, AiMessageTask task, AiLanguage language, CancellationToken cancellationToken = default)
+        {
+            onRead();
+            return Task.FromResult<AiResult?>(null);
+        }
+
+        /// <inheritdoc />
+        public Task SaveAsync(
+            Guid accountId, Guid messageId, AiMessageTask task, AiLanguage language, AiResult result, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>

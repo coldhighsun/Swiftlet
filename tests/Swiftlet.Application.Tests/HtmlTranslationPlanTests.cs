@@ -247,4 +247,115 @@ public sealed class HtmlTranslationPlanTests
     {
         HtmlTranslationPlan.PlainText("&quot;a&quot; &#39;b&#39; c&nbsp;d").Should().Be("\"a\" 'b' c\u00A0d");
     }
+
+    /// <summary>
+    /// A block too long for one piece is cut at its line breaks, which stay in the message.
+    /// </summary>
+    [Fact]
+    public void Create_LongBlockWithLineBreaks_CutsAtThem()
+    {
+        var plan = HtmlTranslationPlan.Create("<div>first line<br>second line<br>third line</div>", 15);
+
+        plan.Texts.Should().Equal("first line", "second line", "third line");
+        var html = plan.Apply(["一", "二", "三"]).Html;
+        html.Should().Contain("<div>一<br>二<br>三</div>");
+    }
+
+    /// <summary>
+    /// A long inline element wrapping the whole mail stays, and what is inside it is cut.
+    /// </summary>
+    [Fact]
+    public void Create_LongInlineElement_CutsInsideAndKeepsIt()
+    {
+        var plan = HtmlTranslationPlan.Create(
+            "<div><span style=\"color:red\">first line<br><b>second line</b><br>third line</span></div>", 22);
+
+        plan.Texts.Should().Equal("first line", "<x1>second line</x1>", "third line");
+        var result = plan.Apply(["一", "<x1>二</x1>", "三"]);
+        result.Html.Should().Contain("<span style=\"color:red\">一<br><b>二</b><br>三</span>");
+        result.Skipped.Should().Be(0);
+    }
+
+    /// <summary>
+    /// One long text is cut into several pieces and the spaces between them stay.
+    /// </summary>
+    [Fact]
+    public void Create_LongText_CutsAtSentences()
+    {
+        var plan = HtmlTranslationPlan.Create("<p>One sentence here. Another one\nfollows it.</p>", 25);
+
+        plan.Texts.Should().Equal("One sentence here.", "Another one follows it.");
+        plan.Apply(["甲。", "乙。"]).Html.Should().Contain("<p>甲。 乙。</p>");
+    }
+
+    /// <summary>
+    /// A long preformatted text is cut at its lines, and the line breaks between the pieces stay.
+    /// </summary>
+    [Fact]
+    public void Create_LongPreformattedText_KeepsLineBreaks()
+    {
+        var plan = HtmlTranslationPlan.Create("<pre>first line\nsecond line</pre>", 15);
+
+        plan.Texts.Should().Equal("first line", "second line");
+        plan.Apply(["一", "二"]).Html.Should().Contain("<pre>一\n二</pre>");
+    }
+
+    /// <summary>
+    /// Cutting alone does not change the message.
+    /// </summary>
+    [Fact]
+    public void Apply_NothingTranslated_LeavesACutMessageAsItWas()
+    {
+        const string Body = "<div><font>first line<br>second line. And more words here</font></div>";
+        var plan = HtmlTranslationPlan.Create(Body, 15);
+
+        var result = plan.Apply([.. new string?[plan.Texts.Count]]);
+
+        plan.Texts.Count.Should().BeGreaterThan(2);
+        result.Html.Should().Contain(Body);
+    }
+
+    /// <summary>
+    /// A long Chinese paragraph cut between sentences gets a space there in English, and none otherwise.
+    /// </summary>
+    /// <param name="space">Whether the translation separates sentences with a space.</param>
+    /// <param name="expected">The paragraph expected.</param>
+    [Theory]
+    [InlineData(true, "<p>It rained. It stopped. </p>")]
+    [InlineData(false, "<p>It rained.It stopped.</p>")]
+    public void Apply_CutBetweenChineseSentences_AddsASpaceWhenAsked(bool space, string expected)
+    {
+        var plan = HtmlTranslationPlan.Create("<p>今天下雨了很久。后来停了一会儿。</p>", 10);
+
+        var result = plan.Apply(["It rained.", "It stopped."], space);
+
+        result.Html.Should().Contain(expected);
+    }
+
+    /// <summary>
+    /// No piece is longer than the limit, however long the numbers of its markers or its escapes are.
+    /// </summary>
+    /// <param name="unit">What the long block repeats.</param>
+    [Theory]
+    [InlineData("a<br>")]
+    [InlineData("<img>b")]
+    [InlineData("x & y < z ")]
+    [InlineData("&&&&&&&&a")]
+    public void Create_ManyMarkersOrEscapes_NoPieceExceedsTheLimit(string unit)
+    {
+        var plan = HtmlTranslationPlan.Create($"<div>{string.Concat(Enumerable.Repeat(unit, 600))}</div>", 1000);
+
+        plan.Texts.Should().NotBeEmpty().And.OnlyContain(t => t.Length <= 1000);
+    }
+
+    /// <summary>
+    /// Line breaks followed by source line breaks stay outside the pieces at a cut.
+    /// </summary>
+    [Fact]
+    public void Create_BreaksWithSourceNewlinesAtACut_StayOutsideThePieces()
+    {
+        var plan = HtmlTranslationPlan.Create("<div>first line<br>\n<br>\nsecond line</div>", 20);
+
+        plan.Texts.Should().Equal("first line", "second line");
+    }
 }
