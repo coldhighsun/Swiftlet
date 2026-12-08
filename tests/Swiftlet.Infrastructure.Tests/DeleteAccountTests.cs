@@ -121,6 +121,23 @@ public class DeleteAccountTests
     }
 
     /// <summary>
+    /// Verifies removing an account makes its open connections outdated.
+    /// </summary>
+    [Fact]
+    public async Task Handle_ExistingAccount_MarksItsConnectionsOutdated()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, _) = await db.SeedAccountAsync(ct);
+        var revisions = new AccountConnectionRevisions();
+
+        await new DeleteAccountCommandHandler(db.CreateAccountRepository(), new InMemorySecretStore(), revisions: revisions)
+            .Handle(new DeleteAccountCommand(account.Id), ct);
+
+        revisions.Get(account.Id).Should().Be(1);
+    }
+
+    /// <summary>
     /// Verifies a password account has its secret removed.
     /// </summary>
     [Fact]

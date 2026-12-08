@@ -690,6 +690,23 @@ internal sealed class FakeImapSessionFactory : IImapSessionFactory
     /// </summary>
     public List<string> Passwords { get; } = [];
 
+    /// <summary>
+    /// Gets the number of connections that were asked for as dedicated ones.
+    /// </summary>
+    public int DedicatedCount => Volatile.Read(ref _dedicatedCount);
+
+    /// <summary>
+    /// The number of dedicated connections.
+    /// </summary>
+    private int _dedicatedCount;
+
+    /// <inheritdoc />
+    public Task<IImapSession> ConnectDedicatedAsync(MailAccount account, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _dedicatedCount);
+        return ConnectAsync(account, cancellationToken);
+    }
+
     /// <inheritdoc />
     public Task<IImapSession> ConnectAsync(MailAccount account, string password, CancellationToken cancellationToken = default)
     {

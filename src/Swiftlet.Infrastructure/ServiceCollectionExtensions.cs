@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Swiftlet.Application.Abstractions;
 using Swiftlet.Application.Ai;
 using Swiftlet.Application.Logging;
+using Swiftlet.Application.Sync;
 using Swiftlet.Domain.Accounts;
 using Swiftlet.Domain.Contacts;
 using Swiftlet.Domain.Folders;
@@ -83,7 +84,14 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<OAuthClientConfiguration>(),
             oauthSettingsPath));
 
-        services.AddSingleton<IImapSessionFactory, MailKitImapSessionFactory>();
+        services.AddSingleton<MailKitImapSessionFactory>();
+        services.AddSingleton(sp => new PooledImapSessionFactory(
+            sp.GetRequiredService<MailKitImapSessionFactory>(),
+            sp.GetRequiredService<AccountConnectionRevisions>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<PooledImapSessionFactory>>()));
+        services.AddSingleton<IImapSessionFactory>(sp => sp.GetRequiredService<PooledImapSessionFactory>());
+        services.AddHostedService<ImapSessionPoolShutdown>();
         services.AddSingleton<IMailSender, MailKitMailSender>();
         services.AddSingleton<IAttachmentPreviewer, AttachmentPreviewer>();
         services.AddSingleton<IAiClientFactory, AiClientFactory>();

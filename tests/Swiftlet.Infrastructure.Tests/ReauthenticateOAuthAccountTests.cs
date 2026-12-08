@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Swiftlet.Application.Abstractions;
 using Swiftlet.Application.Accounts;
+using Swiftlet.Application.Sync;
 using Swiftlet.Domain.Accounts;
 using Swiftlet.Infrastructure.Persistence.Repositories;
 
@@ -37,13 +38,16 @@ public class ReauthenticateOAuthAccountTests
         await OAuthTokenStorage.SaveAsync(secrets, account.Id, OldTokens, ct);
         var authorizer = new FakeOAuthAuthorizer { Result = new OAuthAuthorization("ME@Outlook.com", "Me", NewTokens) };
         var factory = new FakeImapSessionFactory();
-        var handler = new ReauthenticateOAuthAccountCommandHandler(db.CreateAccountRepository(), secrets, authorizer, factory, NullLogger<ReauthenticateOAuthAccountCommandHandler>.Instance);
+        var revisions = new AccountConnectionRevisions();
+        var handler = new ReauthenticateOAuthAccountCommandHandler(db.CreateAccountRepository(), secrets, authorizer, factory, NullLogger<ReauthenticateOAuthAccountCommandHandler>.Instance, revisions);
 
         await handler.Handle(new ReauthenticateOAuthAccountCommand(account.Id), ct);
 
         (await OAuthTokenStorage.LoadAsync(secrets, account.Id, ct)).Should().Be(NewTokens);
         authorizer.Requested.Should().Equal(OAuthProvider.Microsoft);
         factory.ConnectCount.Should().Be(1);
+        revisions.Get(account.Id).Should().Be(1, "connections signed in with the old tokens are outdated");
+        factory.DedicatedCount.Should().Be(1, "credentials are verified by really signing in");
         await using var verify = db.CreateVerifier();
         var all = await verify.Accounts().GetAllAsync(ct);
         all.Should().ContainSingle();

@@ -44,6 +44,7 @@ public class AddOAuthAccountTests
         (await OAuthTokenStorage.LoadAsync(secrets, id, ct)).Should().Be(SignedIn.Tokens);
         authorizer.Requested.Should().Equal(OAuthProvider.Google);
         factory.ConnectCount.Should().Be(1);
+        factory.DedicatedCount.Should().Be(1, "credentials are verified by really signing in");
     }
 
     /// <summary>

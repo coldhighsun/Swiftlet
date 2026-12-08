@@ -3,6 +3,7 @@ using Mediator;
 using Microsoft.Extensions.Logging;
 using Swiftlet.Application.Abstractions;
 using Swiftlet.Application.Logging;
+using Swiftlet.Application.Sync;
 using Swiftlet.Domain.Accounts;
 
 namespace Swiftlet.Application.Accounts;
@@ -21,12 +22,14 @@ public sealed record ReauthenticateOAuthAccountCommand(Guid AccountId) : IComman
 /// <param name="authorizer">The interactive OAuth sign-in.</param>
 /// <param name="imapFactory">The IMAP connection factory used to verify the new tokens.</param>
 /// <param name="logger">The logger.</param>
+/// <param name="revisions">Told that connections signed in with the old tokens are outdated; optional.</param>
 public sealed class ReauthenticateOAuthAccountCommandHandler(
     IAccountRepository accounts,
     ISecretStore secrets,
     IOAuthAuthorizer authorizer,
     IImapSessionFactory imapFactory,
-    ILogger<ReauthenticateOAuthAccountCommandHandler> logger) : ICommandHandler<ReauthenticateOAuthAccountCommand, Unit>
+    ILogger<ReauthenticateOAuthAccountCommandHandler> logger,
+    AccountConnectionRevisions? revisions = null) : ICommandHandler<ReauthenticateOAuthAccountCommand, Unit>
 {
     /// <inheritdoc />
     public async ValueTask<Unit> Handle(ReauthenticateOAuthAccountCommand command, CancellationToken cancellationToken)
@@ -69,7 +72,7 @@ public sealed class ReauthenticateOAuthAccountCommandHandler(
         await OAuthTokenStorage.SaveAsync(secrets, account.Id, authorization.Tokens, cancellationToken);
         try
         {
-            await using var session = await imapFactory.ConnectAsync(account, cancellationToken);
+            await using var session = await imapFactory.ConnectDedicatedAsync(account, cancellationToken);
         }
         catch (Exception verificationFailure)
         {
@@ -97,6 +100,7 @@ public sealed class ReauthenticateOAuthAccountCommandHandler(
             throw;
         }
 
+        revisions?.Bump(account.Id);
         return Unit.Value;
     }
 }

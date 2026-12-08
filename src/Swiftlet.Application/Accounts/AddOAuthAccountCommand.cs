@@ -71,7 +71,7 @@ public sealed class AddOAuthAccountCommandHandler(
         await OAuthTokenStorage.SaveAsync(secrets, account.Id, authorization.Tokens, cancellationToken);
         try
         {
-            await using var session = await imapFactory.ConnectAsync(account, cancellationToken);
+            await using var session = await imapFactory.ConnectDedicatedAsync(account, cancellationToken);
             await accounts.AddAsync(account, cancellationToken);
         }
         catch
