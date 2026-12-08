@@ -32,6 +32,13 @@ internal sealed class MailKitImapSessionFactory(
     }
 
     /// <inheritdoc />
+    public Task<IImapSession> ConnectDedicatedAsync(MailAccount account, CancellationToken cancellationToken = default)
+    {
+        // Every connection of this factory is new; PooledImapSessionFactory adds the reuse.
+        return ConnectAsync(account, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public Task<IImapSession> ConnectAsync(MailAccount account, string password, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(account);

@@ -257,7 +257,7 @@ public sealed class InboxWatcher(
         IImapSession session;
         await using (var scope = scopeFactory.CreateAsyncScope())
         {
-            session = await scope.ServiceProvider.GetRequiredService<IImapSessionFactory>().ConnectAsync(account, cancellationToken);
+            session = await scope.ServiceProvider.GetRequiredService<IImapSessionFactory>().ConnectDedicatedAsync(account, cancellationToken);
         }
 
         await using (session)

@@ -143,6 +143,7 @@ public class UpdateAccountTests
         // Assert
         result.ConnectionChanged.Should().BeTrue();
         s.Factory.ConnectCount.Should().Be(1);
+        s.Factory.DedicatedCount.Should().Be(1, "credentials are verified by really signing in");
         s.Factory.Passwords.Should().BeEmpty("the stored password is used");
         s.Factory.Session.Disposed.Should().BeTrue();
         s.Revisions.Get(s.Account.Id).Should().Be(1);

@@ -116,7 +116,7 @@ public sealed class UpdateAccountCommandHandler(
         if (connectionChanged)
         {
             await using var session = password is null
-                ? await imapFactory.ConnectAsync(account, cancellationToken)
+                ? await imapFactory.ConnectDedicatedAsync(account, cancellationToken)
                 : await imapFactory.ConnectAsync(account, password, cancellationToken);
         }
 

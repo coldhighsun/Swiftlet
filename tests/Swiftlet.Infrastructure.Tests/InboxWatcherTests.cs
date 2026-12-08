@@ -34,6 +34,7 @@ public class InboxWatcherTests
         await WatcherHarness.WaitUntilAsync(() => h.Session.WaitCount == 1, ct);
 
         h.Factory.ConnectCount.Should().Be(1);
+        h.Factory.DedicatedCount.Should().Be(1, "waiting for changes needs a connection of its own");
         h.Watcher.RunningAccountIds.Should().BeEquivalentTo([account.Id]);
         h.Session.WaitFolders.Should().Equal("INBOX");
     }

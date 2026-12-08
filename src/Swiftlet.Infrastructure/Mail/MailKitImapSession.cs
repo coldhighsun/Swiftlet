@@ -14,7 +14,7 @@ namespace Swiftlet.Infrastructure.Mail;
 /// </summary>
 /// <param name="client">The connected and authenticated client; owned by the session.</param>
 /// <param name="logger">The logger.</param>
-internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapSession> logger) : IImapSession
+internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapSession> logger) : IPoolableImapSession
 {
     /// <summary>
     /// How long disposal waits for the server to answer LOGOUT before the connection is simply dropped.
@@ -25,6 +25,27 @@ internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapS
     /// The last observed state of each waited-on folder.
     /// </summary>
     private readonly FolderChangeTracker _changes = new();
+
+    /// <summary>
+    /// The folder the current borrower selected for downloading listed messages, so it is not selected again for each one.
+    /// </summary>
+    private string? _downloadFolder;
+
+    /// <inheritdoc />
+    public bool IsConnected => client.IsConnected && client.IsAuthenticated;
+
+    /// <inheritdoc />
+    public async Task PrepareForReuseAsync(CancellationToken cancellationToken)
+    {
+        await client.NoOpAsync(cancellationToken);
+        _downloadFolder = null;
+    }
+
+    /// <inheritdoc />
+    public void Abort()
+    {
+        client.Dispose();
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(CancellationToken cancellationToken = default)
@@ -48,7 +69,17 @@ internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapS
         try
         {
             var folder = await client.GetFolderAsync(folderFullName, cancellationToken);
-            await folder.StatusAsync(StatusItems.UidValidity, cancellationToken);
+
+            // STATUS is not meant for the selected folder, which a reused connection may still hold; selecting it again reads a fresh value.
+            if (folder.IsOpen)
+            {
+                await folder.OpenAsync(folder.Access, cancellationToken);
+            }
+            else
+            {
+                await folder.StatusAsync(StatusItems.UidValidity, cancellationToken);
+            }
+
             return folder.UidValidity;
         }
         catch (Exception ex) when (ex is ImapCommandException or FolderNotFoundException)
@@ -191,10 +222,12 @@ internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapS
         var folder = await client.GetFolderAsync(folderFullName, cancellationToken);
 
         // MailKit sends SELECT again even for the folder that is already selected; the backfill asks for one message at a
-        // time, so that would cost a round trip per message. Not unit-testable without a real IMAP server.
-        if (!folder.IsOpen)
+        // time, so that would cost a round trip per message. A selection left by an earlier borrower of a pooled connection
+        // is not trusted, because its view of the folder may be old.
+        if (!folder.IsOpen || _downloadFolder != folderFullName)
         {
             await folder.OpenAsync(FolderAccess.ReadOnly, cancellationToken);
+            _downloadFolder = folderFullName;
         }
 
         var result = new List<RemoteMessage>(headers.Count);
@@ -738,7 +771,7 @@ internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapS
             using var timeout = new CancellationTokenSource(LogoutTimeout);
             try
             {
-                await client.DisconnectAsync(true, timeout.Token);
+                await client.DisconnectAsync(true, timeout.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or ServiceNotConnectedException or ProtocolException or OperationCanceledException)
             {

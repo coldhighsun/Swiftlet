@@ -34,6 +34,7 @@ public class AccountAndSendCommandTests
         saved.Imap.Host.Should().Be("imap.gmail.com");
         secrets.Values[AccountSecrets.PasswordKey(id)].Should().Be("app-password");
         factory.ConnectCount.Should().Be(1);
+        factory.DedicatedCount.Should().Be(1, "credentials are verified by really signing in");
         factory.Session.Disposed.Should().BeTrue();
     }
 

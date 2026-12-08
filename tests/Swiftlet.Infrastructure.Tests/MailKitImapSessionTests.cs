@@ -4,6 +4,7 @@ using System.Text;
 using AwesomeAssertions;
 using MailKit.Net.Imap;
 using MailKit.Security;
+using Swiftlet.Application.Abstractions;
 using Swiftlet.Infrastructure.Mail;
 
 namespace Swiftlet.Infrastructure.Tests;
@@ -51,6 +52,76 @@ public class MailKitImapSessionTests
         // Assert
         server.SearchCommands.Should().ContainSingle().Which.Should().Contain("UID 11:19 ");
         found.Should().Equal(12u);
+    }
+
+    /// <summary>
+    /// Verifies a connection is checked with NOOP before it is lent again.
+    /// </summary>
+    [Fact]
+    public async Task PrepareForReuseAsync_OpenConnection_SendsNoop()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var server = new ScriptedImapServer("* SEARCH");
+        await using var session = await ConnectAsync(server.Port, cancellationToken);
+
+        await session.PrepareForReuseAsync(cancellationToken);
+
+        server.Commands.Should().Contain("NOOP");
+        session.IsConnected.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies the UIDVALIDITY of a folder that is not selected comes from STATUS.
+    /// </summary>
+    [Fact]
+    public async Task GetUidValidityAsync_FolderNotSelected_AsksForTheStatus()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var server = new ScriptedImapServer("* SEARCH");
+        await using var session = await ConnectAsync(server.Port, cancellationToken);
+
+        var validity = await session.GetUidValidityAsync("INBOX", cancellationToken);
+
+        validity.Should().Be(1u);
+        server.Commands.Should().Contain("STATUS").And.NotContain("EXAMINE");
+    }
+
+    /// <summary>
+    /// Verifies the UIDVALIDITY of the selected folder is read by selecting it again.
+    /// </summary>
+    [Fact]
+    public async Task GetUidValidityAsync_FolderSelected_SelectsItAgain()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var server = new ScriptedImapServer("* SEARCH");
+        await using var session = await ConnectAsync(server.Port, cancellationToken);
+        await session.ListUidsBetweenAsync("INBOX", 0, 5, cancellationToken);
+
+        var validity = await session.GetUidValidityAsync("INBOX", cancellationToken);
+
+        validity.Should().Be(1u);
+        server.Commands.Count(c => c == "EXAMINE").Should().Be(2);
+        server.Commands.Should().NotContain("STATUS");
+    }
+
+    /// <summary>
+    /// Verifies a download does not trust the selection of an earlier borrower.
+    /// </summary>
+    [Fact]
+    public async Task FetchMessagesAsync_AfterReuse_SelectsTheFolderAgainButOnlyOnce()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var server = new ScriptedImapServer("* SEARCH");
+        await using var session = await ConnectAsync(server.Port, cancellationToken);
+        IReadOnlyList<RemoteHeader> headers = [new(7, null, false, DateTimeOffset.UnixEpoch)];
+
+        await session.FetchMessagesAsync("INBOX", headers, cancellationToken);
+        await session.FetchMessagesAsync("INBOX", headers, cancellationToken);
+        server.Commands.Count(c => c == "EXAMINE").Should().Be(1);
+        await session.PrepareForReuseAsync(cancellationToken);
+        await session.FetchMessagesAsync("INBOX", headers, cancellationToken);
+
+        server.Commands.Count(c => c == "EXAMINE").Should().Be(2);
     }
 
     /// <summary>
@@ -113,6 +184,11 @@ public class MailKitImapSessionTests
         /// </summary>
         public List<string> SearchCommands { get; } = [];
 
+        /// <summary>
+        /// The names of the commands received.
+        /// </summary>
+        public List<string> Commands { get; } = [];
+
         /// <inheritdoc />
         public async ValueTask DisposeAsync()
         {
@@ -147,6 +223,7 @@ public class MailKitImapSessionTests
             {
                 var parts = line.Split(' ', 3);
                 var command = parts[1].ToUpperInvariant();
+                Commands.Add(command);
                 if (command == "CAPABILITY")
                 {
                     await writer.WriteLineAsync("* CAPABILITY IMAP4rev1");
@@ -166,6 +243,10 @@ public class MailKitImapSessionTests
                 {
                     SearchCommands.Add(line + " ");
                     await writer.WriteLineAsync(_searchResponse);
+                }
+                else if (command == "STATUS")
+                {
+                    await writer.WriteLineAsync("* STATUS INBOX (UIDVALIDITY 1)");
                 }
                 else if (command == "LOGOUT")
                 {
