@@ -21,6 +21,14 @@ public sealed record AiMailContent(string Text, string Tag, bool IsTruncated);
 public sealed record AiDelimitedText(string Text, string Tag);
 
 /// <summary>
+/// One part of a message to translate.
+/// </summary>
+/// <param name="Content">What is sent.</param>
+/// <param name="Body">The part of the body in it.</param>
+/// <param name="Separator">The whitespace that followed it in the body.</param>
+public sealed record AiMailPart(AiMailContent Content, string Body, string Separator);
+
+/// <summary>
 /// Puts together what is sent: for a message its subject, sender, date and plain-text body (without quoted earlier
 /// messages and invisible padding characters), nothing else.
 /// </summary>
@@ -54,17 +62,65 @@ public static partial class AiContentBuilder
     public static AiMailContent Build(MailMessage message, int maxBodyCharacters, bool keepQuotes = false)
     {
         ArgumentNullException.ThrowIfNull(message);
-        var text = message.BodyText.ReplaceLineEndings("\n");
-        var cleaned = keepQuotes
-            ? AiBodyCleaner.RemoveInvisible(text)
-            : AiBodyCleaner.Clean(text, AiBodyCleaner.IsForwardSubject(message.Subject));
-        var body = BlankLines().Replace(cleaned, "\n\n").Trim();
+        var body = CleanBody(message, keepQuotes);
         var truncated = body.Length > maxBodyCharacters;
         if (truncated)
         {
             body = Cut(body, maxBodyCharacters);
         }
 
+        return WithHeaders(message, body, truncated);
+    }
+
+    /// <summary>
+    /// Prepares a whole message for translation, in as many parts as the limit needs. Nothing is cut off; subject,
+    /// sender and date go with the first part only.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="maxPartCharacters">The most body characters of one part.</param>
+    /// <returns>The parts, at least one.</returns>
+    public static IReadOnlyList<AiMailPart> BuildTranslationParts(MailMessage message, int maxPartCharacters)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return
+        [
+            .. AiTextChunker.Split(CleanBody(message, keepQuotes: true), maxPartCharacters).Select((chunk, index) =>
+            {
+                if (index == 0)
+                {
+                    return new AiMailPart(WithHeaders(message, chunk.Text, false), chunk.Text, chunk.Separator);
+                }
+
+                var wrapped = Wrap("email", chunk.Text);
+                return new AiMailPart(new AiMailContent(wrapped.Text, wrapped.Tag, false), chunk.Text, chunk.Separator);
+            }),
+        ];
+    }
+
+    /// <summary>
+    /// Gets the body that is sent.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="keepQuotes">Whether quoted earlier messages stay.</param>
+    /// <returns>The body.</returns>
+    private static string CleanBody(MailMessage message, bool keepQuotes)
+    {
+        var text = message.BodyText.ReplaceLineEndings("\n");
+        var cleaned = keepQuotes
+            ? AiBodyCleaner.RemoveInvisible(text)
+            : AiBodyCleaner.Clean(text, AiBodyCleaner.IsForwardSubject(message.Subject));
+        return BlankLines().Replace(cleaned, "\n\n").Trim();
+    }
+
+    /// <summary>
+    /// Puts a body and the headers between delimiters with a random name.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="body">The body, or the part of it.</param>
+    /// <param name="truncated">Whether the body was cut.</param>
+    /// <returns>The content.</returns>
+    private static AiMailContent WithHeaders(MailMessage message, string body, bool truncated)
+    {
         var tag = $"email-{Guid.NewGuid():N}";
         var wrapped = new StringBuilder()
             .Append('<').Append(tag).Append(">\n")
