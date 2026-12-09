@@ -381,6 +381,78 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Each result belongs to the message whose mail produced the answer (the model here answers by what it receives),
+    /// and no request carries another message's text.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Classify_SeveralMessages_EachRequestHoldsOnlyItsOwnMail()
+    {
+        var github = await AddMessageAsync(2, "github-body");
+        var bank = await AddMessageAsync(3, "bank-body");
+        _model.Reply = content => content.Contains("bank-body", StringComparison.Ordinal)
+            ? """{"newLabels":["Payments"]}"""
+            : """{"labels":[]}""";
+
+        var results = await ClassifyAsync(Reference(github), Reference(bank), Reference(_message));
+
+        _model.Prompts.Should().HaveCount(3);
+        string[] bodies = ["github-body", "bank-body", "private-body"];
+        foreach (var body in bodies)
+        {
+            var others = bodies.Where(b => b != body).ToList();
+            _model.Prompts.Where(p => p[1].Text.Contains(body, StringComparison.Ordinal)).Should().ContainSingle()
+                .Which[1].Text.Should().NotContainAny(others);
+        }
+
+        results.Single(r => r.Message == Reference(bank)).NewLabelNames.Should().Equal("Payments");
+        results.Single(r => r.Message == Reference(github)).Status.Should().Be(ClassificationStatus.NoSuggestion);
+        results.Single(r => r.Message == Reference(_message)).Status.Should().Be(ClassificationStatus.NoSuggestion);
+    }
+
+    /// <summary>
+    /// The automatic classification asks one message after the other, tells the model to answer nothing when unsure and
+    /// keeps the code hosting counter-example.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Classify_Automatic_RunsOneRequestAtATimeAndAsksForCaution()
+    {
+        _settings.SetAi(AiTestSettings.Ready() with { AutoClassifyNewMail = true });
+        _model.Reply = _ => """{"labels":[]}""";
+
+        await using var scope = _services.CreateAsyncScope();
+        var query = new ClassifyMessagesQuery([.. Enumerable.Repeat(Reference(_message), 6)], IsAutomatic: true);
+        await foreach (var unused in scope.ServiceProvider.GetRequiredService<ISender>()
+            .CreateStream(query, TestContext.Current.CancellationToken))
+        {
+            _ = unused;
+        }
+
+        _model.MostAtOnce.Should().Be(1);
+        _model.Prompts.Should().OnlyContain(p => p[0].Text.Contains("a wrong label is worse than none", StringComparison.Ordinal)
+            && p[0].Text.Contains("code hosting", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The question of a user does not carry the automatic caution, keeps the code hosting counter-example and has no
+    /// empty line where the caution would be.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Classify_Manual_DoesNotCarryTheAutomaticCaution()
+    {
+        _model.Reply = _ => """{"labels":[]}""";
+
+        await ClassifyAsync(Reference(_message));
+
+        var instructions = _model.Prompts.Single()[0].Text;
+        instructions.Should().NotContain("a wrong label is worse than none")
+            .And.Contain("code hosting")
+            .And.NotContain("\n\n");
+    }
+
+    /// <summary>
     /// A failure that may concern one message is reported for it and the others go on.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
