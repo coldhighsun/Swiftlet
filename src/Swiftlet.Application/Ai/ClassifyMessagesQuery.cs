@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using Mediator;
+using Microsoft.Extensions.Logging;
 using Swiftlet.Application.Logging;
 using Swiftlet.Domain.Labels;
 using Swiftlet.Domain.Messages;
@@ -87,16 +88,24 @@ public sealed record ClassifyMessagesQuery(
 /// <param name="answers">The connection to the service.</param>
 /// <param name="messages">The message repository.</param>
 /// <param name="labels">The label repository.</param>
+/// <param name="logger">The logger; optional.</param>
 public sealed class ClassifyMessagesQueryHandler(
     AiAnswers answers,
     IMessageRepository messages,
-    ILabelRepository labels)
+    ILabelRepository labels,
+    ILogger<ClassifyMessagesQueryHandler>? logger = null)
     : IStreamQueryHandler<ClassifyMessagesQuery, MessageClassification>
 {
     /// <summary>
-    /// How many requests run at the same time.
+    /// How many requests run at the same time when the user asked.
     /// </summary>
     private const int Concurrency = 2;
+
+    /// <summary>
+    /// How many requests run at the same time for the automatic classification: one after the other, because
+    /// local servers often share one slot or cache between parallel requests and the answers must not depend on that.
+    /// </summary>
+    private const int AutomaticConcurrency = 1;
 
     /// <summary>
     /// The most body text sent per message; the beginning is enough to classify it.
@@ -131,7 +140,7 @@ public sealed class ClassifyMessagesQueryHandler(
         }
 
         using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        using var slots = new RequestSlots(Concurrency);
+        using var slots = new RequestSlots(query.IsAutomatic ? AutomaticConcurrency : Concurrency);
         var tasks = loaded
             .Select(item => ClassifyAsync(target, item.Reference, item.Message, existing, query, slots, running.Token))
             .ToList();
@@ -196,7 +205,8 @@ public sealed class ClassifyMessagesQueryHandler(
 
             var content = AiContentBuilder.Build(
                 message, Math.Min(target.Profile.MaxInputCharacters, MaxBodyCharacters));
-            var instructions = AiPrompts.Classify([.. existing.Select(l => l.Name)], content.Tag, query.Language);
+            var instructions = AiPrompts.Classify(
+                [.. existing.Select(l => l.Name)], content.Tag, query.Language, conservative: query.IsAutomatic);
             var answer = new StringBuilder();
             await foreach (var part in answers.AskAsync(target, instructions, content.Text, cancellationToken))
             {
@@ -210,6 +220,14 @@ public sealed class ClassifyMessagesQueryHandler(
 
             var (ids, newNames) = ClassificationParser.Parse(answer.ToString(), existing, query.Language);
             var added = ids.Where(id => message.Labels.All(l => l.Id != id)).ToList();
+
+            // Identifiers and counts only, so a wrong label can be traced to its request without logging any mail text.
+            logger?.LogDebug(
+                "Classified message {MessageId}: {BodyCharacters} characters sent, {Labels} existing and {NewLabels} new labels answered",
+                reference.MessageId.ToString("N")[..8],
+                content.Text.Length,
+                added.Count,
+                newNames.Count);
             var status = added.Count > 0 || newNames.Count > 0
                 ? ClassificationStatus.Suggested
                 : ClassificationStatus.NoSuggestion;
