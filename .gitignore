@@ -488,3 +488,5 @@ $RECYCLE.BIN/
 
 # PNG snapshots written by the UI smoke tests (SWIFTLET_UI_SNAPSHOT_DIR)
 .ui-snapshots/
+
+coverage/
