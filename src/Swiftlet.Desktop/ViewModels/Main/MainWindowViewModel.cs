@@ -3107,28 +3107,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Gets the nodes of the level a label sits in, in the order they are shown.
+    /// Gets the nodes of the level a label or group sits in, in the order they are shown.
     /// </summary>
-    /// <param name="node">The label node.</param>
+    /// <param name="node">The label or group node.</param>
     /// <returns>The nodes of its level, or <see langword="null"/> when the label is not in the tree.</returns>
-    public IReadOnlyList<LabelTreeNode>? GetLabelSiblings(LabelNodeViewModel node)
+    public IReadOnlyList<LabelTreeNode>? GetLabelSiblings(LabelTreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return _labelSection is null ? null : FindParent(_labelSection, node)?.Children;
+        return _labelSection is null ? null : LabelTreeBuilder.FindParent(_labelSection, node)?.Children;
     }
 
     /// <summary>
-    /// Moves a label node to a new position among the nodes of its level and stores the order.
+    /// Moves a label or group node to a new position among the nodes of its level and stores the order.
     /// </summary>
-    /// <param name="node">The label node to move.</param>
+    /// <param name="node">The label or group node to move.</param>
     /// <param name="newIndex">The position among its siblings the node should end up at.</param>
     /// <returns>A task that completes when the order is saved, or the tree was restored after a failure.</returns>
-    public async Task MoveLabelAsync(LabelNodeViewModel node, int newIndex)
+    public async Task MoveLabelAsync(LabelTreeNode node, int newIndex)
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        if (_labelSection is null || FindParent(_labelSection, node) is not { } parent)
+        if (_labelReorderRunning || _labelSection is null || LabelTreeBuilder.FindParent(_labelSection, node) is not { } parent)
         {
             return;
         }
@@ -3202,30 +3202,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             item.RefreshLabels();
         }
-    }
-
-    /// <summary>
-    /// Finds the node that holds a label node as a child.
-    /// </summary>
-    /// <param name="start">The node to search from.</param>
-    /// <param name="node">The label node.</param>
-    /// <returns>The parent, or <see langword="null"/> when the node is not below <paramref name="start"/>.</returns>
-    private static LabelTreeNode? FindParent(LabelTreeNode start, LabelTreeNode node)
-    {
-        foreach (var child in start.Children)
-        {
-            if (ReferenceEquals(child, node))
-            {
-                return start;
-            }
-
-            if (FindParent(child, node) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>

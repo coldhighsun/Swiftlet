@@ -8,8 +8,8 @@ using Swiftlet.Desktop.ViewModels.Main;
 namespace Swiftlet.Desktop.Controls;
 
 /// <summary>
-/// Lets the user drag a label node of the folder tree up or down to change the order of the labels. A label can only
-/// be moved among the nodes of its own level, so the <c>/</c> hierarchy stays as the names define it.
+/// Lets the user drag a label or a label group of a label tree up or down to change the order of the labels.
+/// A node can only be moved among the nodes of its own level, so the <c>/</c> hierarchy stays as the names define it.
 /// </summary>
 public sealed class LabelDragBehavior
 {
@@ -37,12 +37,12 @@ public sealed class LabelDragBehavior
     /// <summary>
     /// Gets the nodes of the level a label sits in, or <see langword="null"/> when the label is not in the tree.
     /// </summary>
-    private readonly Func<LabelNodeViewModel, IReadOnlyList<LabelTreeNode>?> _siblings;
+    private readonly Func<LabelTreeNode, IReadOnlyList<LabelTreeNode>?> _siblings;
 
     /// <summary>
-    /// Moves a label node to a new position among its siblings.
+    /// Moves a label or group node to a new position among its siblings.
     /// </summary>
-    private readonly Func<LabelNodeViewModel, int, Task> _move;
+    private readonly Func<LabelTreeNode, int, Task> _move;
 
     /// <summary>
     /// The press that may turn into a drag, or <see langword="null"/>.
@@ -50,9 +50,9 @@ public sealed class LabelDragBehavior
     private PointerPressedEventArgs? _pressed;
 
     /// <summary>
-    /// The label node under the pressed pointer, or <see langword="null"/>.
+    /// The label or group node under the pressed pointer, or <see langword="null"/>.
     /// </summary>
-    private LabelNodeViewModel? _pressedNode;
+    private LabelTreeNode? _pressedNode;
 
     /// <summary>
     /// The position of the press, relative to the tree.
@@ -60,9 +60,9 @@ public sealed class LabelDragBehavior
     private Point _pressPoint;
 
     /// <summary>
-    /// The label node being dragged, or <see langword="null"/> when no drag of ours is running.
+    /// The label or group node being dragged, or <see langword="null"/> when no drag of ours is running.
     /// </summary>
-    private LabelNodeViewModel? _dragging;
+    private LabelTreeNode? _dragging;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LabelDragBehavior"/> class.
@@ -70,12 +70,12 @@ public sealed class LabelDragBehavior
     /// <param name="tree">The tree to attach to.</param>
     /// <param name="dropLine">The control used as drop indicator; it must sit in the same grid as the tree.</param>
     /// <param name="siblings">Gets the nodes of the level a label sits in.</param>
-    /// <param name="move">Moves a label node to a new index among its siblings.</param>
+    /// <param name="move">Moves a label or group node to a new index among its siblings.</param>
     private LabelDragBehavior(
         TreeView tree,
         Control dropLine,
-        Func<LabelNodeViewModel, IReadOnlyList<LabelTreeNode>?> siblings,
-        Func<LabelNodeViewModel, int, Task> move)
+        Func<LabelTreeNode, IReadOnlyList<LabelTreeNode>?> siblings,
+        Func<LabelTreeNode, int, Task> move)
     {
         _tree = tree;
         _dropLine = dropLine;
@@ -90,13 +90,13 @@ public sealed class LabelDragBehavior
     /// <param name="tree">The tree to attach to.</param>
     /// <param name="dropLine">The control used as drop indicator; it must sit in the same grid as the tree.</param>
     /// <param name="siblings">Gets the nodes of the level a label sits in.</param>
-    /// <param name="move">Moves a label node to a new index among its siblings.</param>
+    /// <param name="move">Moves a label or group node to a new index among its siblings.</param>
     /// <returns>The attached behavior.</returns>
     public static LabelDragBehavior Attach(
         TreeView tree,
         Control dropLine,
-        Func<LabelNodeViewModel, IReadOnlyList<LabelTreeNode>?> siblings,
-        Func<LabelNodeViewModel, int, Task> move)
+        Func<LabelTreeNode, IReadOnlyList<LabelTreeNode>?> siblings,
+        Func<LabelTreeNode, int, Task> move)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(dropLine);
@@ -124,6 +124,12 @@ public sealed class LabelDragBehavior
         _pressed = null;
         _pressedNode = null;
         if (!e.GetCurrentPoint(_tree).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        // Pressing a button of a row (the fold arrow, edit, delete) is a click on it, not the start of a drag.
+        if (e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is not null)
         {
             return;
         }
@@ -160,7 +166,7 @@ public sealed class LabelDragBehavior
         try
         {
             var item = new DataTransferItem();
-            item.Set(LabelFormat, node.Label.Id.ToString());
+            item.Set(LabelFormat, node is LabelNodeViewModel label ? label.Label.Id.ToString() : node.Path);
             var transfer = new DataTransfer();
             transfer.Add(item);
             await DragDrop.DoDragDropAsync(pressed, transfer, DragDropEffects.Move);
@@ -247,17 +253,18 @@ public sealed class LabelDragBehavior
     }
 
     /// <summary>
-    /// Finds the label the pointer is over, looking at the nearest data context of a visual.
+    /// Finds the label or group the pointer is over, looking at the nearest data context of a visual.
     /// </summary>
     /// <param name="source">The event source.</param>
-    /// <returns>The label node, or <see langword="null"/> when the pointer is not over a label row.</returns>
-    private static LabelNodeViewModel? FindNode(object? source)
+    /// <returns>The label or group node, or <see langword="null"/> when the pointer is not over a label or group row.</returns>
+    private static LabelTreeNode? FindNode(object? source)
     {
         for (var visual = source as Visual; visual is not null; visual = visual.GetVisualParent())
         {
             if (visual is StyledElement { DataContext: { } context })
             {
-                return context as LabelNodeViewModel;
+                // The "Labels" section node is neither, so it stays where it is.
+                return context is LabelNodeViewModel or LabelGroupNodeViewModel ? (LabelTreeNode)context : null;
             }
         }
 
@@ -286,11 +293,11 @@ public sealed class LabelDragBehavior
     /// <summary>
     /// Finds the gap between the siblings of a label closest to a vertical position.
     /// </summary>
-    /// <param name="node">The dragged label.</param>
+    /// <param name="node">The dragged label or group.</param>
     /// <param name="y">The position, relative to the tree.</param>
     /// <returns>The index of the sibling the dragged one would be put before (the sibling count for the end), and the
     /// position of the gap; <see langword="null"/> when the siblings are not on screen.</returns>
-    private (int Before, double LineY, double LineX)? FindSlot(LabelNodeViewModel node, double y)
+    private (int Before, double LineY, double LineX)? FindSlot(LabelTreeNode node, double y)
     {
         if (_siblings(node) is not { } siblings)
         {

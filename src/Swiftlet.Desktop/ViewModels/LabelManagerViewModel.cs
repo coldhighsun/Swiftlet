@@ -39,6 +39,16 @@ public sealed partial class LabelManagerViewModel : ObservableObject
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The root of the shown tree, whose children are <see cref="Nodes"/>; <see langword="null"/> before the first load.
+    /// </summary>
+    private LabelTreeNode? _root;
+
+    /// <summary>
+    /// Whether a move is being saved; a drop in the meantime is ignored, so two saves never overlap.
+    /// </summary>
+    private bool _isMoving;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="LabelManagerViewModel"/> class.
     /// </summary>
     /// <param name="dispatcher">The request dispatcher.</param>
@@ -215,7 +225,77 @@ public sealed partial class LabelManagerViewModel : ObservableObject
         var labels = await _dispatcher.SendAsync(new GetLabelsQuery());
         var root = LabelTreeBuilder.Build(labels, string.Empty, _collapsed);
         Subscribe(root);
-        Nodes = [.. root.Children];
+        _root = root;
+        Nodes = root.Children;
+    }
+
+    /// <summary>
+    /// Gets the nodes of the level a label or group sits in, in the order they are shown.
+    /// </summary>
+    /// <param name="node">The label or group node.</param>
+    /// <returns>The nodes of its level, or <see langword="null"/> when the label is not in the tree.</returns>
+    public IReadOnlyList<LabelTreeNode>? GetSiblings(LabelTreeNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        return _root is null ? null : LabelTreeBuilder.FindParent(_root, node)?.Children;
+    }
+
+    /// <summary>
+    /// Moves a label or group node to a new position among the nodes of its level and stores the order.
+    /// </summary>
+    /// <param name="node">The label or group node to move.</param>
+    /// <param name="newIndex">The position among its siblings the node should end up at.</param>
+    /// <returns>A task that completes when the order is saved, or the tree was reloaded after a failure.</returns>
+    public async Task MoveAsync(LabelTreeNode node, int newIndex)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        var root = _root;
+        if (_isMoving || root is null || LabelTreeBuilder.FindParent(root, node) is not { } parent)
+        {
+            return;
+        }
+
+        var oldIndex = parent.Children.IndexOf(node);
+        newIndex = Math.Clamp(newIndex, 0, parent.Children.Count - 1);
+        if (oldIndex < 0 || newIndex == oldIndex)
+        {
+            return;
+        }
+
+        _isMoving = true;
+        try
+        {
+            parent.Children.Move(oldIndex, newIndex);
+
+            // Every label is numbered by its place in the whole tree, so the order of any level follows from it.
+            var ordered = LabelTreeBuilder.Labels(root).ToList();
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                ordered[i].Label.MoveTo(i);
+            }
+
+            var ids = ordered.Select(n => n.Label.Id).ToList();
+            var saved = false;
+            await RunAsync(async () =>
+            {
+                await _dispatcher.SendAsync(new ReorderLabelsCommand(ids));
+                saved = true;
+            });
+
+            if (!saved)
+            {
+                // Show what is actually stored, keeping the error text of the failed save.
+                var error = ErrorText;
+                await RunAsync(ReloadAsync);
+                ErrorText ??= error;
+            }
+        }
+        finally
+        {
+            _isMoving = false;
+        }
     }
 
     /// <summary>

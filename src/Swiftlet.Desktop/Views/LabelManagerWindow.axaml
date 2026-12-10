@@ -35,6 +35,9 @@
       <!-- The labels as the sidebar shows them: a slash in a name makes the part before it a parent. -->
       <Border Classes="card" Padding="4" Margin="16,0,16,16">
         <Grid>
+          <!-- The line LabelDragBehavior shows where a dragged label will land; it never takes the pointer. -->
+          <Border x:Name="LabelDropLine" Height="2" CornerRadius="1" VerticalAlignment="Top" IsVisible="False"
+                  IsHitTestVisible="False" ZIndex="1" Background="{DynamicResource Brush.Accent}" />
           <TreeView x:Name="LabelTree" ItemsSource="{Binding Nodes}" Background="Transparent"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasLabels}">
             <TreeView.Styles>

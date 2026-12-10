@@ -124,6 +124,38 @@ public class LabelOrderTests
     }
 
     /// <summary>
+    /// Verifies a group moves among its siblings with everything below it and the whole tree is renumbered.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task MoveLabelAsync_Group_MovesSubtreeAndSendsOrder()
+    {
+        var scenario = new MainWindowViewModelTests.Scenario();
+        var stored = new List<Label>
+        {
+            Label.Create("Work/A", "#1E88E5"),
+            Label.Create("Work/B", "#43A047"),
+            Label.Create("Home", "#FB8C00"),
+        };
+        for (var i = 0; i < stored.Count; i++)
+        {
+            stored[i].MoveTo(i);
+        }
+
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)stored.Select(CopyOf).ToList());
+        scenario.Dispatcher.On<ReorderLabelsCommand>(_ => Unit.Value);
+        await scenario.StartAsync();
+        var home = scenario.ViewModel.LabelNodes.Single(n => n.Name == "Home");
+        var group = scenario.ViewModel.GetLabelSiblings(home)!.OfType<LabelGroupNodeViewModel>().Single();
+
+        await scenario.ViewModel.MoveLabelAsync(group, 1);
+
+        scenario.ViewModel.LabelNodes.Select(n => n.Name).Should().Equal("Home", "Work/A", "Work/B");
+        var sent = scenario.Dispatcher.Sent<ReorderLabelsCommand>().Should().ContainSingle().Which;
+        sent.LabelIds.Should().Equal(scenario.ViewModel.LabelNodes.Select(n => n.Label.Id));
+    }
+
+    /// <summary>
     /// Verifies a failed save restores the stored order and shows an error.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>
