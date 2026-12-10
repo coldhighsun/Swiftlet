@@ -48,7 +48,7 @@ public sealed class TrashCleanupSchemaTests
         await using var connection = await OpenAsync(
             """
             CREATE TABLE Folders (Id TEXT NOT NULL PRIMARY KEY, AccountId TEXT NOT NULL, Name TEXT NOT NULL, FullName TEXT NOT NULL, Role INTEGER NOT NULL, UidValidity INTEGER NULL);
-            CREATE TABLE Messages (Id TEXT NOT NULL PRIMARY KEY, FolderId TEXT NULL, Uid INTEGER NULL, Subject TEXT NOT NULL, FromName TEXT NOT NULL, FromAddress TEXT NOT NULL, BodyText TEXT NOT NULL, MessageIdHeader TEXT NULL, IsRead INTEGER NOT NULL, IsFlagged INTEGER NOT NULL);
+            CREATE TABLE Messages (Id TEXT NOT NULL PRIMARY KEY, FolderId TEXT NULL, Uid INTEGER NULL, SentAt INTEGER NOT NULL DEFAULT 0, Subject TEXT NOT NULL, FromName TEXT NOT NULL, FromAddress TEXT NOT NULL, BodyText TEXT NOT NULL, MessageIdHeader TEXT NULL, IsRead INTEGER NOT NULL, IsFlagged INTEGER NOT NULL);
             INSERT INTO Folders (Id, AccountId, Name, FullName, Role) VALUES ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', 'Trash', 'Trash', 4);
             """,
             ct);
