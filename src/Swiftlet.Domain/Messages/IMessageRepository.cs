@@ -24,6 +24,15 @@ public interface IMessageRepository
     Task<MailMessage?> GetAsync(Guid accountId, Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reads only the HTML body of a message, which the list queries leave out.
+    /// </summary>
+    /// <param name="accountId">The owning account.</param>
+    /// <param name="id">The message identifier.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The HTML body, or <see langword="null"/> when the message has none or no longer exists.</returns>
+    Task<string?> GetBodyHtmlAsync(Guid accountId, Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Saves changes made to tracked messages.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>

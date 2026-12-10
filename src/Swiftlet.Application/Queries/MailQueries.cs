@@ -169,6 +169,27 @@ public sealed class GetUnifiedInboxQueryHandler(IMessageRepository messages)
 }
 
 /// <summary>
+/// Gets the HTML body of one message, which the list queries leave out because it is large.
+/// </summary>
+/// <param name="AccountId">The owning account.</param>
+/// <param name="MessageId">The message identifier.</param>
+public sealed record GetMessageHtmlQuery(Guid AccountId, Guid MessageId) : IQuery<string?>, IAccountRequest;
+
+/// <summary>
+/// Handles <see cref="GetMessageHtmlQuery"/>.
+/// </summary>
+/// <param name="messages">The message repository.</param>
+public sealed class GetMessageHtmlQueryHandler(IMessageRepository messages) : IQueryHandler<GetMessageHtmlQuery, string?>
+{
+    /// <inheritdoc />
+    public async ValueTask<string?> Handle(GetMessageHtmlQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return await messages.GetBodyHtmlAsync(query.AccountId, query.MessageId, cancellationToken);
+    }
+}
+
+/// <summary>
 /// Gets a page of the messages carrying a label, newest first.
 /// </summary>
 /// <param name="LabelId">The label identifier.</param>

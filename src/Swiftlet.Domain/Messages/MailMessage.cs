@@ -14,6 +14,11 @@ public sealed class MailMessage
     private const int PreviewLength = 200;
 
     /// <summary>
+    /// Whether the HTML body exists, set only while it was left out of a list row; <see langword="null"/> when it was read.
+    /// </summary>
+    private bool? _listedHasHtml;
+
+    /// <summary>
     /// Backing field of <see cref="Attachments"/>.
     /// </summary>
     private readonly List<MailAttachment> _attachments = [];
@@ -79,9 +84,21 @@ public sealed class MailMessage
     public string BodyText { get; private set; } = string.Empty;
 
     /// <summary>
-    /// Gets the HTML body, if any.
+    /// Gets the HTML body, if any. A message taken from a list (<see cref="FromListRow"/>) does not carry it until
+    /// <see cref="LoadBodyHtml"/> is called; check <see cref="IsBodyHtmlLoaded"/>.
     /// </summary>
     public string? BodyHtml { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="BodyHtml"/> was read. It is not for a message taken from a list.
+    /// </summary>
+    public bool IsBodyHtmlLoaded => _listedHasHtml is null;
+
+    /// <summary>
+    /// Gets a value indicating whether the message has an HTML body. For a message from a list this is known without
+    /// the body itself.
+    /// </summary>
+    public bool HasHtml => _listedHasHtml ?? !string.IsNullOrWhiteSpace(BodyHtml);
 
     /// <summary>
     /// Gets a short single-line preview of the body.
@@ -189,6 +206,50 @@ public sealed class MailMessage
             IsRead = isRead,
             Preview = BuildPreview(bodyText),
         };
+    }
+
+    /// <summary>
+    /// Creates a message for a list, without its HTML body. Such a message is a read-only snapshot: it is not tracked by
+    /// persistence and must not be saved. <see cref="LoadBodyHtml"/> completes it.
+    /// </summary>
+    /// <param name="row">What the list read of the message.</param>
+    /// <returns>The message.</returns>
+    public static MailMessage FromListRow(MessageListRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        var message = new MailMessage
+        {
+            Id = row.Id,
+            AccountId = row.AccountId,
+            FolderId = row.FolderId,
+            Uid = row.Uid,
+            MessageIdHeader = row.MessageIdHeader,
+            Subject = row.Subject,
+            FromName = row.FromName,
+            FromAddress = row.FromAddress,
+            Recipients = row.Recipients,
+            SentAt = row.SentAt,
+            BodyText = row.BodyText,
+            Preview = row.Preview,
+            IsRead = row.IsRead,
+            IsFlagged = row.IsFlagged,
+            IsFlagSyncPending = row.IsFlagSyncPending,
+            IsDeletePending = row.IsDeletePending,
+            PendingMoveFolderId = row.PendingMoveFolderId,
+            _listedHasHtml = row.HasHtml,
+        };
+        message._attachments.AddRange(row.Attachments);
+        return message;
+    }
+
+    /// <summary>
+    /// Supplies the HTML body of a message that was taken from a list.
+    /// </summary>
+    /// <param name="html">The HTML body, or <see langword="null"/> when the message has none (any longer).</param>
+    public void LoadBodyHtml(string? html)
+    {
+        BodyHtml = html;
+        _listedHasHtml = null;
     }
 
     /// <summary>
