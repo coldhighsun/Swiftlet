@@ -1245,10 +1245,15 @@ internal sealed class FakeUiThread : IUiThread
     /// </summary>
     public List<Task> Invocations { get; } = [];
 
+    /// <summary>
+    /// Gets or sets how many of the next calls fail without running their action, like a marshaller whose dispatcher is gone.
+    /// </summary>
+    public int FailuresRemaining { get; set; }
+
     /// <inheritdoc />
     public Task InvokeAsync(Func<Task> action)
     {
-        var task = action();
+        var task = FailuresRemaining-- > 0 ? Task.FromException(new InvalidOperationException("The dispatcher is not available.")) : action();
         lock (Invocations)
         {
             Invocations.Add(task);

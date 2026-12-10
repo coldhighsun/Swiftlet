@@ -542,26 +542,78 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        _ = ObserveAsync(_uiThread.InvokeAsync(() =>
+        // Every stored message raises an event, so only the newest one waits for the UI thread: events arriving
+        // before it runs replace it instead of queueing one status update each.
+        lock (_refreshGate)
         {
-            if (e.Finished)
+            _latestBackfill = e;
+            if (_backfillStatusQueued)
             {
-                StatusText = _localizer.Format("Status_HistoryDone", e.Downloaded);
+                return;
             }
-            else if (e.FolderName is { } folderName)
+
+            _backfillStatusQueued = true;
+        }
+
+        _ = ObserveBackfillStatusAsync(_uiThread.InvokeAsync(() =>
+        {
+            BackfillProgressEventArgs latest;
+            lock (_refreshGate)
+            {
+                latest = _latestBackfill!;
+                _backfillStatusQueued = false;
+            }
+
+            if (latest.Finished)
+            {
+                StatusText = _localizer.Format("Status_HistoryDone", latest.Downloaded);
+            }
+            else if (latest.FolderName is { } folderName)
             {
                 // Name the account and folder and how many messages of the folder are still to come, so the user can see the download move.
-                var account = _accounts.FirstOrDefault(a => a.Id == e.AccountId)?.EmailAddress ?? string.Empty;
-                StatusText = _localizer.Format("Status_HistoryDownloadingFolder", e.Downloaded, account, folderName, e.Remaining);
+                var account = _accounts.FirstOrDefault(a => a.Id == latest.AccountId)?.EmailAddress ?? string.Empty;
+                StatusText = _localizer.Format("Status_HistoryDownloadingFolder", latest.Downloaded, account, folderName, latest.Remaining);
             }
             else
             {
-                StatusText = _localizer.Format("Status_HistoryDownloading", e.Downloaded);
+                StatusText = _localizer.Format("Status_HistoryDownloading", latest.Downloaded);
             }
 
             return Task.CompletedTask;
         }));
     }
+
+    /// <summary>
+    /// Waits for a queued backfill status update. If the UI thread could not run it, the queued mark is cleared, so the
+    /// next progress report is delivered instead of being swallowed for the rest of the run.
+    /// </summary>
+    /// <param name="task">The marshalled update.</param>
+    /// <returns>A task that completes when the update has run or failed.</returns>
+    private async Task ObserveBackfillStatusAsync(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The UI boundary of a background notification: the next report retries.
+            lock (_refreshGate)
+            {
+                _backfillStatusQueued = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The newest backfill progress that has not been shown yet; guarded by <see cref="_refreshGate"/>.
+    /// </summary>
+    private BackfillProgressEventArgs? _latestBackfill;
+
+    /// <summary>
+    /// Whether a status update for <see cref="_latestBackfill"/> is waiting for the UI thread; guarded by <see cref="_refreshGate"/>.
+    /// </summary>
+    private bool _backfillStatusQueued;
 
     /// <summary>
     /// Refreshes the view after an account was synchronized; may be called from any thread.
