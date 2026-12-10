@@ -102,7 +102,7 @@ public sealed class FlagPushWorker(
             {
                 if (session is not null && !await WaitWhileConnectedAsync(wake, cancellationToken))
                 {
-                    await session.DisposeAsync();
+                    await DisposeQuietlyAsync(session);
                     session = null;
                     continue;
                 }
@@ -170,6 +170,24 @@ public sealed class FlagPushWorker(
             {
                 await session.DisposeAsync();
             }
+        }
+    }
+
+    /// <summary>
+    /// Closes a connection that is no longer needed; a failure to sign out is only logged, so it cannot end the loop of the account.
+    /// </summary>
+    /// <param name="session">The connection.</param>
+    /// <returns>A task that completes when the connection is closed.</returns>
+    private async Task DisposeQuietlyAsync(IImapSession session)
+    {
+        try
+        {
+            await session.DisposeAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The connection is gone either way; a broken sign-out says nothing about the next push.
+            logger.LogDebug(ex, "Closing the kept flag push connection failed.");
         }
     }
 
