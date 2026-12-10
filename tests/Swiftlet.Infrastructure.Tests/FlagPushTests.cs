@@ -71,6 +71,47 @@ public class FlagPushTests
     }
 
     /// <summary>
+    /// Verifies a kept connection that fails to close when it expires does not end the loop of the account:
+    /// the next change opens a new connection and is written.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task FlagPushWorker_KeptConnectionFailsToClose_LaterChangesAreStillPushed()
+    {
+        // Arrange
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new VirtualTimeProvider();
+        await using var h = await Harness.CreateAsync(ct, clock);
+        var setup = h.Factory.ConnectCount;
+        await h.Worker.StartAsync(ct);
+        await h.SetReadAsync(1, true, ct);
+        await WatcherHarness.WaitUntilAsync(() => clock.PendingTimerCount == 1, ct);
+        clock.Advance(FlagPushWorker.Debounce);
+        await WatcherHarness.WaitUntilAsync(() => h.CompletedPushes == 1, ct);
+        var closeAttempts = 0;
+        h.Factory.Session.OnDisposeAsync = () =>
+        {
+            closeAttempts++;
+            h.Factory.Session.OnDisposeAsync = null;
+            throw new IOException("the connection is already gone");
+        };
+
+        // Act: the idle connection expires and cannot be closed cleanly.
+        await WatcherHarness.WaitUntilAsync(() => clock.PendingTimerCount == 1, ct);
+        clock.Advance(FlagPushWorker.KeepConnection);
+        await WatcherHarness.WaitUntilAsync(() => closeAttempts == 1, ct);
+        await h.SetReadAsync(2, true, ct);
+        await WatcherHarness.WaitUntilAsync(() => clock.PendingTimerCount == 1, ct);
+        clock.Advance(FlagPushWorker.Debounce);
+        await WatcherHarness.WaitUntilAsync(() => h.CompletedPushes == 2, ct);
+        await h.Worker.StopAsync(ct);
+
+        // Assert
+        h.Factory.Session.GetServerFlags("INBOX", 2).IsRead.Should().BeTrue();
+        (h.Factory.ConnectCount - setup).Should().Be(2);
+    }
+
+    /// <summary>
     /// Verifies a kept connection that was dropped meanwhile is replaced at once.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>
@@ -267,8 +308,9 @@ public class FlagPushTests
         /// Creates the harness and runs the first sync.
         /// </summary>
         /// <param name="cancellationToken">The cancellation token.</param>
+        /// <param name="timeProvider">The clock the worker uses, or <see langword="null"/> for the system clock.</param>
         /// <returns>The harness.</returns>
-        public static async Task<Harness> CreateAsync(CancellationToken cancellationToken)
+        public static async Task<Harness> CreateAsync(CancellationToken cancellationToken, TimeProvider? timeProvider = null)
         {
             var connection = new SqliteConnection("DataSource=:memory:");
             await connection.OpenAsync(cancellationToken);
@@ -286,7 +328,7 @@ public class FlagPushTests
             services.AddSingleton(new MailSyncOptions());
             services.AddSingleton<FlagCoordinator>();
             services.AddSingleton<FlagPushSignal>();
-            services.AddSingleton(TimeProvider.System);
+            services.AddSingleton(timeProvider ?? TimeProvider.System);
             services.AddDbContext<GlobalDbContext>(o => o.UseSqlite(connection));
             services.AddSingleton<InMemoryAccountDbContextFactory>();
             services.AddSingleton<IAccountDbContextFactory>(sp => sp.GetRequiredService<InMemoryAccountDbContextFactory>());
