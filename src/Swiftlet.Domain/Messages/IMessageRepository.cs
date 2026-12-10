@@ -235,6 +235,22 @@ public interface IMessageRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Copies the same server flags onto many messages with few statements, skipping messages with a pending local change.
+    /// </summary>
+    /// <param name="accountId">The owning account.</param>
+    /// <param name="messageIds">The message identifiers.</param>
+    /// <param name="isRead">The server's read state.</param>
+    /// <param name="isFlagged">The server's flagged state.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of updated rows.</returns>
+    Task<int> ApplyServerFlagsAsync(
+        Guid accountId,
+        IReadOnlyCollection<Guid> messageIds,
+        bool isRead,
+        bool isFlagged,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Clears the pending marker of pushed messages, but only where the stored values still equal the pushed ones.
     /// </summary>
     /// <param name="accountId">The owning account.</param>

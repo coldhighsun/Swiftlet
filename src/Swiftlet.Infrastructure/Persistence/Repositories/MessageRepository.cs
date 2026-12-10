@@ -274,21 +274,42 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
             .Select(l => new { l.AccountId, l.MessageId })
             .ToListAsync(cancellationToken);
 
-        var candidates = new List<MailMessage>();
+        // Only identifiers and dates are read to order and cut the page, so no body of a labelled message is loaded
+        // until it is known to be on the page.
+        var candidates = new List<(Guid AccountId, Guid Id, DateTimeOffset SentAt)>();
         foreach (var byAccount in links.GroupBy(l => l.AccountId))
         {
             var context = await contexts.GetAsync(byAccount.Key, cancellationToken);
             var junkFolderName = await GetJunkFolderNameAsync(byAccount.Key, cancellationToken);
             foreach (var batch in byAccount.Select(l => l.MessageId).Chunk(BatchSize))
             {
-                candidates.AddRange(await ExcludingTrashAndJunk(context.Messages, context, junkFolderName)
-                    .Include(m => m.Attachments)
+                var found = await ExcludingTrashAndJunk(context.Messages, context, junkFolderName)
                     .Where(m => !m.IsDeletePending && batch.Contains(m.Id))
-                    .ToListAsync(cancellationToken));
+                    .Select(m => new { m.Id, m.SentAt })
+                    .ToListAsync(cancellationToken);
+                candidates.AddRange(found.Select(m => (byAccount.Key, m.Id, m.SentAt)));
             }
         }
 
-        var page = candidates.OrderByDescending(m => m.SentAt).Skip(skip).Take(take).ToList();
+        // The identifier breaks ties, so messages with the same time keep one fixed order from page to page.
+        var order = candidates.OrderByDescending(c => c.SentAt).ThenBy(c => c.Id).Skip(skip).Take(take).ToList();
+        var loaded = new Dictionary<Guid, MailMessage>();
+        foreach (var byAccount in order.GroupBy(c => c.AccountId))
+        {
+            var context = await contexts.GetAsync(byAccount.Key, cancellationToken);
+            foreach (var batch in byAccount.Select(c => c.Id).Chunk(BatchSize))
+            {
+                foreach (var message in await context.Messages
+                    .Include(m => m.Attachments)
+                    .Where(m => batch.Contains(m.Id))
+                    .ToListAsync(cancellationToken))
+                {
+                    loaded[message.Id] = message;
+                }
+            }
+        }
+
+        var page = order.Where(c => loaded.ContainsKey(c.Id)).Select(c => loaded[c.Id]).ToList();
         await AttachLabelsAsync(page, cancellationToken);
         return page;
     }
@@ -348,6 +369,30 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(m => m.IsRead, isRead).SetProperty(m => m.IsFlagged, isFlagged),
                 cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<int> ApplyServerFlagsAsync(
+        Guid accountId,
+        IReadOnlyCollection<Guid> messageIds,
+        bool isRead,
+        bool isFlagged,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(messageIds);
+        var context = await contexts.GetAsync(accountId, cancellationToken);
+        var updated = 0;
+        foreach (var batch in messageIds.Chunk(BatchSize))
+        {
+            // The pending check is part of the statement, as in the single-message overload.
+            updated += await context.Messages
+                .Where(m => batch.Contains(m.Id) && !m.IsFlagSyncPending)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(m => m.IsRead, isRead).SetProperty(m => m.IsFlagged, isFlagged),
+                    cancellationToken);
+        }
+
+        return updated;
     }
 
     /// <inheritdoc />
@@ -897,7 +942,8 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
     /// <returns><see langword="true"/> when the term is long enough.</returns>
     private static bool IsIndexable(string term)
     {
-        return term.Length >= MinTrigramLength;
+        // Trigrams are made of characters, so a surrogate pair counts once, not as the two UTF-16 units of its length.
+        return term.Length >= MinTrigramLength && term.EnumerateRunes().Count() >= MinTrigramLength;
     }
 
     /// <summary>

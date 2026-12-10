@@ -529,7 +529,7 @@ public sealed class MailSyncService(
         var remote = pull.States;
         var remoteByUid = remote.ToDictionary(r => r.Uid);
         var gone = new List<Guid>();
-        var changed = false;
+        var updates = new Dictionary<(bool IsRead, bool IsFlagged), List<Guid>>();
         foreach (var message in cached)
         {
             if (pull.IsIncremental && !remoteByUid.ContainsKey(message.Uid))
@@ -544,10 +544,13 @@ public sealed class MailSyncService(
                 // snapshot was taken is not overwritten either.
                 if (!message.IsFlagSyncPending && (message.IsRead != state.IsRead || message.IsFlagged != state.IsFlagged))
                 {
-                    await database.RunAsync(
-                        () => messages.ApplyServerFlagsAsync(folder.AccountId, message.Id, state.IsRead, state.IsFlagged, cancellationToken),
-                        cancellationToken);
-                    changed = true;
+                    var target = (state.IsRead, state.IsFlagged);
+                    if (!updates.TryGetValue(target, out var ids))
+                    {
+                        updates[target] = ids = [];
+                    }
+
+                    ids.Add(message.Id);
                 }
             }
             else
@@ -556,6 +559,15 @@ public sealed class MailSyncService(
             }
         }
 
+        // One statement per batch of messages with the same target flags instead of one commit per message.
+        foreach (var (target, ids) in updates)
+        {
+            await database.RunAsync(
+                () => messages.ApplyServerFlagsAsync(folder.AccountId, ids, target.IsRead, target.IsFlagged, cancellationToken),
+                cancellationToken);
+        }
+
+        var changed = updates.Count > 0;
         if (gone.Count == 0 || !settings.RemoveServerDeletedMessages)
         {
             await RecordFlagPullAsync(database, folder, pull, now, cancellationToken);
