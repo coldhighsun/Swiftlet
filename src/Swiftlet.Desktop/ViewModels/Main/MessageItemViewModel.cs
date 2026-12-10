@@ -175,7 +175,15 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// </summary>
     public void RefreshLabels()
     {
-        Labels = BuildChips(Message);
+        var chips = BuildChips(Message);
+
+        // Unchanged chips are kept, so a periodic refresh does not rebuild the labels of every row.
+        if (chips.Length == Labels.Count && chips.Zip(Labels).All(p => p.First.Name == p.Second.Name && p.First.Color == p.Second.Color))
+        {
+            return;
+        }
+
+        Labels = chips;
         OnPropertyChanged(nameof(Labels));
         OnPropertyChanged(nameof(HasLabels));
     }
