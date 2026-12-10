@@ -368,13 +368,17 @@ public sealed class MailSyncService(
                     async () =>
                     {
                         var changed = folder.UpdateUidValidity(uidValidity);
-                        await folders.SaveChangesAsync(cancellationToken);
                         if (changed)
                         {
                             logger.LogInformation("UIDVALIDITY of {Folder} changed; discarding cached messages.", folder.FullName);
+
+                            // The cache goes first and the new value is stored afterwards: if the process dies in between, the
+                            // stored value is still the old one, so the next sync notices the change again and repeats the discard
+                            // instead of trusting cached UIDs of an earlier epoch.
                             await messages.DeleteByFolderAsync(folder.AccountId, folder.Id, cancellationToken);
                         }
 
+                        await folders.SaveChangesAsync(cancellationToken);
                         return changed;
                     },
                     cancellationToken);
