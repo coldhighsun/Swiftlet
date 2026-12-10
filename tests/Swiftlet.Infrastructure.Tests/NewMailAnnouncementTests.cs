@@ -103,6 +103,26 @@ public class NewMailAnnouncementTests
     }
 
     /// <summary>
+    /// Verifies the announcement carries the verification code of the message, and none for ordinary mail.
+    /// </summary>
+    [Fact]
+    public async Task Sync_NewMailWithVerificationCode_AnnouncesTheCode()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var scenario = await Scenario.CreateAsync(db, FolderRole.Inbox, [TestData.Remote(1)], ct);
+        await scenario.SyncAsync(ct);
+        scenario.Server.Add(TestData.Remote(2, "Sign in") with { BodyText = "Your verification code is 482913. It expires in 10 minutes." });
+        scenario.Server.Add(TestData.Remote(3, "Lunch?") with { BodyText = "Shall we meet at noon?" });
+
+        await scenario.SyncAsync(ct);
+
+        var messages = scenario.Announced.Should().ContainSingle().Subject.Messages;
+        messages.Single(m => m.Subject == "Sign in").VerificationCode.Should().Be("482913");
+        messages.Single(m => m.Subject == "Lunch?").VerificationCode.Should().BeNull();
+    }
+
+    /// <summary>
     /// Verifies a check of the single folder announces new mail too.
     /// </summary>
     [Fact]

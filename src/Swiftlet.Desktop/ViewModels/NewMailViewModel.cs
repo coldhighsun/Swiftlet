@@ -63,6 +63,11 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
     private bool _failed;
 
     /// <summary>
+    /// Whether the code of the shown message was copied.
+    /// </summary>
+    private bool _codeCopied;
+
+    /// <summary>
     /// Whether an action is running; every action and the navigation wait for it.
     /// </summary>
     [ObservableProperty]
@@ -145,6 +150,13 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
     public event EventHandler? Interacted;
 
     /// <summary>
+    /// Gets or sets what writes a verification code to the clipboard and reports whether that worked. The window sets it,
+    /// because the pop-up never takes the focus and only its own window can reach the clipboard reliably. Without one,
+    /// copying fails.
+    /// </summary>
+    public Func<string, Task<bool>>? CopyHandler { get; set; }
+
+    /// <summary>
     /// Gets the latest look-up of the possible actions.
     /// </summary>
     internal Task AvailabilityLoad { get; private set; }
@@ -194,6 +206,26 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
     /// Gets a value indicating whether the shown message has an excerpt to show.
     /// </summary>
     public bool HasExcerpt => !string.IsNullOrWhiteSpace(Excerpt);
+
+    /// <summary>
+    /// Gets the verification code found in the shown message, or an empty string when there is none.
+    /// </summary>
+    public string VerificationCode => Current?.Message.VerificationCode ?? string.Empty;
+
+    /// <summary>
+    /// Gets a value indicating whether the shown message has a verification code to offer.
+    /// </summary>
+    public bool HasVerificationCode => VerificationCode.Length > 0;
+
+    /// <summary>
+    /// Gets a value indicating whether the code of the shown message was copied.
+    /// </summary>
+    public bool IsCodeCopied => _codeCopied;
+
+    /// <summary>
+    /// Gets the text of the copy button, which confirms a copy.
+    /// </summary>
+    public string CopyCodeText => _codeCopied ? _localizer["Notification_CodeCopied"] : _localizer["Notification_CopyCode"];
 
     /// <summary>
     /// Gets the initial shown in the sender's avatar.
@@ -508,6 +540,7 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
     {
         _index = index;
         _failed = false;
+        _codeCopied = false;
         RefreshTexts();
         PreviousCommand.NotifyCanExecuteChanged();
         NextCommand.NotifyCanExecuteChanged();
@@ -582,6 +615,38 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Copies the verification code of the shown message through <see cref="CopyHandler"/> and confirms only when that
+    /// worked. The message stays unread and the pop-up stays.
+    /// </summary>
+    /// <returns>A task that completes when the outcome is shown.</returns>
+    [RelayCommand]
+    private async Task CopyCodeAsync()
+    {
+        if (Current is not { } entry || entry.Message.VerificationCode is not { Length: > 0 } code)
+        {
+            return;
+        }
+
+        var copied = false;
+        if (CopyHandler is { } handler)
+        {
+            copied = await handler(code);
+        }
+
+        // The user may have moved to another message while the clipboard was written.
+        if (Current != entry)
+        {
+            return;
+        }
+
+        _codeCopied = copied;
+        SetFailed(!copied);
+        OnPropertyChanged(nameof(IsCodeCopied));
+        OnPropertyChanged(nameof(CopyCodeText));
+        Interacted?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
     /// Asks to close the pop-up.
     /// </summary>
     [RelayCommand]
@@ -611,6 +676,10 @@ public sealed partial class NewMailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Preview));
         OnPropertyChanged(nameof(Excerpt));
         OnPropertyChanged(nameof(HasExcerpt));
+        OnPropertyChanged(nameof(VerificationCode));
+        OnPropertyChanged(nameof(HasVerificationCode));
+        OnPropertyChanged(nameof(IsCodeCopied));
+        OnPropertyChanged(nameof(CopyCodeText));
         OnPropertyChanged(nameof(SenderInitial));
         OnPropertyChanged(nameof(SenderBrush));
         OnPropertyChanged(nameof(SentAtText));

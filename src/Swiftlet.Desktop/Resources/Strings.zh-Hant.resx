@@ -407,6 +407,10 @@
   <data name="Notification_NoTrash" xml:space="preserve"><value>該賬戶沒有回收站，請到主視窗刪除</value></data>
   <data name="Notification_ActionFailed" xml:space="preserve"><value>操作失敗，請重試。</value></data>
   <data name="Notification_Open" xml:space="preserve"><value>檢視新郵件</value></data>
+  <data name="Notification_VerificationCode" xml:space="preserve"><value>驗證碼</value></data>
+  <data name="Notification_CopyCode" xml:space="preserve"><value>複製</value></data>
+  <data name="Notification_CodeCopied" xml:space="preserve"><value>已複製</value></data>
+  <data name="Notification_CopyCodeHint" xml:space="preserve"><value>複製驗證碼</value></data>
   <data name="Reader_NewMail" xml:space="preserve"><value>新郵件</value></data>
   <data name="Menu_Settings" xml:space="preserve"><value>設定…</value></data>
   <data name="Menu_File" xml:space="preserve"><value>檔案</value></data>

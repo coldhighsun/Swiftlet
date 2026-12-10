@@ -407,6 +407,10 @@
   <data name="Notification_NoTrash" xml:space="preserve"><value>该账户没有回收站，请到主窗口删除</value></data>
   <data name="Notification_ActionFailed" xml:space="preserve"><value>操作失败，请重试。</value></data>
   <data name="Notification_Open" xml:space="preserve"><value>查看新邮件</value></data>
+  <data name="Notification_VerificationCode" xml:space="preserve"><value>验证码</value></data>
+  <data name="Notification_CopyCode" xml:space="preserve"><value>复制</value></data>
+  <data name="Notification_CodeCopied" xml:space="preserve"><value>已复制</value></data>
+  <data name="Notification_CopyCodeHint" xml:space="preserve"><value>复制验证码</value></data>
   <data name="Reader_NewMail" xml:space="preserve"><value>新邮件</value></data>
   <data name="Menu_Settings" xml:space="preserve"><value>设置…</value></data>
   <data name="Menu_File" xml:space="preserve"><value>文件</value></data>

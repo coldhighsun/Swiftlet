@@ -444,7 +444,8 @@ public sealed class MailSyncService(
                 m.FolderId,
                 m.Preview,
                 MailExcerpt.Build(m.BodyText),
-                MailExcerpt.AttachmentNames(m.Attachments.Select(a => (a.FileName, a.ContentType, a.Size)))))
+                MailExcerpt.AttachmentNames(m.Attachments.Select(a => (a.FileName, a.ContentType, a.Size))),
+                VerificationCodeExtractor.Find(m.Subject, m.BodyText)))
             .ToList();
         if (arrived.Count > 0)
         {

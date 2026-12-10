@@ -5507,8 +5507,9 @@ public class UiSmokeTests
                     .Should().Contain([expectedTitle, "Alice"]);
                 var buttons = window.GetVisualDescendants().OfType<Button>().ToList();
                 buttons.Select(b => b.Name).Should().BeEquivalentTo(
-                    "CloseButton", "OpenButton", "PreviousButton", "NextButton",
+                    "CloseButton", "OpenButton", "CopyCodeButton", "PreviousButton", "NextButton",
                     "StarButton", "MarkReadButton", "ArchiveButton", "DeleteButton");
+                window.FindControl<Border>("CodeBar")!.IsVisible.Should().BeFalse();
                 buttons.Should().OnlyContain(b => !string.IsNullOrEmpty(Avalonia.Automation.AutomationProperties.GetName(b)));
                 buttons.Single(b => b.Name == "DeleteButton").IsEffectivelyEnabled.Should().BeTrue();
                 var archive = buttons.Single(b => b.Name == "ArchiveButton");
