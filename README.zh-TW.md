@@ -5,6 +5,8 @@
 # Swiftlet
 
 [![CI](https://github.com/coldhighsun/Swiftlet/actions/workflows/ci.yml/badge.svg)](https://github.com/coldhighsun/Swiftlet/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/coldhighsun/Swiftlet/graph/badge.svg)](https://codecov.io/gh/coldhighsun/Swiftlet)
+[![Tests](https://img.shields.io/badge/tests-2941-brightgreen)](https://github.com/coldhighsun/Swiftlet/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/coldhighsun/Swiftlet)](https://github.com/coldhighsun/Swiftlet/releases/latest)
 [![Latest Pre-release](https://img.shields.io/github/v/release/coldhighsun/Swiftlet?include_prereleases&label=pre-release)](https://github.com/coldhighsun/Swiftlet/releases)
 [![GitHub All Releases](https://img.shields.io/github/downloads/coldhighsun/Swiftlet/total)](https://github.com/coldhighsun/Swiftlet/releases)

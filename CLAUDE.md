@@ -32,6 +32,8 @@ MinVer (a `GlobalPackageReference` in `Directory.Packages.props`) sets the versi
 
 ## Releasing
 
+CI also uploads coverage (cobertura files from `--coverage`, collected on the Linux run) to Codecov with `codecov/codecov-action`; this needs the repository secret `CODECOV_TOKEN`, and a failed upload never fails the build. `coverage/` is git-ignored.
+
 Pushing a tag `v1.2.3` runs `.github/workflows/ci.yml`: build and tests on Windows, Linux and macOS (a matrix; all three must pass), then one packaging job per platform and a GitHub release with `SHA256SUMS.txt` over all packages. A tag with a suffix (`v1.2.3-beta.1`) becomes a pre-release, which the app never offers. The installer name and the sums file are what the in-app updater relies on; do not rename them. Ask the user before pushing a tag. Running the workflow by hand (`workflow_dispatch`) builds all packages as `v0.0.0-dev.<run>` artifacts of the run and releases nothing.
 
 The program is `Swiftlet` (`Swiftlet.exe` on Windows; `AssemblyName` of the Desktop project, so `avares://` URIs start with `avares://Swiftlet/`). The installer deletes the `Swiftlet.Desktop.*` files of 0.1.0-alpha.1.
@@ -189,6 +191,7 @@ The user's global rules match this section; it is repeated here so it applies on
 
 - xUnit v3 + AwesomeAssertions. Name tests `MethodName_Scenario_ExpectedResult` and use the AAA structure.
 - Async tests use `TestContext.Current.CancellationToken` and pass it to every call that accepts a cancellation token (enforced by xUnit1051).
+- **Test count badge**: the READMEs (`README.md`, `README.zh-CN.md`, `README.zh-TW.md`) show a hard-coded `tests-NNNN` badge. Whenever the test total changes and the baseline in "First steps" is updated, update that number in all three READMEs in the same change.
 - **New or changed functionality must come with tests**; new code without test coverage is not done.
 - Test projects must reference `Microsoft.NET.Test.Sdk` and `xunit.runner.visualstudio`.
 - Database tests use `TestDatabase` (in-memory SQLite + FTS5); sync, OAuth and similar tests use `Fake*` objects in Infrastructure.Tests' `Fakes.cs` and `OAuthTestSupport.cs`; the OAuth authorization tests really start a server on the loopback address and simulate the browser callback.
