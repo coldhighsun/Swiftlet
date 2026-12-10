@@ -216,6 +216,7 @@ public class LabelsPageTests
     public async Task LabelsPage_ListsEveryLabelWithCounts()
     {
         var (scenario, _, _, _) = CreateScenario();
+        scenario.Localizer.SetPreference("en");
         await scenario.StartAsync();
         scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelSection;
         await scenario.ViewModel.WhenIdleAsync();
@@ -231,6 +232,9 @@ public class LabelsPageTests
             ("Work/A", 1, "1", "1", true),
             ("Work/B", 1, "1", "0", false));
         page.Rows[1].Indent.Left.Should().BeGreaterThan(page.Rows[0].Indent.Left);
+        page.Rows[0].CountsTip.Should().Be("1 unread, 2 total messages");
+        page.Rows[2].CountsTip.Should().Be("0 unread, 1 total messages");
+        page.Rows[0].AutomationName.Should().Be("Work, 1 unread, 2 total messages");
     }
 
     /// <summary>

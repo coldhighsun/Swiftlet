@@ -14,7 +14,8 @@ namespace Swiftlet.Desktop.ViewModels.Main;
 /// <param name="Levels">The number of levels above the label, for the indentation.</param>
 /// <param name="Total">The number of messages carrying the label.</param>
 /// <param name="Unread">The number of those that are unread.</param>
-public sealed record LabelPageRow(LabelNodeViewModel Node, string Name, int Levels, string Total, string Unread)
+/// <param name="CountsTip">The full description of both counts, shown as a tooltip.</param>
+public sealed record LabelPageRow(LabelNodeViewModel Node, string Name, int Levels, string Total, string Unread, string CountsTip)
 {
     /// <summary>
     /// Gets the margin that indents the label below its parents.
@@ -25,6 +26,11 @@ public sealed record LabelPageRow(LabelNodeViewModel Node, string Name, int Leve
     /// Gets a value indicating whether the label has unread messages, which makes its name bold.
     /// </summary>
     public bool HasUnread => Node.HasUnread;
+
+    /// <summary>
+    /// Gets the name screen readers announce: the full label path followed by the description of both counts.
+    /// </summary>
+    public string AutomationName => $"{Node.Path}, {CountsTip}";
 }
 
 /// <summary>
@@ -102,7 +108,8 @@ public sealed class LabelsPageViewModel(
             n.DisplayName,
             LabelTreeBuilder.Split(n.Path).Count - 1,
             Format(n.TotalCount),
-            Format(n.UnreadCount))),
+            Format(n.UnreadCount),
+            localizer.Format("LabelsPage_CountsTip", Format(n.UnreadCount), Format(n.TotalCount)))),
     ];
 
     /// <summary>

@@ -2673,11 +2673,54 @@ public class UiSmokeTests
                     window.FindControl<Grid>("SearchBar")!.IsVisible.Should().BeFalse();
                     var page = pane.GetVisualDescendants().OfType<LabelsPage>().Should().ContainSingle().Subject;
                     page.GetVisualDescendants().OfType<Button>().Should().Contain(b => b.Command == scenario.ViewModel.LabelsPage!.ManageCommand);
+                    var labelList = page.FindControl<ItemsControl>("LabelList")!;
+                    window.Width = 1200;
+                    window.UpdateLayout();
+                    labelList.ItemsPanelRoot.Should().BeOfType<WrapPanel>("labels flow into several columns");
+                    var tiles = labelList.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("labelRow")).ToList();
+                    tiles.Should().HaveCount(3);
+                    tiles.Select(t => t.TranslatePoint(default, labelList)!.Value.X).Distinct()
+                        .Should().HaveCountGreaterThan(1, "a wide pane shows more than one column of labels");
+                    var unreadTexts = labelList.GetVisualDescendants().OfType<TextBlock>().Where(b => b.IsVisible && b.Text == "(1)").ToList();
+                    unreadTexts.Should().NotBeEmpty("a label with unread mail shows (unread) before its total");
+                    labelList.GetVisualDescendants().OfType<TextBlock>().Where(b => b.IsVisible && b.Text is "(0)")
+                        .Should().BeEmpty("a label without unread mail shows only its total");
+                    window.Width = 480;
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    foreach (var tile in tiles)
+                    {
+                        tile.Bounds.Right.Should().BeLessThanOrEqualTo(labelList.Bounds.Width + 0.5, "a tile never overflows a narrow pane");
+                    }
+
+                    tiles.Select(t => t.TranslatePoint(default, labelList)!.Value.X).Distinct()
+                        .Should().HaveCount(1, "a narrow pane shows one column");
+                    window.Width = 1200;
+                    window.UpdateLayout();
+                    AssertStatisticsCentered(page);
                     Snapshot(window, $"main-window-labels-page-{language}");
                     window.Close();
                 }
             },
             TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies that every statistic of a dashboard card is a figure centered over its caption.
+    /// </summary>
+    /// <param name="card">The control holding the statistics.</param>
+    private static void AssertStatisticsCentered(Control card)
+    {
+        var panels = card.GetVisualDescendants().OfType<StackPanel>().Where(p => p.Classes.Contains("stat")).ToList();
+        panels.Should().HaveCount(3);
+        foreach (var panel in panels)
+        {
+            var texts = panel.Children.OfType<TextBlock>().ToList();
+            texts.Should().HaveCount(2);
+            var centers = texts.Select(t => t.TranslatePoint(new Point(t.Bounds.Width / 2, 0), card)!.Value.X).ToList();
+            centers[0].Should().BeApproximately(centers[1], 0.5, "the figure sits over the middle of its caption");
+        }
     }
 
     /// <summary>
@@ -4541,6 +4584,7 @@ public class UiSmokeTests
                 var statistics = window.GetVisualDescendants().OfType<Swiftlet.Desktop.Views.AccountPage>().Single()
                     .FindControl<Control>("StatisticsCard")!;
                 var top = statistics.TranslatePoint(default, window)!.Value.Y;
+                AssertStatisticsCentered(statistics);
 
                 scenario.SyncStatus = idle with { IsSyncing = true };
                 scenario.SyncEvents.RaiseSyncStatus(scenario.Account.Id);
