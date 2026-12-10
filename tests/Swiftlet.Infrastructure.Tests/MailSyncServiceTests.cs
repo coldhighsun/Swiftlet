@@ -755,6 +755,38 @@ public class MailSyncServiceTests
     }
 
     /// <summary>
+    /// Verifies the new UIDVALIDITY is not stored when the cache could not be discarded, so a later sync notices the
+    /// change again instead of trusting cached UIDs of the earlier epoch.
+    /// </summary>
+    [Fact]
+    public async Task SyncAsync_UidValidityChangedButDiscardFails_KeepsOldValueAndCache()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, _) = await db.SeedAccountAsync(ct);
+        var factory = new FakeImapSessionFactory();
+        factory.Session.Folders.Add(TestData.Folder("INBOX", FolderRole.Inbox));
+        factory.Session.UidValidity["INBOX"] = 100;
+        factory.Session.Messages["INBOX"] = [TestData.Remote(1, "old one")];
+        await CreateService(db, factory).SyncAsync(account.Id, ct);
+        var context = await db.AccountContextAsync(account.Id, ct);
+
+        // Deleting messages fails from now on, like a locked or damaged database would.
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER BlockDelete BEFORE DELETE ON Messages BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
+            ct);
+        factory.Session.UidValidity["INBOX"] = 200;
+        factory.Session.Messages["INBOX"] = [TestData.Remote(1, "renumbered")];
+
+        var failure = await Record.ExceptionAsync(() => CreateService(db, factory).SyncAsync(account.Id, ct));
+
+        await using var verify = db.CreateVerifier();
+        var inbox = (await verify.Folders().GetByAccountAsync(account.Id, ct)).Single();
+        inbox.UidValidity.Should().Be(100, "the change is stored only after the old cache is gone ({0})", failure?.GetType().Name);
+        (await verify.Messages().SearchAsync("old", account.Id, 0, 10, ct)).Should().HaveCount(1);
+    }
+
+    /// <summary>
     /// Verifies the first sync downloads only the newest messages up to the configured limit.
     /// </summary>
     [Fact]
