@@ -194,6 +194,27 @@ public class LabelOrderTests
     }
 
     /// <summary>
+    /// Verifies refreshing the chips of a message whose labels did not change raises no change notification.
+    /// </summary>
+    [Fact]
+    public void RefreshLabels_SameLabels_RaisesNoChange()
+    {
+        var account = TestData.Account();
+        var message = TestData.Message(account, TestData.Folder(account, "INBOX", FolderRole.Inbox), 1);
+        message.AddLabel(Label.Create("Work", "#E53935"));
+        var item = new MessageItemViewModel(message, _ => Task.CompletedTask, _ => Task.CompletedTask, TestLocalizer.English());
+        var changes = new List<string?>();
+        item.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+        item.RefreshLabels();
+        message.AddLabel(Label.Create("Home", "#1E88E5"));
+        item.RefreshLabels();
+
+        changes.Should().Equal(nameof(MessageItemViewModel.Labels), nameof(MessageItemViewModel.HasLabels));
+        item.Labels.Select(c => c.Name).Should().BeEquivalentTo("Work", "Home");
+    }
+
+    /// <summary>
     /// Verifies a refresh that runs while the new order is being saved does not put the old order back on screen.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>
