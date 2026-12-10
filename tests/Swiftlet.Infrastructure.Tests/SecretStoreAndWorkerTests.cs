@@ -135,6 +135,65 @@ public class SecretStoreAndWorkerTests
     }
 
     /// <summary>
+    /// Verifies a later poll neither waits for an account that is still syncing nor starts it a second time.
+    /// </summary>
+    [Fact]
+    public async Task StartDueAsync_AccountStillSyncing_ReturnsWithoutStartingItAgain()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync(ct);
+        var factory = new FakeImapSessionFactory();
+        factory.Session.Folders.Add(TestData.Folder("INBOX", FolderRole.Inbox));
+        var clock = new ManualTimeProvider();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddApplication();
+        services.AddSingleton<TimeProvider>(clock);
+        services.AddSingleton<IImapSessionFactory>(factory);
+        services.AddDbContext<GlobalDbContext>(o => o.UseSqlite(connection));
+        services.AddSingleton<InMemoryAccountDbContextFactory>();
+        services.AddSingleton<IAccountDbContextFactory>(sp => sp.GetRequiredService<InMemoryAccountDbContextFactory>());
+        services.AddScoped<AccountContextProvider>();
+        services.AddScoped<IAccountRepository, AccountRepository>();
+        services.AddScoped<IFolderRepository, FolderRepository>();
+        services.AddScoped<IMessageRepository, MessageRepository>();
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using (var setup = provider.CreateAsyncScope())
+        {
+            await SqliteSchemaInitializer.InitializeGlobalAsync(setup.ServiceProvider.GetRequiredService<GlobalDbContext>(), ct);
+            var account = TestData.Account("me@example.com");
+            account.ChangeSyncInterval(TimeSpan.FromMinutes(1));
+            await setup.ServiceProvider.GetRequiredService<IAccountRepository>().AddAsync(account, ct);
+        }
+
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        factory.Session.OnListFolders = () =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(30), ct);
+        };
+        var worker = new AccountSyncWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<SyncSchedule>(),
+            clock,
+            NullLogger<AccountSyncWorker>.Instance);
+
+        var first = await worker.StartDueAsync(ct);
+        entered.Wait(TimeSpan.FromSeconds(30), ct).Should().BeTrue();
+        clock.Now = clock.Now.AddMinutes(5);
+        var second = await worker.StartDueAsync(ct);
+
+        first.Should().ContainSingle();
+        second.Should().BeEmpty();
+        factory.ConnectCount.Should().Be(1);
+        release.Set();
+        await Task.WhenAll(first);
+    }
+
+    /// <summary>
     /// Verifies a failing account does not stop the worker: a passing error is repeated twice (after 5 and 10 seconds),
     /// then the account waits for its interval.
     /// </summary>
