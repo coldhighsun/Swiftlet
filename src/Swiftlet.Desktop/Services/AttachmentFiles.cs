@@ -58,6 +58,12 @@ public static class AttachmentFiles
         ".diagcab", ".settingcontent-ms", ".library-ms", ".search-ms", ".searchconnector-ms", ".theme", ".themepack",
         ".ade", ".adp", ".mde", ".accde", ".mam", ".maq", ".mar",
 
+        // Pages and documents a browser opens from disk with their scripts running (credential phishing forms).
+        ".html", ".htm", ".xhtml", ".xht", ".shtml", ".mht", ".mhtml", ".svg", ".svgz", ".xsl", ".xslt",
+
+        // Other files that start a program or a remote session or fetch from elsewhere.
+        ".rdp", ".one", ".slk", ".iqy", ".oqy", ".rqy", ".dqy", ".wsb",
+
         // Disk images, which hide what they contain from the download mark.
         ".iso", ".img", ".vhd", ".vhdx", ".wim",
 

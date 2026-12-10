@@ -59,7 +59,6 @@ public class AttachmentFilesTests
     [InlineData("backup.zip")]
     [InlineData("movie.mp4")]
     [InlineData("invite.ics")]
-    [InlineData("page.html")]
     public void CanOpen_Document_ReturnsTrue(string fileName)
     {
         AttachmentFiles.CanOpen(fileName).Should().BeTrue();
@@ -92,6 +91,11 @@ public class AttachmentFilesTests
     [InlineData("app.desktop")]
     [InlineData("package.deb")]
     [InlineData("tool.AppImage")]
+    [InlineData("page.html")]
+    [InlineData("form.HTM")]
+    [InlineData("archive.mhtml")]
+    [InlineData("logo.svg")]
+    [InlineData("session.rdp")]
     [InlineData("Makefile")]
     [InlineData("odd.")]
     public void CanOpen_ProgramOrUnknown_ReturnsFalse(string fileName)
