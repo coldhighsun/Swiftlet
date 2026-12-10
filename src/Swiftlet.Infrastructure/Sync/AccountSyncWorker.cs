@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Mediator;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -32,15 +33,28 @@ public sealed class AccountSyncWorker(
     /// </summary>
     private const int Retries = 2;
 
+    /// <summary>
+    /// The syncs that are running, one per account, so a slow account neither holds up the checks of the others nor is started twice.
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, Task> _running = new();
+
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(PollInterval, timeProvider);
-        do
+        try
         {
-            await RunOnceAsync(stoppingToken);
+            do
+            {
+                // Not awaited: the next tick must be able to start the accounts that are due while another one is still syncing.
+                await StartDueAsync(stoppingToken);
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
         }
-        while (await timer.WaitForNextTickAsync(stoppingToken));
+        finally
+        {
+            await Task.WhenAll(_running.Values);
+        }
     }
 
     /// <summary>
@@ -50,6 +64,16 @@ public sealed class AccountSyncWorker(
     /// <returns>A task that completes when all due accounts have been attempted.</returns>
     internal async Task RunOnceAsync(CancellationToken cancellationToken)
     {
+        await Task.WhenAll(await StartDueAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// Starts the sync of every account that is due and not syncing already.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The started syncs.</returns>
+    internal async Task<IReadOnlyList<Task>> StartDueAsync(CancellationToken cancellationToken)
+    {
         IReadOnlyList<MailAccount> due;
         await using (var listScope = scopeFactory.CreateAsyncScope())
         {
@@ -57,13 +81,44 @@ public sealed class AccountSyncWorker(
             due = schedule.GetDue(accounts, timeProvider.GetUtcNow());
         }
 
+        var started = new List<Task>();
         foreach (var account in due)
         {
+            if (_running.ContainsKey(account.Id))
+            {
+                continue;
+            }
+
             schedule.MarkAttempted(account.Id, timeProvider.GetUtcNow());
+
+            // Side by side, so one account waiting for a retry does not hold up the others.
+            // The entry is registered before the sync starts and removed by the sync itself, so a fast sync cannot
+            // leave a stale entry behind.
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _running[account.Id] = done.Task;
+            var id = account.Id;
+            _ = Task.Run(
+                async () =>
+                {
+                    try
+                    {
+                        await SyncAsync(account, cancellationToken);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        // Shutting down.
+                    }
+                    finally
+                    {
+                        _running.TryRemove(id, out _);
+                        done.SetResult();
+                    }
+                },
+                CancellationToken.None);
+            started.Add(done.Task);
         }
 
-        // Side by side, so one account waiting for a retry does not hold up the others.
-        await Task.WhenAll(due.Select(account => SyncAsync(account, cancellationToken)));
+        return started;
     }
 
     /// <summary>
