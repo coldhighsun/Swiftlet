@@ -200,7 +200,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        _refreshTimer = new DispatcherTimer(RefreshInterval, DispatcherPriority.Background, async (_, _) => await viewModel.RefreshAsync());
+        _refreshTimer = new DispatcherTimer(RefreshInterval, DispatcherPriority.Background, (_, _) => viewModel.ScheduleRefresh());
         _refreshTimer.Start();
         await viewModel.InitializeAsync();
     }

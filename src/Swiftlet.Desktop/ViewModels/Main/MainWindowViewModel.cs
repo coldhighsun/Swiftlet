@@ -583,9 +583,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Schedules a coalesced refresh on the UI thread; may be called from any thread.
+    /// Schedules a coalesced refresh on the UI thread; may be called from any thread. Refreshes never overlap, so the
+    /// periodic timer and sync events share this entry point.
     /// </summary>
-    private void ScheduleRefresh()
+    public void ScheduleRefresh()
     {
         lock (_refreshGate)
         {
