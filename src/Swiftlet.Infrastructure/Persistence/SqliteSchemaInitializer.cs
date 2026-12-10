@@ -497,6 +497,17 @@ public static class SqliteSchemaInitializer
             "CREATE INDEX IF NOT EXISTS IX_Messages_DeletePending ON Messages (FolderId, Uid) WHERE IsDeletePending = 1;",
             cancellationToken);
 
+        // Lets a folder page (newest first) walk the index instead of sorting every row of the folder.
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE INDEX IF NOT EXISTS IX_Messages_FolderSent ON Messages (FolderId, SentAt);",
+            cancellationToken);
+
+        // Only the few rows with a change waiting for the server are indexed. The condition is written the way EF Core
+        // renders a boolean property, because SQLite uses a partial index only when the query repeats its condition.
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE INDEX IF NOT EXISTS IX_Messages_FlagPending ON Messages (FolderId, Uid) WHERE IsFlagSyncPending;",
+            cancellationToken);
+
         // Covers the unread count of the folder tree, which would otherwise read every row and its message body.
         await context.Database.ExecuteSqlRawAsync(
             "CREATE INDEX IF NOT EXISTS IX_Messages_Unread ON Messages (FolderId, IsRead, IsDeletePending);",
