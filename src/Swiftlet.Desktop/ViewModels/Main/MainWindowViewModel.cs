@@ -2454,7 +2454,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Gets a value indicating whether the selected message has an HTML body.
     /// </summary>
-    private bool CanOpenHtml => SelectedMessage is { HasHtml: true };
+    private bool CanOpenHtml => SelectedMessage is { HasHtml: true, Message.IsBodyHtmlLoaded: true };
 
     /// <summary>
     /// Loads the messages of a newly selected folder.
@@ -2615,15 +2615,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             sideEffects.Add(MarkReadAsync(value));
         }
 
-        if (value is { AllowRemoteImages: false } && value.HasBlockedRemoteImages && _remoteImageRules.IsAllowed(value.Message.FromAddress))
+        if (value is { Message.IsBodyHtmlLoaded: false, BodyHtmlRequested: false })
         {
-            value.AllowRemoteImages = true;
+            // The list left the HTML out; what depends on it follows once it was read.
+            value.BodyHtmlRequested = true;
+            sideEffects.Add(LoadBodyHtmlAsync(value));
         }
-
-        if (value is { HasHtml: true, InlineImagesRequested: false } && value.HasInlineImageReferences)
+        else if (value is not null)
         {
-            value.InlineImagesRequested = true;
-            sideEffects.Add(LoadInlineImagesAsync(value));
+            ApplyHtmlRules(value, sideEffects);
         }
 
         if (sideEffects.Count > 0)
@@ -2674,6 +2674,51 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             // The images are already shown for this message; only the saved rule is missing, so this is just reported.
             StatusText = _localizer.Format("Error_Format", _localizer["Error_SaveImageRule"], ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Applies what depends on the HTML body of a selected message: the saved remote image rules and the embedded images.
+    /// </summary>
+    /// <param name="item">The selected message, whose HTML body was read.</param>
+    /// <param name="sideEffects">Collects the work that continues in the background.</param>
+    private void ApplyHtmlRules(MessageItemViewModel item, List<Task> sideEffects)
+    {
+        if (item is { AllowRemoteImages: false } && item.HasBlockedRemoteImages && _remoteImageRules.IsAllowed(item.Message.FromAddress))
+        {
+            item.AllowRemoteImages = true;
+        }
+
+        if (item is { HasHtml: true, InlineImagesRequested: false } && item.HasInlineImageReferences)
+        {
+            item.InlineImagesRequested = true;
+            sideEffects.Add(LoadInlineImagesAsync(item));
+        }
+    }
+
+    /// <summary>
+    /// Reads the HTML body of a message that came from a list, shows it, and then applies what depends on it.
+    /// </summary>
+    /// <param name="item">The selected message.</param>
+    /// <returns>A task that completes when the body is shown or the failure is reported.</returns>
+    private async Task LoadBodyHtmlAsync(MessageItemViewModel item)
+    {
+        try
+        {
+            var html = await _dispatcher.SendAsync(new GetMessageHtmlQuery(item.Message.AccountId, item.Id));
+            item.ApplyBodyHtml(html);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Selecting the message again retries.
+            item.BodyHtmlRequested = false;
+            StatusText = _localizer.Format("Error_Format", _localizer["Error_LoadMessages"], ex.Message);
+            return;
+        }
+
+        OpenHtmlCommand.NotifyCanExecuteChanged();
+        var followUp = new List<Task>();
+        ApplyHtmlRules(item, followUp);
+        await Task.WhenAll(followUp);
     }
 
     /// <summary>
