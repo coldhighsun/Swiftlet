@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -65,9 +66,10 @@ public sealed class BackfillWorker(
     private readonly Dictionary<Guid, Task> _passes = [];
 
     /// <summary>
-    /// The earliest time each account may start another pass.
+    /// The earliest time each account may start another pass. Passes write it on thread pool threads while the
+    /// reconcile loop reads it, so it must be a concurrent collection.
     /// </summary>
-    private readonly Dictionary<Guid, DateTimeOffset> _notBefore = [];
+    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _notBefore = [];
 
     /// <summary>
     /// The connection settings revision each account's latest pass was started with.
