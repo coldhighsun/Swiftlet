@@ -4741,6 +4741,27 @@ public class MainWindowViewModelTests
     }
 
     /// <summary>
+    /// When the UI thread cannot run one progress update, the next report is still shown.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task BackfillProgressed_UiThreadFailedOnce_NextReportIsShown()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        scenario.UiThread.FailuresRemaining = 1;
+
+        scenario.SyncEvents.RaiseProgress(scenario.Account.Id, 10, finished: false);
+
+        // The failed call is not awaited below: only the later, healthy update is under test.
+        scenario.UiThread.Invocations.Clear();
+        scenario.SyncEvents.RaiseProgress(scenario.Account.Id, 20, finished: false);
+        await Task.WhenAll(scenario.UiThread.Invocations);
+
+        scenario.ViewModel.StatusText.Should().Contain("20");
+    }
+
+    /// <summary>
     /// A progress report that names a folder shows the account, the folder, the count so far and how many older messages are left.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>
