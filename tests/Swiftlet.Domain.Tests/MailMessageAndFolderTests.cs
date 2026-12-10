@@ -419,4 +419,59 @@ public class MailMessageAndFolderTests
         second.Should().BeFalse();
         folder.IsDeletedOnServer.Should().BeFalse();
     }
+
+    /// <summary>
+    /// Verifies a message made from a list row knows whether it has HTML without carrying it, and is completed by loading it.
+    /// </summary>
+    [Fact]
+    public void FromListRow_HtmlLeftOut_KnowsItExistsUntilLoaded()
+    {
+        var row = new MessageListRow
+        {
+            Id = Guid.NewGuid(),
+            AccountId = Guid.NewGuid(),
+            FolderId = Guid.NewGuid(),
+            Uid = 7,
+            Subject = "Hi",
+            FromName = "Alice",
+            FromAddress = "a@example.com",
+            Recipients = "me@example.com",
+            SentAt = DateTimeOffset.UnixEpoch,
+            BodyText = "text",
+            Preview = "text",
+            IsRead = true,
+            IsFlagged = false,
+            IsFlagSyncPending = false,
+            IsDeletePending = false,
+            HasHtml = true,
+            Attachments = [],
+        };
+
+        var message = MailMessage.FromListRow(row);
+
+        message.Id.Should().Be(row.Id);
+        message.HasHtml.Should().BeTrue();
+        message.IsBodyHtmlLoaded.Should().BeFalse();
+        message.BodyHtml.Should().BeNull();
+
+        message.LoadBodyHtml("<p>x</p>");
+
+        message.IsBodyHtmlLoaded.Should().BeTrue();
+        message.BodyHtml.Should().Be("<p>x</p>");
+        message.HasHtml.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies a loaded message without HTML, or with blank HTML, reports none.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public void HasHtml_NoOrBlankHtml_IsFalse(string? html)
+    {
+        var message = MailMessage.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "s", "n", "a@example.com", "r", DateTimeOffset.UnixEpoch, "t", html);
+
+        message.HasHtml.Should().BeFalse();
+        message.IsBodyHtmlLoaded.Should().BeTrue();
+    }
 }

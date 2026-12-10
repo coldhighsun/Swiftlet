@@ -62,6 +62,61 @@ public class MessageRepositoryTests
     }
 
     /// <summary>
+    /// Verifies the list queries leave the HTML body out but still say whether a message has one, and that the rest of the
+    /// message (text, preview, attachments) is complete.
+    /// </summary>
+    [Fact]
+    public async Task GetByFolderAsync_MessageWithHtml_LeavesBodyHtmlOutButKnowsItExists()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, folder) = await db.SeedAccountAsync(ct);
+        var repository = db.CreateMessageRepository();
+        var now = DateTimeOffset.UtcNow;
+        var rich = MailMessage.Create(account.Id, folder.Id, 1, "rich", "Alice", "a@example.com", "me@example.com", now, "plain words", "<p>rich</p>");
+        rich.AddAttachment("a.pdf", "application/pdf", 10);
+        await repository.AddAsync(rich, ct);
+        await repository.AddAsync(Build(account, folder, 2, "plain", "only text", now.AddHours(-1)), ct);
+
+        await using var verify = db.CreateVerifier();
+        var listed = await verify.Messages().GetByFolderAsync(account.Id, folder.Id, 0, 10, ct);
+
+        var first = listed[0];
+        first.HasHtml.Should().BeTrue();
+        first.IsBodyHtmlLoaded.Should().BeFalse();
+        first.BodyHtml.Should().BeNull();
+        first.BodyText.Should().Be("plain words");
+        first.Preview.Should().Be("plain words");
+        first.Attachments.Should().ContainSingle().Which.FileName.Should().Be("a.pdf");
+        listed[1].HasHtml.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies every kind of list leaves the HTML body out, and that the body can be read on its own afterwards.
+    /// </summary>
+    [Fact]
+    public async Task ListQueriesAndGetBodyHtmlAsync_MessageWithHtml_BodyOnlyComesFromTheDedicatedRead()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, folder) = await db.SeedAccountAsync(ct);
+        var repository = db.CreateMessageRepository();
+        var message = MailMessage.Create(account.Id, folder.Id, 1, "needle", "Alice", "a@example.com", "me@example.com", DateTimeOffset.UtcNow, "haystack", "<p>rich</p>");
+        await repository.AddAsync(message, ct);
+
+        await using var verify = db.CreateVerifier();
+        var messages = verify.Messages();
+        var searched = await messages.SearchAsync(new MessageSearchCriteria { Text = "needle", AccountId = account.Id }, 0, 10, ct);
+        var html = await messages.GetBodyHtmlAsync(account.Id, message.Id, ct);
+        var none = await messages.GetBodyHtmlAsync(account.Id, Guid.NewGuid(), ct);
+
+        searched.Should().ContainSingle().Which.IsBodyHtmlLoaded.Should().BeFalse();
+        html.Should().Be("<p>rich</p>");
+        none.Should().BeNull();
+        (await messages.GetAsync(account.Id, message.Id, ct))!.BodyHtml.Should().Be("<p>rich</p>");
+    }
+
+    /// <summary>
     /// Verifies unread messages are counted per folder, leaving out read ones and those queued for deletion, and that a
     /// folder without unread messages is not listed.
     /// </summary>

@@ -161,13 +161,13 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         CancellationToken cancellationToken = default)
     {
         var context = await contexts.GetAsync(accountId, cancellationToken);
-        var messages = await context.Messages
-            .Include(m => m.Attachments)
-            .Where(m => m.FolderId == folderId && !m.IsDeletePending)
-            .OrderByDescending(m => m.SentAt)
-            .Skip(skip)
-            .Take(take)
-            .ToListAsync(cancellationToken);
+        var messages = await ToListAsync(
+            context.Messages
+                .Where(m => m.FolderId == folderId && !m.IsDeletePending)
+                .OrderByDescending(m => m.SentAt)
+                .Skip(skip)
+                .Take(take),
+            cancellationToken);
         await AttachLabelsAsync(messages, cancellationToken);
         return messages;
     }
@@ -249,12 +249,12 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         foreach (var accountId in await GetAccountIdsAsync(cancellationToken))
         {
             var context = await contexts.GetAsync(accountId, cancellationToken);
-            candidates.AddRange(await context.Messages
-                .Include(m => m.Attachments)
-                .Where(m => !m.IsDeletePending && context.Folders.Any(f => f.Id == m.FolderId && f.Role == FolderRole.Inbox))
-                .OrderByDescending(m => m.SentAt)
-                .Take(skip + take)
-                .ToListAsync(cancellationToken));
+            candidates.AddRange(await ToListAsync(
+                context.Messages
+                    .Where(m => !m.IsDeletePending && context.Folders.Any(f => f.Id == m.FolderId && f.Role == FolderRole.Inbox))
+                    .OrderByDescending(m => m.SentAt)
+                    .Take(skip + take),
+                cancellationToken));
         }
 
         var page = candidates.OrderByDescending(m => m.SentAt).Skip(skip).Take(take).ToList();
@@ -299,10 +299,7 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
             var context = await contexts.GetAsync(byAccount.Key, cancellationToken);
             foreach (var batch in byAccount.Select(c => c.Id).Chunk(BatchSize))
             {
-                foreach (var message in await context.Messages
-                    .Include(m => m.Attachments)
-                    .Where(m => batch.Contains(m.Id))
-                    .ToListAsync(cancellationToken))
+                foreach (var message in await ToListAsync(context.Messages.Where(m => batch.Contains(m.Id)), cancellationToken))
                 {
                     loaded[message.Id] = message;
                 }
@@ -811,11 +808,57 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
                         && (f.Role == FolderRole.Trash || f.Role == FolderRole.Junk || (junkFolderName != null && f.FullName == junkFolderName)))));
         }
 
-        return await source
-            .Include(m => m.Attachments)
-            .OrderByDescending(m => m.SentAt)
-            .Take(take)
+        return await ToListAsync(source.OrderByDescending(m => m.SentAt).Take(take), cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads messages for a list: every column except the HTML body, which is the bulk of a row and only needed once a
+    /// message is opened. The messages are not tracked and come back in the order of the query.
+    /// </summary>
+    /// <param name="query">The messages to read, already filtered, ordered and cut.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The messages without their HTML body.</returns>
+    private static async Task<List<MailMessage>> ToListAsync(IQueryable<MailMessage> query, CancellationToken cancellationToken)
+    {
+        var rows = await query
+            .AsNoTracking()
+            .Select(m => new MessageListRow
+            {
+                Id = m.Id,
+                AccountId = m.AccountId,
+                FolderId = m.FolderId,
+                Uid = m.Uid,
+                MessageIdHeader = m.MessageIdHeader,
+                Subject = m.Subject,
+                FromName = m.FromName,
+                FromAddress = m.FromAddress,
+                Recipients = m.Recipients,
+                SentAt = m.SentAt,
+                BodyText = m.BodyText,
+                Preview = m.Preview,
+                IsRead = m.IsRead,
+                IsFlagged = m.IsFlagged,
+                IsFlagSyncPending = m.IsFlagSyncPending,
+                IsDeletePending = m.IsDeletePending,
+                PendingMoveFolderId = m.PendingMoveFolderId,
+
+                // Only whether the column is empty is asked, so the body itself is not read.
+                HasHtml = m.BodyHtml != null,
+                Attachments = m.Attachments.OrderBy(a => a.Ordinal).ToList(),
+            })
             .ToListAsync(cancellationToken);
+        return [.. rows.Select(MailMessage.FromListRow)];
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> GetBodyHtmlAsync(Guid accountId, Guid id, CancellationToken cancellationToken = default)
+    {
+        var context = await contexts.GetAsync(accountId, cancellationToken);
+        return await context.Messages
+            .AsNoTracking()
+            .Where(m => m.Id == id)
+            .Select(m => m.BodyHtml)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     /// <summary>
