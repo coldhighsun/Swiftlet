@@ -38,6 +38,29 @@ public interface IImapSession : IAsyncDisposable
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Downloads the same messages as <see cref="FetchNewMessagesAsync"/>, but hands each one over as soon as it arrived,
+    /// ascending by UID, so a caller can store them in batches and keep what was received if the connection fails later.
+    /// A message that is gone from the server by now is left out. The default implementation downloads everything first.
+    /// </summary>
+    /// <param name="folderFullName">The full server-side path of the folder.</param>
+    /// <param name="afterUid">Only messages with a UID greater than this are returned.</param>
+    /// <param name="maxCount">The maximum number of messages to download.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The downloaded messages, one by one.</returns>
+    async IAsyncEnumerable<RemoteMessage> StreamNewMessagesAsync(
+        string folderFullName,
+        uint afterUid,
+        int maxCount,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var all = await FetchNewMessagesAsync(folderFullName, afterUid, maxCount, cancellationToken);
+        foreach (var message in all.OrderBy(m => m.Uid))
+        {
+            yield return message;
+        }
+    }
+
+    /// <summary>
     /// Lists the newest messages that are older than a UID without downloading their bodies, used to backfill history.
     /// </summary>
     /// <param name="folderFullName">The full server-side path of the folder.</param>

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Swiftlet.Application.Abstractions;
 
 namespace Swiftlet.Infrastructure.Mail;
@@ -61,6 +62,48 @@ internal sealed class PooledImapSession(PooledImapSessionFactory pool, PooledIma
         CancellationToken cancellationToken = default)
     {
         return RunAsync(s => s.FetchNewMessagesAsync(folderFullName, afterUid, maxCount, cancellationToken));
+    }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<RemoteMessage> StreamNewMessagesAsync(
+        string folderFullName,
+        uint afterUid,
+        int maxCount,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        // The connection counts as busy for the whole enumeration, so a loan ended too early is not returned to the pool.
+        var session = Session;
+        Interlocked.Increment(ref _running);
+        var enumerator = session.StreamNewMessagesAsync(folderFullName, afterUid, maxCount, cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+        try
+        {
+            while (true)
+            {
+                bool hasNext;
+                try
+                {
+                    hasNext = await enumerator.MoveNextAsync();
+                }
+                catch (Exception ex)
+                {
+                    MarkFaulted(ex);
+                    throw;
+                }
+
+                if (!hasNext)
+                {
+                    yield break;
+                }
+
+                yield return enumerator.Current;
+            }
+        }
+        finally
+        {
+            await enumerator.DisposeAsync();
+            Interlocked.Decrement(ref _running);
+        }
     }
 
     /// <inheritdoc />
@@ -207,18 +250,26 @@ internal sealed class PooledImapSession(PooledImapSessionFactory pool, PooledIma
         }
         catch (Exception ex)
         {
-            // A refusal is a complete answer of the server. Anything else, cancellation included, may leave a half-read
-            // response or a closed socket behind.
-            if (ex is not (MailOperationRejectedException or NotSupportedException))
-            {
-                _faulted = true;
-            }
-
+            MarkFaulted(ex);
             throw;
         }
         finally
         {
             Interlocked.Decrement(ref _running);
+        }
+    }
+
+    /// <summary>
+    /// Remembers that a call failed in a way that leaves the connection in an unknown state.
+    /// </summary>
+    /// <param name="ex">The failure.</param>
+    private void MarkFaulted(Exception ex)
+    {
+        // A refusal is a complete answer of the server. Anything else, cancellation included, may leave a half-read
+        // response or a closed socket behind.
+        if (ex is not (MailOperationRejectedException or NotSupportedException))
+        {
+            _faulted = true;
         }
     }
 }

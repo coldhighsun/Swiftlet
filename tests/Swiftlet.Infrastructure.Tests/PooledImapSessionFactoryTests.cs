@@ -117,6 +117,53 @@ public class PooledImapSessionFactoryTests
     }
 
     /// <summary>
+    /// Verifies a streamed download that completes leaves the connection reusable.
+    /// </summary>
+    [Fact]
+    public async Task StreamNewMessagesAsync_Completes_KeepsTheConnection()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var h = new Harness();
+        var lease = await h.Pool.ConnectAsync(TestData.Account("a@example.com"), ct);
+
+        var received = new List<uint>();
+        await foreach (var message in lease.StreamNewMessagesAsync("INBOX", 0, 10, ct))
+        {
+            received.Add(message.Uid);
+        }
+        await lease.DisposeAsync();
+
+        received.Should().Equal(1u, 2u);
+        h.Inner.Sessions[0].Disposed.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a streamed download that fails halfway hands over what arrived and then drops the connection.
+    /// </summary>
+    [Fact]
+    public async Task StreamNewMessagesAsync_FailsHalfway_DeliversEarlierMessagesAndClosesTheConnection()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var h = new Harness();
+        var lease = await h.Pool.ConnectAsync(TestData.Account("a@example.com"), ct);
+        h.Inner.Sessions[0].CallError = new IOException("reset");
+
+        var received = new List<uint>();
+        var download = async () =>
+        {
+            await foreach (var message in lease.StreamNewMessagesAsync("INBOX", 0, 10, ct))
+            {
+                received.Add(message.Uid);
+            }
+        };
+        await download.Should().ThrowAsync<IOException>();
+        await lease.DisposeAsync();
+
+        received.Should().Equal(1u);
+        h.Inner.Sessions[0].Disposed.Should().BeTrue();
+    }
+
+    /// <summary>
     /// Verifies which failures make a connection unusable.
     /// </summary>
     [Theory]
@@ -632,6 +679,23 @@ public class PooledImapSessionFactoryTests
         public Task<IReadOnlyList<RemoteMessage>> FetchNewMessagesAsync(string folderFullName, uint afterUid, int maxCount, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
+        }
+
+        /// <inheritdoc />
+        public async IAsyncEnumerable<RemoteMessage> StreamNewMessagesAsync(
+            string folderFullName,
+            uint afterUid,
+            int maxCount,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            yield return TestData.Remote(1);
+            if (CallError is not null)
+            {
+                throw CallError;
+            }
+
+            yield return TestData.Remote(2);
         }
 
         /// <inheritdoc />
