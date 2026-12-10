@@ -467,7 +467,9 @@
                         <Setter Property="Command" Value="{Binding Command}" />
                         <Setter Property="CommandParameter" Value="{Binding}" />
                         <Setter Property="ToggleType" Value="{Binding ToggleType}" />
-                        <Setter Property="IsChecked" Value="{Binding IsAssigned, Mode=OneTime}" />
+                        <Setter Property="IsChecked" Value="{Binding IsAssigned, Mode=TwoWay}" />
+                        <!-- The menu stays open after choosing a label, so several can be changed in one go. -->
+                        <Setter Property="StaysOpenOnClick" Value="{Binding !IsManage}" />
                       </ControlTheme>
                     </MenuItem.ItemContainerTheme>
                     <MenuItem.ItemTemplate>

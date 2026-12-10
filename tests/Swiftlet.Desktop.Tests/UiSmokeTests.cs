@@ -2990,6 +2990,34 @@ public class UiSmokeTests
 
                 scenario.Dispatcher.Sent<Swiftlet.Application.Labels.SetMessageLabelCommand>().Should().HaveCount(2)
                     .And.OnlyContain(c => c.Assigned);
+
+                // The menu stays open so that several labels can be changed in one go; the manager entry still closes it.
+                menu.IsOpen.Should().BeTrue();
+                entry.StaysOpenOnClick.Should().BeTrue();
+                ((MenuItem)labels.ContainerFromIndex(1)!).StaysOpenOnClick.Should().BeFalse();
+                ((MenuItem)labels.ContainerFromIndex(0)!).IsChecked.Should().BeTrue();
+
+                // Choosing the same entry again through the real control undoes it and keeps the menu open.
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await scenario.ViewModel.WhenIdleAsync();
+
+                var changes = scenario.Dispatcher.Sent<Swiftlet.Application.Labels.SetMessageLabelCommand>();
+                changes.Should().HaveCount(4);
+                changes.Count(c => c.Assigned).Should().Be(2);
+                changes.Count(c => !c.Assigned).Should().Be(2);
+                ((MenuItem)labels.ContainerFromIndex(0)!).IsChecked.Should().BeFalse();
+                menu.IsOpen.Should().BeTrue();
+
+                // The manager entry still closes the menu.
+                var manage = (MenuItem)labels.ContainerFromIndex(1)!;
+                var managePoint = manage.TranslatePoint(new Point(10, 10), window)!.Value;
+                window.MouseMove(managePoint);
+                window.MouseDown(managePoint, MouseButton.Left);
+                window.MouseUp(managePoint, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
                 menu.IsOpen.Should().BeFalse();
                 window.Close();
             },

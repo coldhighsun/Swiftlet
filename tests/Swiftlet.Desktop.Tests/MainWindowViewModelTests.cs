@@ -450,6 +450,202 @@ public class MainWindowViewModelTests
     }
 
     /// <summary>
+    /// The menu stays open after a choice, so choosing the same entry again undoes it, and the entry follows the state.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task ApplyLabelToSelection_ChosenTwiceWithoutReopening_TogglesBackAndForth()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        foreach (var message in scenario.ViewModel.Messages)
+        {
+            scenario.ViewModel.SelectedMessages.Add(message);
+        }
+
+        scenario.ViewModel.RefreshLabelTargets();
+        var entry = scenario.ViewModel.LabelTargets[0];
+
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(entry);
+        entry.IsAssigned.Should().BeTrue();
+        scenario.ViewModel.Messages.Should().OnlyContain(m => m.HasLabels);
+
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(entry);
+        entry.IsAssigned.Should().BeFalse();
+        scenario.ViewModel.Messages.Should().OnlyContain(m => !m.HasLabels);
+    }
+
+    /// <summary>
+    /// Several labels can be chosen one after the other without rebuilding the menu entries.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task ApplyLabelToSelection_TwoDifferentLabels_BothApplyAndEntriesStayTheSame()
+    {
+        var scenario = new Scenario();
+        var other = Label.Create("Other", "#1E88E5");
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label> { other, scenario.Work });
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedMessages.Add(scenario.ViewModel.Messages[0]);
+
+        scenario.ViewModel.RefreshLabelTargets();
+        var entries = scenario.ViewModel.LabelTargets.ToList();
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(entries[0]);
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(entries[1]);
+
+        scenario.ViewModel.LabelTargets.Should().Equal(entries);
+        entries.Take(2).Should().OnlyContain(e => e.IsAssigned);
+        scenario.Dispatcher.Sent<SetMessageLabelCommand>().Should().HaveCount(2).And.OnlyContain(c => c.Assigned);
+    }
+
+    /// <summary>
+    /// With a partly labelled selection the first choice labels everything and the next one removes it from all, the
+    /// entry following each result.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task ApplyLabelToSelection_PartlyLabelled_AddsToAllThenRemovesFromAll()
+    {
+        var scenario = new Scenario();
+        scenario.Messages[0].AddLabel(scenario.Work);
+        await scenario.StartAsync();
+        foreach (var message in scenario.ViewModel.Messages)
+        {
+            scenario.ViewModel.SelectedMessages.Add(message);
+        }
+
+        scenario.ViewModel.RefreshLabelTargets();
+        var entry = scenario.ViewModel.LabelTargets[0];
+        entry.IsAssigned.Should().BeFalse();
+
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(entry);
+        entry.IsAssigned.Should().BeTrue();
+        scenario.ViewModel.Messages.Should().OnlyContain(m => m.HasLabels);
+
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(entry);
+        entry.IsAssigned.Should().BeFalse();
+        scenario.ViewModel.Messages.Should().OnlyContain(m => !m.HasLabels);
+    }
+
+    /// <summary>
+    /// When one message fails, the entry is not ticked, because not every selected message carries the label.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task ApplyLabelToSelection_OneFails_EntryStaysUnticked()
+    {
+        var scenario = new Scenario();
+        var failing = scenario.Messages[0].Id;
+        scenario.Dispatcher.On<SetMessageLabelCommand>(c => c.MessageId == failing ? throw new InvalidOperationException("boom") : Unit.Value);
+        await scenario.StartAsync();
+        foreach (var message in scenario.ViewModel.Messages)
+        {
+            scenario.ViewModel.SelectedMessages.Add(message);
+        }
+
+        scenario.ViewModel.RefreshLabelTargets();
+        var entry = scenario.ViewModel.LabelTargets[0];
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(entry);
+
+        entry.IsAssigned.Should().BeFalse();
+        scenario.ViewModel.CanLabel.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Unticking the label in its own view removes the selected messages from the list, and then nothing is left for the
+    /// open menu to act on: the entries are cleared and the menu is asked to close.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task ApplyLabelToSelection_UntickedInLabelView_ClearsEntriesAndClosesMenu()
+    {
+        var scenario = new Scenario();
+        scenario.Messages[0].AddLabel(scenario.Work);
+        scenario.Messages[1].AddLabel(scenario.Work);
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedNode = scenario.ViewModel.LabelNodes.Single();
+        await scenario.ViewModel.WhenIdleAsync();
+        foreach (var message in scenario.ViewModel.Messages)
+        {
+            scenario.ViewModel.SelectedMessages.Add(message);
+        }
+
+        var closeRequests = 0;
+        scenario.ViewModel.MessageMenuCloseRequested += (_, _) => closeRequests++;
+        scenario.ViewModel.RefreshLabelTargets();
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(scenario.ViewModel.LabelTargets[0]);
+
+        scenario.ViewModel.Messages.Should().BeEmpty();
+        scenario.ViewModel.LabelTargets.Should().BeEmpty();
+        scenario.ViewModel.CanLabel.Should().BeFalse();
+        closeRequests.Should().Be(1);
+    }
+
+    /// <summary>
+    /// If a reload replaced the messages under the open menu, a click changes nothing and the menu is asked to close
+    /// instead of leaving entries that describe a selection that is gone.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task ApplyLabelToSelection_SelectionGoneWhileMenuOpen_DoesNothingAndClosesMenu()
+    {
+        var scenario = new Scenario();
+        await scenario.StartAsync();
+        foreach (var message in scenario.ViewModel.Messages)
+        {
+            scenario.ViewModel.SelectedMessages.Add(message);
+        }
+
+        scenario.ViewModel.RefreshLabelTargets();
+        var entry = scenario.ViewModel.LabelTargets[0];
+        scenario.ViewModel.Messages.Clear();
+        var closeRequests = 0;
+        scenario.ViewModel.MessageMenuCloseRequested += (_, _) => closeRequests++;
+
+        await scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(entry);
+
+        scenario.Dispatcher.Sent<SetMessageLabelCommand>().Should().BeEmpty();
+        scenario.ViewModel.LabelTargets.Should().BeEmpty();
+        closeRequests.Should().Be(1);
+    }
+
+    /// <summary>
+    /// Choosing a second label while the first is still being saved is not dropped: the command stays available and the
+    /// changes run one after the other.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task ApplyLabelToSelection_SecondLabelWhileFirstRuns_IsNotDropped()
+    {
+        var scenario = new Scenario();
+        var other = Label.Create("Other", "#1E88E5");
+        scenario.Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)new List<Label> { other, scenario.Work });
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scenario.Dispatcher.OnAsync<SetMessageLabelCommand>(async (c, _) =>
+        {
+            if (c.LabelId == other.Id)
+            {
+                await release.Task;
+            }
+
+            return Unit.Value;
+        });
+        await scenario.StartAsync();
+        scenario.ViewModel.SelectedMessages.Add(scenario.ViewModel.Messages[0]);
+        scenario.ViewModel.RefreshLabelTargets();
+        var entries = scenario.ViewModel.LabelTargets.ToList();
+
+        var first = scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(entries[0]);
+        scenario.ViewModel.ApplyLabelToSelectionCommand.CanExecute(entries[1]).Should().BeTrue();
+        var second = scenario.ViewModel.ApplyLabelToSelectionCommand.ExecuteAsync(entries[1]);
+        release.SetResult();
+        await Task.WhenAll(first, second);
+
+        entries.Take(2).Should().OnlyContain(e => e.IsAssigned);
+        scenario.Dispatcher.Sent<SetMessageLabelCommand>().Should().HaveCount(2);
+    }
+
+    /// <summary>
     /// A failing message does not stop the others, and the status line reports the failure.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>
