@@ -140,6 +140,100 @@ public class NewMailTests
     }
 
     /// <summary>
+    /// Verifies a successful copy is confirmed, and the pop-up and the message stay.
+    /// </summary>
+    [Fact]
+    public async Task CopyCode_ClipboardTakesIt_ConfirmsAndKeepsThePopup()
+    {
+        var arrival = new NewMailEventArgs(
+            Guid.NewGuid(),
+            "me@example.com",
+            [new NewMailSummary(
+                "Bank", "bank@example.com", "Code", DateTimeOffset.UnixEpoch, Guid.NewGuid(), Guid.NewGuid(), "Text",
+                VerificationCode: "482913")]);
+        var dispatcher = Dispatcher();
+        using var viewModel = await CreateAsync(dispatcher, arrival);
+        var copied = new List<string>();
+        var closed = false;
+        var interacted = 0;
+        viewModel.CopyHandler = code =>
+        {
+            copied.Add(code);
+            return Task.FromResult(true);
+        };
+        viewModel.CloseRequested += (_, _) => closed = true;
+        viewModel.Interacted += (_, _) => interacted++;
+        viewModel.HasVerificationCode.Should().BeTrue();
+        viewModel.CopyCodeText.Should().Be("Copy");
+
+        await viewModel.CopyCodeCommand.ExecuteAsync(null);
+
+        copied.Should().Equal("482913");
+        viewModel.IsCodeCopied.Should().BeTrue();
+        viewModel.CopyCodeText.Should().Be("Copied");
+        viewModel.HasError.Should().BeFalse();
+        closed.Should().BeFalse();
+        interacted.Should().Be(1);
+        dispatcher.Sent<QuickMailActionCommand>().Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies a copy that the clipboard refuses, or that has no handler, is not confirmed and says so.
+    /// </summary>
+    /// <param name="hasHandler">Whether a handler is set.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CopyCode_ClipboardFails_DoesNotConfirmAndShowsError(bool hasHandler)
+    {
+        var arrival = new NewMailEventArgs(
+            Guid.NewGuid(),
+            "me@example.com",
+            [new NewMailSummary(
+                "Bank", "bank@example.com", "Code", DateTimeOffset.UnixEpoch, Guid.NewGuid(), Guid.NewGuid(), "Text",
+                VerificationCode: "482913")]);
+        using var viewModel = await CreateAsync(Dispatcher(), arrival);
+        if (hasHandler)
+        {
+            viewModel.CopyHandler = _ => Task.FromResult(false);
+        }
+
+        await viewModel.CopyCodeCommand.ExecuteAsync(null);
+
+        viewModel.IsCodeCopied.Should().BeFalse();
+        viewModel.CopyCodeText.Should().Be("Copy");
+        viewModel.HasError.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies a message without a code offers nothing to copy, and moving to a message with one resets the confirmation.
+    /// </summary>
+    [Fact]
+    public async Task ViewModel_NavigatingBetweenMessages_FollowsTheCodeOfTheShownMessage()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var arrival = new NewMailEventArgs(
+            Guid.NewGuid(),
+            "me@example.com",
+            [
+                new NewMailSummary("A", "a@example.com", "First", now.AddMinutes(2), Guid.NewGuid(), Guid.NewGuid(), "t", VerificationCode: "1234"),
+                new NewMailSummary("B", "b@example.com", "Second", now.AddMinutes(1), Guid.NewGuid(), Guid.NewGuid(), "t"),
+            ]);
+        using var viewModel = await CreateAsync(Dispatcher(), arrival);
+        viewModel.CopyHandler = _ => Task.FromResult(true);
+        await viewModel.CopyCodeCommand.ExecuteAsync(null);
+        viewModel.IsCodeCopied.Should().BeTrue();
+
+        viewModel.NextCommand.Execute(null);
+
+        viewModel.HasVerificationCode.Should().BeFalse();
+        viewModel.VerificationCode.Should().BeEmpty();
+        viewModel.IsCodeCopied.Should().BeFalse();
+        await viewModel.CopyCodeCommand.ExecuteAsync(null);
+        viewModel.IsCodeCopied.Should().BeFalse();
+    }
+
+    /// <summary>
     /// Verifies exactly as many attachments as there are chips show no "more" text.
     /// </summary>
     [Fact]

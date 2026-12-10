@@ -30,6 +30,7 @@ public sealed class AccountSyncedEventArgs(Guid accountId, int newMessages) : Ev
 /// <param name="Preview">The beginning of the message text on one line; may be empty.</param>
 /// <param name="Excerpt">A longer, multi-line beginning of the message text (see <see cref="MailExcerpt"/>); may be empty.</param>
 /// <param name="Attachments">The file names of the attachments; may be <see langword="null"/> for none.</param>
+/// <param name="VerificationCode">The verification code found in the message (see <see cref="VerificationCodeExtractor"/>); <see langword="null"/> for none.</param>
 public sealed record NewMailSummary(
     string FromName,
     string FromAddress,
@@ -39,10 +40,11 @@ public sealed record NewMailSummary(
     Guid FolderId,
     string Preview,
     string Excerpt = "",
-    IReadOnlyList<string>? Attachments = null)
+    IReadOnlyList<string>? Attachments = null,
+    string? VerificationCode = null)
 {
     /// <summary>
-    /// Prints the members for <see cref="object.ToString"/> without the text excerpt and the file names, so a summary
+    /// Prints the members for <see cref="object.ToString"/> without the text excerpt, the file names and the code, so a summary
     /// that is logged by mistake does not leak the content of the mail.
     /// </summary>
     /// <param name="builder">The builder that receives the text.</param>

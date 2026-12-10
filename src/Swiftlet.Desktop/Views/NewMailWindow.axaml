@@ -44,6 +44,7 @@
       </Grid>
 
       <!-- The text area keeps its height from message to message, so the action buttons stay where they are. -->
+      <Grid>
       <Button x:Name="OpenButton" Classes="icon" Padding="16,4" Height="248" HorizontalAlignment="Stretch"
               HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Command="{Binding OpenCommand}"
               ToolTip.Tip="{loc:Loc Notification_Open}" AutomationProperties.Name="{loc:Loc Notification_Open}">
@@ -99,6 +100,23 @@
           </StackPanel>
         </StackPanel>
       </Button>
+      <!-- Lies over the bottom of the page, so the window keeps its height. It is a sibling of the text area because a
+           button cannot sit inside another one, and anchored to the bottom of that fixed-height area: the bottom margin
+           is the height of the attachment row (24), its spacing (6), the text area's padding (4) and 10 above the page. -->
+      <Border x:Name="CodeBar" IsVisible="{Binding HasVerificationCode}" Margin="26,0,26,44" Height="30"
+              VerticalAlignment="Bottom" CornerRadius="8" BorderThickness="1"
+              Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}">
+        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,2,0">
+          <TextBlock Classes="caption" Text="{loc:Loc Notification_VerificationCode}" VerticalAlignment="Center" />
+          <TextBlock x:Name="CodeText" Grid.Column="1" Classes="mono" Text="{Binding VerificationCode}" FontWeight="SemiBold"
+                     FontSize="16" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" />
+          <Button x:Name="CopyCodeButton" Grid.Column="2" Classes="inline accent" Content="{Binding CopyCodeText}"
+                  Command="{Binding CopyCodeCommand}" MinWidth="64" Height="24" Padding="8,0"
+                  VerticalAlignment="Center" ToolTip.Tip="{loc:Loc Notification_CopyCodeHint}"
+                  AutomationProperties.Name="{loc:Loc Notification_CopyCodeHint}" />
+        </Grid>
+      </Border>
+      </Grid>
 
       <TextBlock Classes="caption" Text="{Binding AccountAddress}" Margin="16,4,16,0"
                  TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="{Binding AccountAddress}" />
