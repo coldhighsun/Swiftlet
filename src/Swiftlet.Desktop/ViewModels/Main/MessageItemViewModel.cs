@@ -372,7 +372,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <returns>The document, or <see langword="null"/> when the message has no HTML body.</returns>
     public string? BuildHtmlDocument(string? translatedHtml)
     {
-        return HasHtml
+        // A message taken from a list has no HTML yet; the page stays blank until it was loaded.
+        return HasHtml && (translatedHtml is not null || Message.IsBodyHtmlLoaded)
             ? HtmlMailDocument.Build(translatedHtml ?? Message.BodyHtml!, AllowRemoteImages, InlineImages, IsDarkBody)
             : null;
     }
@@ -543,7 +544,25 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>
     /// Gets a value indicating whether the message has an HTML body.
     /// </summary>
-    public bool HasHtml => !string.IsNullOrWhiteSpace(Message.BodyHtml);
+    public bool HasHtml => Message.HasHtml;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the HTML body was already requested, so it is read only once.
+    /// </summary>
+    public bool BodyHtmlRequested { get; set; }
+
+    /// <summary>
+    /// Supplies the HTML body that the message list left out and refreshes everything that depends on it.
+    /// </summary>
+    /// <param name="html">The HTML body, or <see langword="null"/> when there is none.</param>
+    public void ApplyBodyHtml(string? html)
+    {
+        Message.LoadBodyHtml(html);
+        OnPropertyChanged(nameof(HasHtml));
+        OnPropertyChanged(nameof(HasBlockedRemoteImages));
+        OnPropertyChanged(nameof(HtmlDocument));
+        ToggleColorsCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>
     /// Gets a value indicating whether the message has attachments.

@@ -2652,6 +2652,114 @@ public class MainWindowViewModelTests
     }
 
     /// <summary>
+    /// Makes a message the way the list queries return it: without its HTML body.
+    /// </summary>
+    /// <param name="message">The complete message.</param>
+    /// <returns>The same message as a list shows it.</returns>
+    private static MailMessage Listed(MailMessage message)
+    {
+        return MailMessage.FromListRow(new MessageListRow
+        {
+            Id = message.Id,
+            AccountId = message.AccountId,
+            FolderId = message.FolderId,
+            Uid = message.Uid,
+            Subject = message.Subject,
+            FromName = message.FromName,
+            FromAddress = message.FromAddress,
+            Recipients = message.Recipients,
+            SentAt = message.SentAt,
+            BodyText = message.BodyText,
+            Preview = message.Preview,
+            IsRead = message.IsRead,
+            IsFlagged = message.IsFlagged,
+            IsFlagSyncPending = message.IsFlagSyncPending,
+            IsDeletePending = message.IsDeletePending,
+            HasHtml = message.HasHtml,
+            Attachments = [.. message.Attachments],
+        });
+    }
+
+    /// <summary>
+    /// Verifies a message listed without its HTML shows nothing until it is selected, then reads the body once and shows it.
+    /// </summary>
+    [Fact]
+    public async Task SelectedMessage_ListedWithoutHtml_ReadsTheBodyOnceAndShowsIt()
+    {
+        var scenario = new Scenario();
+        var full = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>");
+        scenario.Messages[1] = Listed(full);
+        scenario.Dispatcher.On<GetMessageHtmlQuery>(_ => "<p>rich</p>");
+        await scenario.StartAsync();
+        var item = scenario.ViewModel.Messages[0];
+        item.HasHtml.Should().BeTrue();
+        item.HtmlDocument.Should().BeNull();
+
+        scenario.ViewModel.SelectedMessage = item;
+        await scenario.ViewModel.WhenIdleAsync();
+        scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[1];
+        scenario.ViewModel.SelectedMessage = item;
+        await scenario.ViewModel.WhenIdleAsync();
+
+        scenario.Dispatcher.Sent<GetMessageHtmlQuery>().Should().ContainSingle()
+            .Which.Should().Be(new GetMessageHtmlQuery(scenario.Account.Id, item.Id));
+        item.HtmlDocument.Should().Contain("<p>rich</p>");
+        scenario.ViewModel.OpenHtmlCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies what depends on the HTML (embedded images) is requested only after the body was read.
+    /// </summary>
+    [Fact]
+    public async Task SelectedMessage_ListedWithoutHtml_LoadsInlineImagesAfterTheBody()
+    {
+        var scenario = new Scenario();
+        var full = TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<img src=\"cid:logo\">");
+        scenario.Messages[1] = Listed(full);
+        scenario.Dispatcher.On<GetMessageHtmlQuery>(_ => "<img src=\"cid:logo\">");
+        scenario.Dispatcher.On<GetInlineImagesQuery>(_ => new Dictionary<string, InlineImage> { ["logo"] = new("image/png", new byte[] { 1, 2, 3 }) });
+        await scenario.StartAsync();
+        var item = scenario.ViewModel.Messages[0];
+
+        scenario.ViewModel.SelectedMessage = item;
+        await scenario.ViewModel.WhenIdleAsync();
+
+        scenario.Dispatcher.Sent<GetInlineImagesQuery>().Should().ContainSingle();
+        item.HtmlDocument.Should().Contain("data:image/png;base64,AQID");
+    }
+
+    /// <summary>
+    /// Verifies a failed body read is reported and retried when the message is selected again.
+    /// </summary>
+    [Fact]
+    public async Task SelectedMessage_BodyReadFails_ReportsErrorAndRetriesLater()
+    {
+        var scenario = new Scenario();
+        scenario.Messages[1] = Listed(TestData.Message(scenario.Account, scenario.Inbox, 2, "Hello 2", html: "<p>rich</p>"));
+        var attempts = 0;
+        scenario.Dispatcher.On<GetMessageHtmlQuery>(_ =>
+        {
+            attempts++;
+            return attempts == 1 ? throw new IOException("locked") : "<p>rich</p>";
+        });
+        await scenario.StartAsync();
+        var item = scenario.ViewModel.Messages[0];
+
+        scenario.ViewModel.SelectedMessage = item;
+        await scenario.ViewModel.WhenIdleAsync();
+
+        scenario.ViewModel.StatusText.Should().Contain(scenario.Localizer["Error_LoadMessages"]).And.Contain("locked");
+        item.HtmlDocument.Should().BeNull();
+
+        scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[1];
+        scenario.ViewModel.SelectedMessage = item;
+        await scenario.ViewModel.WhenIdleAsync();
+
+        attempts.Should().Be(2);
+        item.HtmlDocument.Should().Contain("<p>rich</p>");
+    }
+
+    /// <summary>
     /// Verifies remote images are reported as blocked until the user allows them for the message.
     /// </summary>
     [Fact]
