@@ -142,25 +142,19 @@ public sealed class AiResultStoreTests : IAsyncLifetime
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task Save_SameKeyInParallel_KeepsOneRow()
+    public async Task Save_SameKeyRepeatedly_KeepsOneRowWithLatestAnswer()
     {
+        // The test factory hands out one in-memory connection per account, which is not thread safe, so the
+        // saves run one after another; the delete-then-insert transaction is what keeps the key unique.
         var ct = TestContext.Current.CancellationToken;
-        var saves = Enumerable.Range(0, 4).Select(async i =>
+        for (var i = 0; i < 4; i++)
         {
-            await Task.Yield();
-            try
-            {
-                await _database.CreateAiResultStore().SaveAsync(
-                    _message.AccountId, _message.Id, AiMessageTask.Summarize, AiLanguage.English, new AiResult($"v{i}", false, false), ct);
-            }
-            catch (Exception)
-            {
-                // A save that loses the race may fail; what matters is that the table stays consistent.
-            }
-        });
-        await Task.WhenAll(saves);
+            await _database.CreateAiResultStore().SaveAsync(
+                _message.AccountId, _message.Id, AiMessageTask.Summarize, AiLanguage.English, new AiResult($"v{i}", false, false), ct);
+        }
 
         await using var context = await _database.Factory.CreateAsync(_message.AccountId, ct);
-        (await context.AiResults.CountAsync(ct)).Should().Be(1);
+        var rows = await context.AiResults.ToListAsync(ct);
+        rows.Should().ContainSingle().Which.Text.Should().Be("v3");
     }
 }

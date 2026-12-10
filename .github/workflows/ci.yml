@@ -46,7 +46,8 @@ jobs:
         run: |
           foreach ($project in 'Domain', 'Application', 'Infrastructure', 'Desktop') {
             dotnet test --project "tests/Swiftlet.$project.Tests" --no-build -c Release `
-              --coverage --coverage-output-format cobertura --coverage-output "$env:GITHUB_WORKSPACE/coverage/$project.cobertura.xml"
+              --coverage --coverage-output-format cobertura --coverage-settings "$env:GITHUB_WORKSPACE/coverage.settings" `
+              --coverage-output "$env:GITHUB_WORKSPACE/coverage/$project.cobertura.xml"
             if ($LASTEXITCODE -ne 0) { throw "Tests of $project failed" }
           }
         shell: pwsh

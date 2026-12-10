@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings for the code coverage run of the tests (Microsoft.Testing.Extensions.CodeCoverage), passed to
+  dotnet test with the option coverage-settings and an absolute path.
+  The Avalonia XAML compiler emits types whose names contain the control character U+0001 (underscores plus a
+  counter of three U+0001 characters and a number). XML 1.0 cannot hold that character, so the Cobertura writer
+  crashes at the end of the Desktop test run. Those types are generated code, so they are left out of the coverage.
+-->
+<Configuration>
+  <CodeCoverage>
+    <Functions>
+      <Exclude>
+        <Function>.*\x01.*</Function>
+      </Exclude>
+    </Functions>
+  </CodeCoverage>
+</Configuration>
