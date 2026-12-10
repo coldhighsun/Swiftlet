@@ -5,6 +5,11 @@
              x:Class="Swiftlet.Desktop.Views.LabelsPage"
              x:DataType="main:LabelsPageViewModel">
   <UserControl.Styles>
+    <!-- A statistic is a figure over its caption; both are centered, so the figure sits over the middle of a wider caption. -->
+    <Style Selector="StackPanel.stat > TextBlock">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
     <!-- A row is a plain button: see-through, with a light accent block under the pointer. -->
     <Style Selector="Button.labelRow /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
@@ -37,15 +42,15 @@
         <StackPanel Spacing="8">
           <TextBlock Classes="section" Text="{loc:Loc AccountPage_Statistics}" />
           <WrapPanel LineSpacing="8">
-            <StackPanel Margin="0,0,32,0">
+            <StackPanel Classes="stat" Margin="0,0,32,0">
               <TextBlock Classes="title mono" Text="{Binding LabelCountText}" />
               <TextBlock Classes="caption" Text="{loc:Loc LabelsPage_Labels}" />
             </StackPanel>
-            <StackPanel Margin="0,0,32,0">
+            <StackPanel Classes="stat" Margin="0,0,32,0">
               <TextBlock Classes="title mono" Text="{Binding MessageCountText}" />
               <TextBlock Classes="caption" Text="{loc:Loc LabelsPage_LabeledMessages}" />
             </StackPanel>
-            <StackPanel>
+            <StackPanel Classes="stat">
               <TextBlock Classes="title mono" Text="{Binding UnreadCountText}" />
               <TextBlock Classes="caption" Text="{loc:Loc LabelsPage_Unread}" />
             </StackPanel>
@@ -57,29 +62,40 @@
         <StackPanel Spacing="8">
           <TextBlock Classes="secondary" Text="{loc:Loc LabelsPage_Empty}" TextWrapping="Wrap" IsVisible="{Binding IsEmpty}" />
           <StackPanel Spacing="8" IsVisible="{Binding HasLabels}">
-            <!-- The side margin matches the padding of the row buttons, so the numbers line up with their headings. -->
-            <Grid ColumnDefinitions="*,72,72" ColumnSpacing="8" Margin="8,0">
-              <TextBlock Classes="caption" Text="{loc:Loc LabelsPage_ColumnLabel}" />
-              <TextBlock Grid.Column="1" Classes="caption" Text="{loc:Loc AccountPage_ColumnMessages}" TextAlignment="Right" />
-              <TextBlock Grid.Column="2" Classes="caption" Text="{loc:Loc AccountPage_ColumnUnread}" TextAlignment="Right" />
-            </Grid>
-            <ItemsControl ItemsSource="{Binding Rows}">
+            <!-- Rows flow into as many columns as fit, so a wide pane is not a single column of empty space. -->
+            <ItemsControl x:Name="LabelList" ItemsSource="{Binding Rows}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel ItemSpacing="8" LineSpacing="4" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="main:LabelPageRow">
                   <!-- A click opens the label's messages; the line leads the eye from a name to its numbers. -->
-                  <Button Classes="labelRow" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,4"
+                  <Button Classes="labelRow" Width="240" MaxWidth="{Binding $parent[ItemsControl].Bounds.Width}" HorizontalContentAlignment="Stretch" Padding="8,4"
                           Command="{Binding $parent[ItemsControl].((main:LabelsPageViewModel)DataContext).SelectCommand}"
-                          CommandParameter="{Binding Node}" ToolTip.Tip="{Binding Node.Path}"
-                          AutomationProperties.Name="{Binding Node.Path}">
+                          CommandParameter="{Binding Node}" AutomationProperties.Name="{Binding AutomationName}">
+                    <!-- The whole row shows the full label name and both counts. -->
+                    <ToolTip.Tip>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Node.Path}" />
+                        <TextBlock Classes="secondary" Text="{Binding CountsTip}" />
+                      </StackPanel>
+                    </ToolTip.Tip>
                     <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border}" Padding="0,0,0,4">
-                      <Grid ColumnDefinitions="*,72,72" ColumnSpacing="8">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="{Binding Indent}">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <!-- A Grid, not a horizontal StackPanel, so the name gets a bounded width and can be trimmed. -->
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="{Binding Indent}">
                           <Border Width="10" Height="10" CornerRadius="5" Background="{Binding Node.Brush}" VerticalAlignment="Center" />
-                          <TextBlock Text="{Binding Name}" Classes.unread="{Binding HasUnread}" TextTrimming="CharacterEllipsis"
+                          <TextBlock Grid.Column="1" Text="{Binding Name}" Classes.unread="{Binding HasUnread}" TextTrimming="CharacterEllipsis"
                                      VerticalAlignment="Center" />
+                        </Grid>
+                        <!-- "(unread) total"; the row tooltip spells it out. -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                          <TextBlock Classes="mono" Text="{Binding Unread, StringFormat=({0})}" Foreground="{DynamicResource Brush.AccentText}"
+                                     IsVisible="{Binding HasUnread}" />
+                          <TextBlock Classes="mono" Text="{Binding Total}" MinWidth="24" TextAlignment="Right" />
                         </StackPanel>
-                        <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Total}" TextAlignment="Right" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="2" Classes="mono" Text="{Binding Unread}" TextAlignment="Right" VerticalAlignment="Center" />
                       </Grid>
                     </Border>
                   </Button>

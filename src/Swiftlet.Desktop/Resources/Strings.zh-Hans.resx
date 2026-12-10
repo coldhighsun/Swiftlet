@@ -271,7 +271,7 @@
   <data name="LabelsPage_Labels" xml:space="preserve"><value>标签数</value></data>
   <data name="LabelsPage_LabeledMessages" xml:space="preserve"><value>已打标签的邮件</value></data>
   <data name="LabelsPage_Unread" xml:space="preserve"><value>未读</value></data>
-  <data name="LabelsPage_ColumnLabel" xml:space="preserve"><value>标签</value></data>
+  <data name="LabelsPage_CountsTip" xml:space="preserve"><value>未读 {0} 封，共 {1} 封</value></data>
   <data name="LabelsPage_Empty" xml:space="preserve"><value>还没有标签，点击“管理标签…”添加一个。</value></data>
   <data name="LabelsPage_Hint" xml:space="preserve"><value>标签只保存在本机，不会同步到邮件服务器。仅统计已下载的邮件；汇总数中，带多个标签的邮件只算一次。</value></data>
   <data name="Labels_NamePlaceholder" xml:space="preserve"><value>新标签名称</value></data>

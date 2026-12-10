@@ -271,7 +271,7 @@
   <data name="LabelsPage_Labels" xml:space="preserve"><value>標籤數</value></data>
   <data name="LabelsPage_LabeledMessages" xml:space="preserve"><value>已加標籤的郵件</value></data>
   <data name="LabelsPage_Unread" xml:space="preserve"><value>未讀</value></data>
-  <data name="LabelsPage_ColumnLabel" xml:space="preserve"><value>標籤</value></data>
+  <data name="LabelsPage_CountsTip" xml:space="preserve"><value>未讀 {0} 封，共 {1} 封</value></data>
   <data name="LabelsPage_Empty" xml:space="preserve"><value>還沒有標籤，點選「管理標籤…」新增一個。</value></data>
   <data name="LabelsPage_Hint" xml:space="preserve"><value>標籤只儲存在本機，不會同步到郵件伺服器。僅統計已下載的郵件；彙總數中，帶多個標籤的郵件只算一次。</value></data>
   <data name="Labels_NamePlaceholder" xml:space="preserve"><value>新標籤名稱</value></data>

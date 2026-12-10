@@ -7,6 +7,11 @@
   <!-- The page fills the pane. Everything that depends on its width is set by these styles only, because a value set on a
        control would win over them: first the narrow, single column layout, then the wide one. -->
   <UserControl.Styles>
+    <!-- A statistic is a figure over its caption; both are centered, so the figure sits over the middle of a wider caption. -->
+    <Style Selector="StackPanel.stat > TextBlock">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
     <Style Selector="WrapPanel#HeaderActions">
       <Setter Property="Grid.Row" Value="1" />
       <Setter Property="Grid.Column" Value="0" />
@@ -87,15 +92,15 @@
               <StackPanel Spacing="8">
                 <TextBlock Classes="section" Text="{loc:Loc AccountPage_Statistics}" />
                 <WrapPanel LineSpacing="8">
-                  <StackPanel Margin="0,0,32,0">
+                  <StackPanel Classes="stat" Margin="0,0,32,0">
                     <TextBlock Classes="title mono" Text="{Binding InboxUnreadText}" />
                     <TextBlock Classes="caption" Text="{loc:Loc AccountPage_InboxUnread}" />
                   </StackPanel>
-                  <StackPanel Margin="0,0,32,0">
+                  <StackPanel Classes="stat" Margin="0,0,32,0">
                     <TextBlock Classes="title mono" Text="{Binding MessageCountText}" />
                     <TextBlock Classes="caption" Text="{loc:Loc AccountPage_Messages}" />
                   </StackPanel>
-                  <StackPanel>
+                  <StackPanel Classes="stat">
                     <TextBlock Classes="title mono" Text="{Binding FolderCountText}" />
                     <TextBlock Classes="caption" Text="{loc:Loc AccountPage_Folders}" />
                   </StackPanel>
