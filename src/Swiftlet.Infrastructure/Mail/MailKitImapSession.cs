@@ -95,6 +95,22 @@ internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapS
         int maxCount,
         CancellationToken cancellationToken = default)
     {
+        var result = new List<RemoteMessage>();
+        await foreach (var message in StreamNewMessagesAsync(folderFullName, afterUid, maxCount, cancellationToken))
+        {
+            result.Add(message);
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<RemoteMessage> StreamNewMessagesAsync(
+        string folderFullName,
+        uint afterUid,
+        int maxCount,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxCount, 1);
         logger.LogDebug("Fetching up to {Max} messages after UID {Uid} in {Folder}", maxCount, afterUid, folderFullName);
 
@@ -118,7 +134,7 @@ internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapS
             : ordered.Take(maxCount).ToList();
         if (selected.Count == 0)
         {
-            return [];
+            yield break;
         }
 
         var summaries = await folder.FetchAsync(
@@ -127,17 +143,25 @@ internal sealed class MailKitImapSession(ImapClient client, ILogger<MailKitImapS
             cancellationToken);
         var byUid = summaries.ToDictionary(s => s.UniqueId.Id);
 
-        var result = new List<RemoteMessage>(selected.Count);
         foreach (var uid in selected)
         {
-            var mime = await folder.GetMessageAsync(uid, cancellationToken);
+            MimeMessage mime;
+            try
+            {
+                mime = await folder.GetMessageAsync(uid, cancellationToken);
+            }
+            catch (MessageNotFoundException)
+            {
+                // Expunged by another client between the search and the download; it is simply not part of this sync.
+                logger.LogDebug("UID {Uid} in {Folder} disappeared during sync", uid.Id, folderFullName);
+                continue;
+            }
+
             byUid.TryGetValue(uid.Id, out var summary);
             var isRead = summary?.Flags is { } flags && flags.HasFlag(MessageFlags.Seen);
             var fallback = summary?.InternalDate ?? DateTimeOffset.UtcNow;
-            result.Add(MimeMessageMapper.Map(uid.Id, mime, isRead, fallback));
+            yield return MimeMessageMapper.Map(uid.Id, mime, isRead, fallback);
         }
-
-        return result;
     }
 
     /// <inheritdoc />

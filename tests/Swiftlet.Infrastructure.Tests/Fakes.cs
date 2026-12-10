@@ -134,6 +134,32 @@ internal sealed class FakeImapSession : IImapSession
     }
 
     /// <summary>
+    /// Gets or sets how many messages <see cref="StreamNewMessagesAsync"/> hands out before the connection "fails".
+    /// </summary>
+    public int? FailStreamAfter { get; set; }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<RemoteMessage> StreamNewMessagesAsync(
+        string folderFullName,
+        uint afterUid,
+        int maxCount,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var page = await FetchNewMessagesAsync(folderFullName, afterUid, maxCount, cancellationToken);
+        var handedOut = 0;
+        foreach (var message in page.OrderBy(m => m.Uid))
+        {
+            if (FailStreamAfter is { } limit && handedOut >= limit)
+            {
+                throw new IOException("Simulated connection loss while downloading.");
+            }
+
+            handedOut++;
+            yield return message;
+        }
+    }
+
+    /// <summary>
     /// Gets the recorded older-message fetch calls.
     /// </summary>
     public List<(string Folder, uint BeforeUid, int MaxCount)> FetchOlderCalls { get; } = [];

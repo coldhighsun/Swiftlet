@@ -70,6 +70,11 @@ public sealed class MailSyncService(
     TimeProvider? timeProvider = null)
 {
     /// <summary>
+    /// How many downloaded messages are stored together while a folder is synchronized.
+    /// </summary>
+    private const int StoreBatchSize = 10;
+
+    /// <summary>
     /// How recently a message must have been sent to count as new when the inbox cache was empty.
     /// </summary>
     private static readonly TimeSpan EmptyCacheNewMailAge = TimeSpan.FromDays(1);
@@ -400,24 +405,41 @@ public sealed class MailSyncService(
         var limit = afterUid == 0
             ? Math.Min(options.InitialFetchCount, options.MaxMessagesPerFolderPerSync)
             : options.MaxMessagesPerFolderPerSync;
-        var remote = await session.FetchNewMessagesAsync(
-            folder.FullName,
-            afterUid,
-            limit,
-            cancellationToken);
-        var created = remote.Select(r => ToMessage(folder, r)).ToList();
-        if (created.Count > 0)
+        var created = new List<MailMessage>();
+        var announce = folder.Role == FolderRole.Inbox && syncedBefore && !invalidated;
+
+        // Messages are stored in small batches while they arrive, so a connection that fails halfway keeps what was received
+        // and the next sync continues after the last stored UID instead of starting over.
+        var batch = new List<MailMessage>(StoreBatchSize);
+        try
         {
-            await run.Database.RunAsync(() => messages.AddRangeAsync(created, cancellationToken), cancellationToken);
-
-            // Counted as soon as they are stored, so they are reported even if a later step of the folder fails.
-            run.AddNewMessages(created.Count);
-
-            if (folder.Role == FolderRole.Inbox && syncedBefore && !invalidated)
+            await foreach (var message in session
+                .StreamNewMessagesAsync(folder.FullName, afterUid, limit, cancellationToken)
+                .WithCancellation(cancellationToken))
             {
-                AnnounceNewMail(run.Account, created, afterUid == 0);
+                batch.Add(ToMessage(folder, message));
+                if (batch.Count >= StoreBatchSize)
+                {
+                    await StoreBatchAsync(run, folder, batch, created, announce, afterUid == 0, cancellationToken);
+                }
             }
         }
+        catch (Exception ex) when (ex is not OperationCanceledException && batch.Count > 0)
+        {
+            // Keep the messages that were already received; the failure itself still ends the folder's sync.
+            try
+            {
+                await StoreBatchAsync(run, folder, batch, created, announce, afterUid == 0, cancellationToken);
+            }
+            catch (Exception storeFailure) when (storeFailure is not OperationCanceledException)
+            {
+                logger.LogWarning(storeFailure, "Messages received before the failure could not be stored.");
+            }
+
+            throw;
+        }
+
+        await StoreBatchAsync(run, folder, batch, created, announce, afterUid == 0, cancellationToken);
 
         // Under the flag lock: flags read before an immediate push must not be applied after it.
         var pulled = !invalidated && await _flags.RunExclusiveAsync(
@@ -425,6 +447,44 @@ public sealed class MailSyncService(
             () => PullFlagsAsync(session, run.Database, folder, cancellationToken),
             cancellationToken);
         return (created.Count, invalidated || created.Count > 0 || pulled);
+    }
+
+    /// <summary>
+    /// Stores the received messages of one batch, counts them and announces the unread ones of an inbox; empties the batch.
+    /// </summary>
+    /// <param name="run">The state of the running sync.</param>
+    /// <param name="folder">The folder.</param>
+    /// <param name="batch">The received messages not stored yet; cleared afterwards.</param>
+    /// <param name="created">Collects every message stored in this folder sync.</param>
+    /// <param name="announce">Whether unread messages are announced as new mail.</param>
+    /// <param name="cacheWasEmpty">Whether no message of the folder was cached before.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the batch is stored.</returns>
+    private async Task StoreBatchAsync(
+        SyncRun run,
+        MailFolder folder,
+        List<MailMessage> batch,
+        List<MailMessage> created,
+        bool announce,
+        bool cacheWasEmpty,
+        CancellationToken cancellationToken)
+    {
+        if (batch.Count == 0)
+        {
+            return;
+        }
+
+        var stored = batch.ToList();
+        await run.Database.RunAsync(() => messages.AddRangeAsync(stored, cancellationToken), cancellationToken);
+        batch.Clear();
+        created.AddRange(stored);
+
+        // Counted as soon as they are stored, so they are reported even if a later step of the folder fails.
+        run.AddNewMessages(stored.Count);
+        if (announce)
+        {
+            AnnounceNewMail(run.Account, stored, cacheWasEmpty);
+        }
     }
 
     /// <summary>

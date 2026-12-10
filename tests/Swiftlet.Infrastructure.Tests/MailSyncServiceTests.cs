@@ -787,6 +787,38 @@ public class MailSyncServiceTests
     }
 
     /// <summary>
+    /// Verifies a connection that fails halfway through a download keeps the messages already received and that the
+    /// next sync continues after them without gaps or duplicates.
+    /// </summary>
+    [Fact]
+    public async Task SyncAsync_ConnectionFailsMidDownload_KeepsReceivedMessagesAndResumes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await TestDatabase.CreateAsync(ct);
+        var (account, _) = await db.SeedAccountAsync(ct);
+        var factory = new FakeImapSessionFactory();
+        factory.Session.Folders.Add(TestData.Folder("INBOX", FolderRole.Inbox));
+        factory.Session.Messages["INBOX"] = [.. Enumerable.Range(1, 25).Select(u => TestData.Remote((uint)u))];
+        factory.Session.FailStreamAfter = 15;
+        var service = CreateService(db, factory);
+
+        var first = await service.SyncAsync(account.Id, ct);
+
+        first.FailedFolders.Should().Equal("INBOX");
+        first.NewMessages.Should().Be(15, "the first 10 were stored as a batch and the 5 after them when the failure came");
+        var inbox = (await db.CreateFolderRepository().GetByAccountAsync(account.Id, ct)).Single();
+        (await db.CreateMessageRepository().GetMaxUidAsync(account.Id, inbox.Id, ct)).Should().Be(20u);
+
+        factory.Session.FailStreamAfter = null;
+        var second = await service.SyncAsync(account.Id, ct);
+
+        second.FailedFolders.Should().BeEmpty();
+        second.NewMessages.Should().Be(5);
+        var counts = await db.CreateMessageRepository().CountByFolderAsync(account.Id, ct);
+        counts.Single().Total.Should().Be(20, "UIDs 6 to 25, the newest 20, each stored once");
+    }
+
+    /// <summary>
     /// Verifies the first sync downloads only the newest messages up to the configured limit.
     /// </summary>
     [Fact]
