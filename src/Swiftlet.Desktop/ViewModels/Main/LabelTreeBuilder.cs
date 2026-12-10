@@ -108,6 +108,32 @@ public static class LabelTreeBuilder
     }
 
     /// <summary>
+    /// Finds the node that holds a label node as a child.
+    /// </summary>
+    /// <param name="start">The node to search from.</param>
+    /// <param name="node">The label node.</param>
+    /// <returns>The parent, or <see langword="null"/> when the node is not below <paramref name="start"/>.</returns>
+    public static LabelTreeNode? FindParent(LabelTreeNode start, LabelTreeNode node)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        ArgumentNullException.ThrowIfNull(node);
+        foreach (var child in start.Children)
+        {
+            if (ReferenceEquals(child, node))
+            {
+                return start;
+            }
+
+            if (FindParent(child, node) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Lists every label node of a tree, depth first.
     /// </summary>
     /// <param name="node">The node to start at.</param>

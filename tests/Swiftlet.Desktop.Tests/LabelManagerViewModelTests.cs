@@ -22,7 +22,16 @@ public class LabelManagerViewModelTests
         /// </summary>
         public Fixture()
         {
-            Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)Stored.OrderBy(l => l.Name, StringComparer.Ordinal).ToList());
+            Dispatcher.On<GetLabelsQuery>(_ => (IReadOnlyList<Label>)Stored.OrderBy(l => l.SortOrder).ThenBy(l => l.Name, StringComparer.Ordinal).Select(CopyOf).ToList());
+            Dispatcher.On<ReorderLabelsCommand>(c =>
+            {
+                for (var i = 0; i < c.LabelIds.Count; i++)
+                {
+                    Stored.Single(l => l.Id == c.LabelIds[i]).MoveTo(i);
+                }
+
+                return Unit.Value;
+            });
             Dispatcher.On<CreateLabelCommand>(c => CreateStored(c));
             Dispatcher.On<UpdateLabelCommand>(_ => Unit.Value);
             Dispatcher.On<DeleteLabelCommand>(c =>
@@ -54,6 +63,21 @@ public class LabelManagerViewModelTests
         /// Gets the view model under test.
         /// </summary>
         public LabelManagerViewModel ViewModel { get; }
+
+        /// <summary>
+        /// Makes a copy of a label as another read from the database would be, so the view model never shares objects with the fake database.
+        /// </summary>
+        /// <param name="label">The stored label.</param>
+        /// <returns>The copy, with the same identifier and position.</returns>
+        private static Label CopyOf(Label label)
+        {
+            var copy = Label.Create(label.Name, label.Color);
+
+            // The identifier has no public setter; a row read from the database carries the stored one.
+            typeof(Label).GetProperty(nameof(Label.Id))!.SetValue(copy, label.Id);
+            copy.MoveTo(label.SortOrder);
+            return copy;
+        }
 
         /// <summary>
         /// Stores the label a create command describes.
@@ -187,6 +211,156 @@ public class LabelManagerViewModelTests
         var group = fixture.ViewModel.Nodes.OfType<LabelGroupNodeViewModel>().Single();
         group.Children.Select(c => c.DisplayName).Should().Equal("A", "B");
         group.LabelCount.Should().Be(2);
+    }
+
+    /// <summary>
+    /// Verifies moving a label reorders the shown level and stores the order of every label.
+    /// </summary>
+    [Fact]
+    public async Task MoveAsync_ToNewIndex_ReordersNodesAndSendsOrder()
+    {
+        var fixture = new Fixture();
+        fixture.Stored.AddRange([Label.Create("A", "#E53935"), Label.Create("B", "#E53935"), Label.Create("C", "#E53935")]);
+        await fixture.ViewModel.InitializeAsync();
+        var c = fixture.ViewModel.Nodes.OfType<LabelNodeViewModel>().Single(n => n.Name == "C");
+
+        await fixture.ViewModel.MoveAsync(c, 0);
+
+        fixture.ViewModel.Nodes.Select(n => n.DisplayName).Should().Equal("C", "A", "B");
+        var sent = fixture.Dispatcher.Sent<ReorderLabelsCommand>().Should().ContainSingle().Which;
+        sent.LabelIds.Should().Equal(fixture.ViewModel.Nodes.OfType<LabelNodeViewModel>().Select(n => n.Label.Id));
+        fixture.ViewModel.ErrorText.Should().BeNull();
+    }
+
+    /// <summary>
+    /// Verifies dropping a label where it already is sends nothing.
+    /// </summary>
+    [Fact]
+    public async Task MoveAsync_SamePosition_SendsNothing()
+    {
+        var fixture = new Fixture();
+        fixture.Stored.AddRange([Label.Create("A", "#E53935"), Label.Create("B", "#E53935")]);
+        await fixture.ViewModel.InitializeAsync();
+        var a = fixture.ViewModel.Nodes.OfType<LabelNodeViewModel>().Single(n => n.Name == "A");
+
+        await fixture.ViewModel.MoveAsync(a, 0);
+
+        fixture.Dispatcher.Sent<ReorderLabelsCommand>().Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Verifies moving inside a group keeps the hierarchy and numbers the whole tree depth first.
+    /// </summary>
+    [Fact]
+    public async Task MoveAsync_NestedLabels_RenumbersWholeTreeKeepingHierarchy()
+    {
+        var fixture = new Fixture();
+        fixture.Stored.AddRange([Label.Create("Home", "#1E88E5"), Label.Create("Work/A", "#E53935"), Label.Create("Work/B", "#E53935")]);
+        await fixture.ViewModel.InitializeAsync();
+        var group = fixture.ViewModel.Nodes.OfType<LabelGroupNodeViewModel>().Single();
+        var b = group.Children.OfType<LabelNodeViewModel>().Single(n => n.Name == "Work/B");
+
+        await fixture.ViewModel.MoveAsync(b, 0);
+
+        group.Children.Select(n => n.DisplayName).Should().Equal("B", "A");
+        var sent = fixture.Dispatcher.Sent<ReorderLabelsCommand>().Should().ContainSingle().Which;
+        sent.LabelIds.Select(id => fixture.Stored.Single(l => l.Id == id).Name).Should().Equal("Home", "Work/B", "Work/A");
+    }
+
+    /// <summary>
+    /// Verifies moving a group takes the labels below it along and numbers the whole tree.
+    /// </summary>
+    [Fact]
+    public async Task MoveAsync_Group_MovesWholeSubtreeAndRenumbers()
+    {
+        var fixture = new Fixture();
+        fixture.Stored.AddRange([Label.Create("Home", "#1E88E5"), Label.Create("Work/A", "#E53935"), Label.Create("Work/B", "#E53935")]);
+        await fixture.ViewModel.InitializeAsync();
+        var group = fixture.ViewModel.Nodes.OfType<LabelGroupNodeViewModel>().Single();
+
+        await fixture.ViewModel.MoveAsync(group, 0);
+
+        fixture.ViewModel.Nodes.Select(n => n.DisplayName).Should().Equal("Work", "Home");
+        var sent = fixture.Dispatcher.Sent<ReorderLabelsCommand>().Should().ContainSingle().Which;
+        sent.LabelIds.Select(id => fixture.Stored.Single(l => l.Id == id).Name).Should().Equal("Work/A", "Work/B", "Home");
+    }
+
+    /// <summary>
+    /// Verifies dropping a group where it already is sends nothing, and that its siblings are the top level.
+    /// </summary>
+    [Fact]
+    public async Task MoveAsync_GroupSamePosition_SendsNothing()
+    {
+        var fixture = new Fixture();
+        fixture.Stored.AddRange([Label.Create("Home", "#1E88E5"), Label.Create("Work/A", "#E53935")]);
+        await fixture.ViewModel.InitializeAsync();
+        var group = fixture.ViewModel.Nodes.OfType<LabelGroupNodeViewModel>().Single();
+        var index = fixture.ViewModel.Nodes.ToList().IndexOf(group);
+
+        await fixture.ViewModel.MoveAsync(group, index);
+
+        fixture.Dispatcher.Sent<ReorderLabelsCommand>().Should().BeEmpty();
+        fixture.ViewModel.GetSiblings(group).Should().BeEquivalentTo(fixture.ViewModel.Nodes);
+    }
+
+    /// <summary>
+    /// Verifies a failed save shows the stored order again and keeps an error message.
+    /// </summary>
+    [Fact]
+    public async Task MoveAsync_SaveFails_ReloadsStoredOrderAndShowsError()
+    {
+        var fixture = new Fixture();
+        fixture.Stored.AddRange([Label.Create("A", "#E53935"), Label.Create("B", "#E53935")]);
+        await fixture.ViewModel.InitializeAsync();
+        fixture.Dispatcher.On<ReorderLabelsCommand>(_ => throw new IOException("disk"));
+        var b = fixture.ViewModel.Nodes.OfType<LabelNodeViewModel>().Single(n => n.Name == "B");
+
+        await fixture.ViewModel.MoveAsync(b, 0);
+
+        fixture.ViewModel.Nodes.Select(n => n.DisplayName).Should().Equal("A", "B");
+        fixture.ViewModel.ErrorText.Should().NotBeNullOrEmpty();
+    }
+
+    /// <summary>
+    /// Verifies a drop that arrives while a save is running is ignored, so two saves never overlap.
+    /// </summary>
+    [Fact]
+    public async Task MoveAsync_WhileSaving_IgnoresSecondDrop()
+    {
+        var fixture = new Fixture();
+        fixture.Stored.AddRange([Label.Create("A", "#E53935"), Label.Create("B", "#E53935"), Label.Create("C", "#E53935")]);
+        await fixture.ViewModel.InitializeAsync();
+        var nodes = fixture.ViewModel.Nodes.OfType<LabelNodeViewModel>().ToList();
+        var sends = 0;
+        fixture.Dispatcher.On<ReorderLabelsCommand>(_ =>
+        {
+            sends++;
+
+            // A second drop while this save runs: the guard returns at once, so waiting here cannot block.
+            fixture.ViewModel.MoveAsync(nodes[1], 0).GetAwaiter().GetResult();
+            return Unit.Value;
+        });
+
+        await fixture.ViewModel.MoveAsync(nodes[2], 0);
+
+        sends.Should().Be(1);
+        fixture.ViewModel.Nodes.Select(n => n.DisplayName).Should().Equal("C", "A", "B");
+    }
+
+    /// <summary>
+    /// Verifies the siblings of a nested label are the children of its group.
+    /// </summary>
+    [Fact]
+    public async Task GetSiblings_NestedLabel_ReturnsParentChildren()
+    {
+        var fixture = new Fixture();
+        fixture.Stored.AddRange([Label.Create("Work/A", "#E53935"), Label.Create("Work/B", "#E53935")]);
+        await fixture.ViewModel.InitializeAsync();
+        var group = fixture.ViewModel.Nodes.OfType<LabelGroupNodeViewModel>().Single();
+
+        var siblings = fixture.ViewModel.GetSiblings(group.Children.OfType<LabelNodeViewModel>().First());
+
+        siblings.Should().BeEquivalentTo(group.Children);
     }
 
     /// <summary>
