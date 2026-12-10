@@ -372,6 +372,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _syncEvents.NewMailArrived -= OnNewMailArrived;
         _contacts.NamesChanged -= OnContactNamesChanged;
         _colorMode?.Changed -= OnColorModeChanged;
+        _labelGate.Dispose();
         AiAssist?.Dispose();
         foreach (var window in _messageWindows.Values)
         {
@@ -977,6 +978,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// removed, and without focus the Delete key would do nothing on the next message).
     /// </summary>
     public event EventHandler? MessageListFocusRequested;
+
+    /// <summary>
+    /// Raised when the open message context menu no longer has a selection to act on (for example after the last
+    /// selected message left a label view), so the view closes it instead of leaving entries that do nothing.
+    /// </summary>
+    public event EventHandler? MessageMenuCloseRequested;
+
+    /// <summary>
+    /// Serializes label changes made from the "Labels" submenu, which stays open and so can be clicked again before the
+    /// previous click has been saved.
+    /// </summary>
+    private readonly SemaphoreSlim _labelGate = new(1, 1);
 
     /// <summary>
     /// Lists the messages exchanged with the person behind an address.
@@ -1618,7 +1631,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Rebuilds the entries of the "Labels" submenu for the current selection. Called when the menu opens, and only then,
-    /// for the same reason as <see cref="RefreshMoveTargets"/>. A label is ticked when every selected message carries it.
+    /// for the same reason as <see cref="RefreshMoveTargets"/>. A label is ticked when every selected message carries it;
+    /// the menu stays open after a click, so the ticks are then kept up to date by <see cref="ApplyLabelToSelectionAsync"/>.
     /// </summary>
     public void RefreshLabelTargets()
     {
@@ -1639,11 +1653,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Adds a label to every selected message, or removes it from all of them when all carried it when the menu opened.
+    /// Adds a label to every selected message, or removes it from all of them when all of them carry it right now. The
+    /// menu stays open, so clicks are queued one after the other and the ticks of the entries follow the result. When
+    /// there is nothing left to act on, the entries are cleared and the menu is asked to close.
     /// </summary>
     /// <param name="target">The chosen entry of the "Labels" submenu.</param>
     /// <returns>A task that completes when the messages have been updated.</returns>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ApplyLabelToSelectionAsync(LabelTargetViewModel? target)
     {
         if (target?.Label is not { } label)
@@ -1651,9 +1667,37 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var assigned = !target.IsAssigned;
+        await _labelGate.WaitAsync();
+        try
+        {
+            await ApplyLabelCoreAsync(label);
+        }
+        finally
+        {
+            _labelGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Changes one label of the current selection; see <see cref="ApplyLabelToSelectionAsync"/>. Runs under the label gate.
+    /// </summary>
+    /// <param name="label">The label to add or remove.</param>
+    /// <returns>A task that completes when the messages have been updated.</returns>
+    private async Task ApplyLabelCoreAsync(Label label)
+    {
+        // The direction comes from the messages as they are now, not from the state when the menu opened, because the
+        // menu stays open and the same entry can be chosen again.
+        var current = ActionTargets();
+        if (current.Count == 0)
+        {
+            // A reload replaced the messages under the open menu: the entries describe nothing, so start over.
+            CloseLabelMenu();
+            return;
+        }
+
+        var assigned = !current.All(t => t.Message.Labels.Any(l => l.Id == label.Id));
         var failed = false;
-        foreach (var item in ActionTargets())
+        foreach (var item in current)
         {
             if (item.Message.Labels.Any(l => l.Id == label.Id) == assigned)
             {
@@ -1696,12 +1740,41 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
+        // Show the real state in the entries that are still on screen (the menu is not rebuilt while it stays open).
+        var remaining = ActionTargets();
+        if (remaining.Count == 0)
+        {
+            // The last selected message left a label view: nothing is left for the entries to act on.
+            CloseLabelMenu();
+        }
+        else
+        {
+            foreach (var entry in LabelTargets)
+            {
+                if (entry.Label is { } entryLabel)
+                {
+                    entry.IsAssigned = remaining.All(t => t.Message.Labels.Any(l => l.Id == entryLabel.Id));
+                }
+            }
+        }
+
         RebuildLabelChoices();
         StartLabelStatsRefresh();
         if (failed)
         {
             StatusText = _localizer["Error_SetLabel"];
         }
+    }
+
+    /// <summary>
+    /// Empties the "Labels" submenu and asks the view to close the message context menu, because no message is left for
+    /// its entries to act on.
+    /// </summary>
+    private void CloseLabelMenu()
+    {
+        LabelTargets.Clear();
+        OnPropertyChanged(nameof(CanLabel));
+        MessageMenuCloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>

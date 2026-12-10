@@ -8,7 +8,7 @@ namespace Swiftlet.Desktop.ViewModels.Main;
 /// An entry of the "Labels" submenu of the message context menu: either one label, ticked when every selected message
 /// carries it, or the entry that opens the label manager.
 /// </summary>
-public sealed class LabelTargetViewModel
+public sealed class LabelTargetViewModel : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="LabelTargetViewModel"/> class for a label.
@@ -53,9 +53,14 @@ public sealed class LabelTargetViewModel
         IsManage ? Avalonia.Controls.MenuItemToggleType.None : Avalonia.Controls.MenuItemToggleType.CheckBox;
 
     /// <summary>
-    /// Gets a value indicating whether every selected message carries the label; the state when the menu was opened.
+    /// Gets or sets a value indicating whether every selected message carries the label. It starts as the state when the
+    /// menu was opened and is updated after each click, because the menu stays open for further choices.
     /// </summary>
-    public bool IsAssigned { get; }
+    public bool IsAssigned
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
     /// <summary>
     /// Gets the command run when the entry is clicked; it receives this entry as parameter.

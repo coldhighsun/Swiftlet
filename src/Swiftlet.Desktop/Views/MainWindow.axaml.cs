@@ -108,7 +108,19 @@ public partial class MainWindow : Window
         {
             viewModel.MessageListFocusRequested -= OnMessageListFocusRequested;
             viewModel.MessageListFocusRequested += OnMessageListFocusRequested;
+            viewModel.MessageMenuCloseRequested -= OnMessageMenuCloseRequested;
+            viewModel.MessageMenuCloseRequested += OnMessageMenuCloseRequested;
         }
+    }
+
+    /// <summary>
+    /// Closes the message context menu when the view model reports that no message is left for its entries to act on.
+    /// </summary>
+    /// <param name="sender">The view model.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnMessageMenuCloseRequested(object? sender, EventArgs e)
+    {
+        MessageList.ContextMenu?.Close();
     }
 
     /// <summary>
@@ -344,6 +356,7 @@ public partial class MainWindow : Window
         if (DataContext is MainWindowViewModel closing)
         {
             closing.MessageListFocusRequested -= OnMessageListFocusRequested;
+            closing.MessageMenuCloseRequested -= OnMessageMenuCloseRequested;
         }
 
         _refreshTimer?.Stop();
