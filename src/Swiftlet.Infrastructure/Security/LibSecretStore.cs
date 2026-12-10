@@ -39,6 +39,12 @@ internal sealed class LibSecretStore(ICommandRunner runner) : ISecretStore
             // secret-tool is not installed.
             return false;
         }
+        catch (TimeoutException)
+        {
+            // A locked keyring or a stuck bus never answers; the caller falls back to the file store instead of
+            // failing the start of the application.
+            return false;
+        }
     }
 
     /// <inheritdoc />

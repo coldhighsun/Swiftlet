@@ -207,6 +207,18 @@ public class SecretStoreTests
     }
 
     /// <summary>
+    /// Verifies a probe that times out means "not available" (the file store is used) instead of an exception at startup.
+    /// </summary>
+    [Fact]
+    public async Task LibSecretStore_IsAvailable_ProbeTimesOut_ReturnsFalse()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var stuck = new FakeCommandRunner((_, _, _) => throw new TimeoutException("secret-tool did not finish."));
+
+        (await LibSecretStore.IsAvailableAsync(stuck, ct)).Should().BeFalse();
+    }
+
+    /// <summary>
     /// Verifies the factory picks DPAPI on Windows and does not touch external tools there.
     /// </summary>
     [Fact]

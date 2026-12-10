@@ -35,8 +35,20 @@ internal interface ICommandRunner
 /// <summary>
 /// Runs commands as child processes.
 /// </summary>
-internal sealed class ProcessCommandRunner : ICommandRunner
+/// <param name="timeout">How long a command may run, or <see langword="null"/> for <see cref="DefaultTimeout"/>.</param>
+internal sealed class ProcessCommandRunner(TimeSpan? timeout = null) : ICommandRunner
 {
+    /// <summary>
+    /// How long a command may run unless another limit is given. A locked keyring can wait for the user to unlock it, so
+    /// the limit is generous, but it keeps a command that never answers from holding up the start of the application for good.
+    /// </summary>
+    internal static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// How long a command may run.
+    /// </summary>
+    private readonly TimeSpan _timeout = timeout ?? DefaultTimeout;
+
     /// <inheritdoc />
     public async Task<CommandResult> RunAsync(
         string fileName,
@@ -61,15 +73,85 @@ internal sealed class ProcessCommandRunner : ICommandRunner
 
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Could not start {fileName}.");
-        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = process.StandardError.ReadToEndAsync(cancellationToken);
-        if (standardInput is not null)
+        using var expiry = new CancellationTokenSource(_timeout);
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, expiry.Token);
+        var token = limited.Token;
+        var output = process.StandardOutput.ReadToEndAsync(token);
+        var error = process.StandardError.ReadToEndAsync(token);
+        try
         {
-            await process.StandardInput.WriteAsync(standardInput.AsMemory(), cancellationToken);
-        }
+            if (standardInput is not null)
+            {
+                try
+                {
+                    await process.StandardInput.WriteAsync(standardInput.AsMemory(), token);
+                }
+                catch (IOException)
+                {
+                    // The command ended before reading its input; its exit code and output tell what happened.
+                }
+            }
 
-        process.StandardInput.Close();
-        await process.WaitForExitAsync(cancellationToken);
-        return new CommandResult(process.ExitCode, await output, await error);
+            try
+            {
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // Same: the pipe is already gone.
+            }
+
+            await process.WaitForExitAsync(token);
+            return new CommandResult(process.ExitCode, await output, await error);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException)
+        {
+            // Cancelled, timed out or broken: the child must not outlive the call, and the output readers are
+            // observed so that none of them ends up as an unobserved failed task.
+            Terminate(process);
+            await ObserveAsync(output, error);
+            if (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException($"{Path.GetFileName(fileName)} did not finish within {_timeout}.");
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Ends a process and its children, if it is still running.
+    /// </summary>
+    /// <param name="process">The process.</param>
+    private static void Terminate(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+            // Already exited.
+        }
+    }
+
+    /// <summary>
+    /// Waits for output readers that were stopped, ignoring the failures a stop causes.
+    /// </summary>
+    /// <param name="readers">The reader tasks.</param>
+    /// <returns>A task that completes when every reader has finished.</returns>
+    private static async Task ObserveAsync(params Task[] readers)
+    {
+        foreach (var reader in readers)
+        {
+            try
+            {
+                await reader;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+            {
+                // The reader was cancelled or its pipe closed with the process.
+            }
+        }
     }
 }
