@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -257,17 +258,26 @@ public sealed class HtmlBodyView : Border
     }
 
     /// <summary>
-    /// Blocks navigation to web and mail links (opening them externally); other navigations such as the document load itself proceed.
+    /// Blocks navigation to web and mail links (opening them externally) and to every other protocol; only the document load itself and in-page anchors proceed.
     /// </summary>
     /// <param name="sender">The web view.</param>
     /// <param name="e">The navigation details.</param>
     private void OnNavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
     {
-        if (!HtmlMailDocument.IsOwnNavigation(e.Request, OperatingSystem.IsMacOS(), ref _loadPending)
-            && HtmlMailDocument.IsExternalLink(e.Request))
+        if (HtmlMailDocument.IsOwnNavigation(e.Request, OperatingSystem.IsMacOS(), ref _loadPending))
+        {
+            return;
+        }
+
+        if (HtmlMailDocument.IsExternalLink(e.Request))
         {
             e.Cancel = true;
             OpenExternally(e.Request);
+        }
+        else if (HtmlMailDocument.IsForeignNavigation(e.Request))
+        {
+            // file:, ftp: and application protocols never load inside the mail view and are not handed to the system either.
+            e.Cancel = true;
         }
     }
 
@@ -301,9 +311,20 @@ public sealed class HtmlBodyView : Border
     /// <param name="uri">The link.</param>
     private async void OpenExternally(Uri uri)
     {
-        if (TopLevel.GetTopLevel(this) is { } topLevel)
+        if (TopLevel.GetTopLevel(this) is not { } topLevel)
+        {
+            return;
+        }
+
+        try
         {
             await topLevel.Launcher.LaunchUriAsync(uri);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // No program for the link or the system refused: nothing the view can do, and an exception escaping an
+            // async void method would end the application.
+            Trace.TraceWarning($"Opening a mail link failed: {ex.GetType().Name}");
         }
     }
 }

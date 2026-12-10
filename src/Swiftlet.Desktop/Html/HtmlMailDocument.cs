@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using AngleSharp.Html.Parser;
 using System.Text.RegularExpressions;
 using Swiftlet.Application.Abstractions;
 using Swiftlet.Application.Queries;
@@ -65,6 +66,7 @@ public static partial class HtmlMailDocument
     {
         ArgumentNullException.ThrowIfNull(html);
         var body = inlineImages is { Count: > 0 } ? ReplaceInlineImages(html, inlineImages) : html;
+        body = RemoveNavigationTags(body);
         return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
             + $"<meta http-equiv=\"Content-Security-Policy\" content=\"{(allowRemoteImages ? PolicyWithRemoteImages : Policy)}\">"
             + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
@@ -90,6 +92,52 @@ public static partial class HtmlMailDocument
     {
         return uri is { IsAbsoluteUri: true }
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto);
+    }
+
+    /// <summary>
+    /// Determines whether a navigation leads somewhere the mail view must never load: every protocol except the
+    /// <c>data:</c> and <c>about:</c> addresses the view uses for the loaded document and its in-page anchors.
+    /// </summary>
+    /// <param name="uri">The target of the navigation, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the navigation has to be cancelled.</returns>
+    public static bool IsForeignNavigation(Uri? uri)
+    {
+        return uri is { IsAbsoluteUri: true }
+            && uri.Scheme != "data"
+            && uri.Scheme != "about"
+            && !IsExternalLink(uri);
+    }
+
+    /// <summary>
+    /// Removes the tags with which a mail could move the view on by itself: <c>meta http-equiv="refresh"</c>
+    /// (which would open the target in the system browser without a click) and <c>base</c>, which redirects every
+    /// relative link. The check parses only when such a tag may be present, and the result is serialized only
+    /// when one was removed, so ordinary mail is left byte for byte as it was.
+    /// </summary>
+    /// <param name="html">The HTML body.</param>
+    /// <returns>The HTML without those tags.</returns>
+    internal static string RemoveNavigationTags(string html)
+    {
+        if (html.IndexOf("<meta", StringComparison.OrdinalIgnoreCase) < 0
+            && html.IndexOf("<base", StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            return html;
+        }
+
+        // The parser decodes attribute values like a browser, so an entity-encoded "refresh" is found as well.
+        var document = new HtmlParser().ParseDocument(html);
+        var found = false;
+        foreach (var element in document.QuerySelectorAll("meta[http-equiv], base").ToList())
+        {
+            if (element.LocalName == "base"
+                || string.Equals(element.GetAttribute("http-equiv")?.Trim(), "refresh", StringComparison.OrdinalIgnoreCase))
+            {
+                element.Remove();
+                found = true;
+            }
+        }
+
+        return found ? document.DocumentElement.OuterHtml : html;
     }
 
     /// <summary>

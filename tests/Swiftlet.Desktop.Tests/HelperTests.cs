@@ -134,6 +134,63 @@ public class HelperTests
     }
 
     /// <summary>
+    /// Verifies only the web view's own data / about addresses and the links handed to the system are exempt from blocking.
+    /// </summary>
+    /// <param name="uri">The navigation target.</param>
+    /// <param name="expected">Whether the navigation must be cancelled without opening it elsewhere.</param>
+    [Theory]
+    [InlineData("file:///C:/Users/me/secret.html", true)]
+    [InlineData("ftp://example.com/a", true)]
+    [InlineData("ms-msdt:/id", true)]
+    [InlineData("javascript:alert(1)", true)]
+    [InlineData("data:text/html,hi", false)]
+    [InlineData("about:blank", false)]
+    [InlineData("https://example.com", false)]
+    [InlineData("mailto:a@example.com", false)]
+    public void IsForeignNavigation_Scheme_BlocksEverythingButOwnLoadAndLinks(string uri, bool expected)
+    {
+        HtmlMailDocument.IsForeignNavigation(new Uri(uri)).Should().Be(expected);
+    }
+
+    /// <summary>
+    /// Verifies a missing navigation target is not blocked.
+    /// </summary>
+    [Fact]
+    public void IsForeignNavigation_Null_ReturnsFalse()
+    {
+        HtmlMailDocument.IsForeignNavigation(null).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Verifies a meta refresh or base tag is removed, however its attribute is written, so a mail cannot move the view on by itself.
+    /// </summary>
+    /// <param name="html">The mail body.</param>
+    [Theory]
+    [InlineData("<meta http-equiv=\"refresh\" content=\"0;url=https://evil.example/\"><p>hi</p>")]
+    [InlineData("<META HTTP-EQUIV=' Refresh ' CONTENT='0;url=mailto:a@b.c'><p>hi</p>")]
+    [InlineData("<meta http-equiv=\"re&#102;resh\" content=\"0;url=https://evil.example/\"><p>hi</p>")]
+    [InlineData("<base href=\"https://evil.example/\"><p>hi</p>")]
+    public void Build_NavigationTag_IsRemoved(string html)
+    {
+        var document = HtmlMailDocument.Build(html);
+
+        document.Should().NotContainEquivalentOf("evil.example").And.NotContainEquivalentOf("mailto:a@b.c");
+        document.Should().Contain("<p>hi</p>");
+    }
+
+    /// <summary>
+    /// Verifies harmless meta tags and plain mail are returned unchanged.
+    /// </summary>
+    [Fact]
+    public void RemoveNavigationTags_HarmlessMeta_ReturnsInputUnchanged()
+    {
+        const string Html = "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\"><p>hi</p>";
+
+        HtmlMailDocument.RemoveNavigationTags(Html).Should().BeSameAs(Html);
+        HtmlMailDocument.RemoveNavigationTags("<p>plain</p>").Should().Be("<p>plain</p>");
+    }
+
+    /// <summary>
     /// Verifies a missing link target is not external.
     /// </summary>
     [Fact]
