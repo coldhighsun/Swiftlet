@@ -79,7 +79,7 @@ public sealed class AiClientFactory(ILogger<AiClientFactory>? logger = null) : I
             OpenTelemetry = false,
             HttpClient = http,
         });
-        return new TranslatingChatClient(client.AsIChatClient(connection.Model), client, logger);
+        return new TranslatingChatClient(client.AsIChatClient(connection.Model), client, connection.ApiKey, logger);
     }
 
     /// <summary>
@@ -101,7 +101,7 @@ public sealed class AiClientFactory(ILogger<AiClientFactory>? logger = null) : I
             Transport = new HttpClientPipelineTransport(http),
         };
         var client = new OpenAIClient(credential, options).GetChatClient(connection.Model);
-        return new TranslatingChatClient(client.AsIChatClient(), http, logger);
+        return new TranslatingChatClient(client.AsIChatClient(), http, connection.ApiKey, logger);
     }
 
     /// <summary>

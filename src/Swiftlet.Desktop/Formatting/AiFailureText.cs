@@ -31,4 +31,32 @@ public static class AiFailureText
             _ => localizer["Ai_ErrorUnknown"],
         };
     }
+
+    /// <summary>
+    /// Describes a failed request, followed by the reason the service gave when there is one.
+    /// </summary>
+    /// <param name="localizer">The localizer.</param>
+    /// <param name="exception">The failure.</param>
+    /// <returns>The text.</returns>
+    public static string Describe(ILocalizer localizer, AiException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return Describe(localizer, exception.Failure, exception.StatusCode, exception.Detail);
+    }
+
+    /// <summary>
+    /// Describes why a request failed, followed by the reason the service gave when there is one.
+    /// </summary>
+    /// <param name="localizer">The localizer.</param>
+    /// <param name="failure">The failure.</param>
+    /// <param name="statusCode">The HTTP status code, if a response arrived.</param>
+    /// <param name="detail">The reason the service gave, if any.</param>
+    /// <returns>The text.</returns>
+    public static string Describe(ILocalizer localizer, AiFailure failure, int? statusCode, string? detail)
+    {
+        var text = Describe(localizer, failure);
+        return statusCode is { } status && detail is not null
+            ? $"{text}\n{localizer.Format("Ai_ErrorDetail", status, detail)}"
+            : text;
+    }
 }

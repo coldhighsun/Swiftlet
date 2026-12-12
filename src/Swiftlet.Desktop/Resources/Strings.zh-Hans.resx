@@ -623,6 +623,7 @@
   <data name="Ai_ErrorNetwork" xml:space="preserve"><value>无法连接到该服务。</value></data>
   <data name="Ai_ErrorTimeout" xml:space="preserve"><value>服务响应超时。</value></data>
   <data name="Ai_ErrorUnknown" xml:space="preserve"><value>请求失败，详情见日志。</value></data>
+  <data name="Ai_ErrorDetail" xml:space="preserve"><value>HTTP {0}：{1}</value></data>
   <data name="Ai_Summarize" xml:space="preserve"><value>摘要</value></data>
   <data name="Ai_Translate" xml:space="preserve"><value>翻译</value></data>
   <data name="Ai_SummaryTitle" xml:space="preserve"><value>邮件摘要</value></data>

@@ -376,7 +376,7 @@ public sealed partial class ComposeAssistViewModel : ObservableObject, IDisposab
         {
             if (_running == running)
             {
-                SetError(() => AiFailureText.Describe(_localizer, ex.Failure));
+                SetError(() => AiFailureText.Describe(_localizer, ex));
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

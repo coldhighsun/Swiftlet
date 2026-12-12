@@ -461,13 +461,14 @@ public sealed class AiMessageRequestTests : IAsyncLifetime
     {
         var second = await AddMessageAsync(2, "second-body");
         _model.Reply = content => content.Contains("second-body", StringComparison.Ordinal)
-            ? throw new AiException(AiFailure.Rejected)
+            ? throw new AiException(AiFailure.Rejected, 400) { Detail = "context too small" }
             : """{"newLabels":["Invoices"]}""";
 
         var results = await ClassifyAsync(Reference(_message), Reference(second));
 
         results.Single(r => r.Message == Reference(second)).Should().Match<MessageClassification>(r =>
-            r.Status == ClassificationStatus.Failed && r.Failure == AiFailure.Rejected);
+            r.Status == ClassificationStatus.Failed && r.Failure == AiFailure.Rejected
+            && r.FailureStatus == 400 && r.FailureDetail == "context too small");
         results.Single(r => r.Message == Reference(_message)).Status.Should().Be(ClassificationStatus.Suggested);
     }
 

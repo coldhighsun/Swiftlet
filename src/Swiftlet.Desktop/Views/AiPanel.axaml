@@ -35,8 +35,10 @@
       </Grid>
       <TextBlock DockPanel.Dock="Bottom" Classes="caption" Margin="0,4,0,0" Text="{Binding NoticeText}" TextWrapping="Wrap"
                  IsVisible="{Binding NoticeText, Converter={x:Static ObjectConverters.IsNotNull}}" />
-      <TextBlock DockPanel.Dock="Bottom" Classes="error" Margin="0,4,0,0" Text="{Binding ErrorText}" TextWrapping="Wrap"
-                 IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="72" HorizontalScrollBarVisibility="Disabled"
+                    IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Classes="error" Margin="0,4,0,0" Text="{Binding ErrorText}" TextWrapping="Wrap" />
+      </ScrollViewer>
       <StackPanel DockPanel.Dock="Top" Margin="0,8,0,0" Spacing="4" IsVisible="{Binding IsWaiting}">
         <TextBlock Classes="caption" Text="{loc:Loc Ai_Waiting}" />
         <ProgressBar IsIndeterminate="True" />

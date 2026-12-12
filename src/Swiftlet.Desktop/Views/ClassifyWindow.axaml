@@ -28,8 +28,10 @@
                   HorizontalContentAlignment="Center" />
         </StackPanel>
       </Grid>
-      <TextBlock DockPanel.Dock="Bottom" Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap" Margin="0,8,0,0"
-                 IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="96" HorizontalScrollBarVisibility="Disabled"
+                    IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Classes="error" Margin="0,8,0,0" Text="{Binding ErrorText}" TextWrapping="Wrap" />
+      </ScrollViewer>
       <Border Classes="card" Padding="0">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <ItemsControl ItemsSource="{Binding Items}">

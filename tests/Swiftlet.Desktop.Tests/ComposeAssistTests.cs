@@ -185,6 +185,23 @@ public sealed class ComposeAssistTests
     }
 
     /// <summary>
+    /// The reason the service gave is shown below the description of the failure.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task RewriteCommand_Refused_ShowsTheReasonOfTheService()
+    {
+        _dispatcher.OnStream<RewriteTextQuery, AiOutput>(
+            (_, _) => throw new AiException(AiFailure.Rejected, 400) { Detail = "context too small" });
+        var (assist, _) = Create("text");
+
+        assist.RewriteCommand.Execute(AiWritingAction.Polish);
+        await assist.Running;
+
+        assist.ErrorText.Should().EndWith("\nHTTP 400: context too small");
+    }
+
+    /// <summary>
     /// With nothing written there is nothing to rewrite, and the quote is not sent.
     /// </summary>
     [Fact]

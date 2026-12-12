@@ -623,6 +623,7 @@
   <data name="Ai_ErrorNetwork" xml:space="preserve"><value>The service could not be reached.</value></data>
   <data name="Ai_ErrorTimeout" xml:space="preserve"><value>The service did not answer in time.</value></data>
   <data name="Ai_ErrorUnknown" xml:space="preserve"><value>The request failed. See the log for details.</value></data>
+  <data name="Ai_ErrorDetail" xml:space="preserve"><value>HTTP {0}: {1}</value></data>
   <data name="Ai_Summarize" xml:space="preserve"><value>Summarize</value></data>
   <data name="Ai_Translate" xml:space="preserve"><value>Translate</value></data>
   <data name="Ai_SummaryTitle" xml:space="preserve"><value>Summary</value></data>

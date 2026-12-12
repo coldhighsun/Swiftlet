@@ -130,6 +130,11 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
     private int _done;
 
     /// <summary>
+    /// The reasons of failed requests already shown on a message, so a failure shared by all is not repeated on each.
+    /// </summary>
+    private readonly HashSet<(int? Status, string Detail)> _shownReasons = [];
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="ClassifyViewModel"/> class.
     /// </summary>
     /// <param name="dispatcher">The request dispatcher.</param>
@@ -344,7 +349,7 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
         }
         catch (AiException ex)
         {
-            ErrorText = AiFailureText.Describe(_localizer, ex.Failure);
+            ErrorText = AiFailureText.Describe(_localizer, ex);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -392,7 +397,10 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
         item.Suggestions = suggestions;
         if (result.Failure is { } failure)
         {
-            item.StatusText = AiFailureText.Describe(_localizer, failure);
+            var detail = result.FailureDetail is { } reason && _shownReasons.Add((result.FailureStatus, reason))
+                ? reason
+                : null;
+            item.StatusText = AiFailureText.Describe(_localizer, failure, result.FailureStatus, detail);
         }
         else
         {
