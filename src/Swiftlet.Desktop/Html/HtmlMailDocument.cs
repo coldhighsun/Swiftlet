@@ -66,7 +66,7 @@ public static partial class HtmlMailDocument
     {
         ArgumentNullException.ThrowIfNull(html);
         var body = inlineImages is { Count: > 0 } ? ReplaceInlineImages(html, inlineImages) : html;
-        body = RemoveNavigationTags(body);
+        body = RemoveUnreadableTargets(RemoveNavigationTags(body), OperatingSystem.IsMacOS());
         return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
             + $"<meta http-equiv=\"Content-Security-Policy\" content=\"{(allowRemoteImages ? PolicyWithRemoteImages : Policy)}\">"
             + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
@@ -109,27 +109,32 @@ public static partial class HtmlMailDocument
     }
 
     /// <summary>
-    /// Removes the tags with which a mail could move the view on by itself: <c>meta http-equiv="refresh"</c>
-    /// (which would open the target in the system browser without a click) and <c>base</c>, which redirects every
-    /// relative link. The check parses only when such a tag may be present, and the result is serialized only
-    /// when one was removed, so ordinary mail is left byte for byte as it was.
+    /// Removes the tags that make the view navigate without a click, which would open the target in the system browser
+    /// as soon as the mail is shown: <c>meta http-equiv="refresh"</c>, frames and embedded objects (the web view reports
+    /// their loads as navigations although the policy blocks them), and <c>base</c>, which redirects every relative
+    /// link. The check parses only when such a tag may be present, and the result is serialized only when one was
+    /// removed, so ordinary mail is left byte for byte as it was.
     /// </summary>
     /// <param name="html">The HTML body.</param>
     /// <returns>The HTML without those tags.</returns>
     internal static string RemoveNavigationTags(string html)
     {
-        if (html.IndexOf("<meta", StringComparison.OrdinalIgnoreCase) < 0
-            && html.IndexOf("<base", StringComparison.OrdinalIgnoreCase) < 0)
+        // A declarative shadow root would hide tags from the check below, and mail has no use for one: without the
+        // attribute it stays an inert template. An attribute name cannot be entity-encoded, so the text is enough.
+        html = html.Replace("shadowrootmode", "data-inert", StringComparison.OrdinalIgnoreCase);
+        if (!NavigationTagHint().IsMatch(html))
         {
             return html;
         }
 
-        // The parser decodes attribute values like a browser, so an entity-encoded "refresh" is found as well.
-        var document = new HtmlParser().ParseDocument(html);
+        // The parser decodes attribute values like a browser, so an entity-encoded "refresh" is found as well. The web
+        // view has scripting enabled, which decides how it reads "noscript"; the parser has to read it the same way.
+        var document = new HtmlParser(new HtmlParserOptions { IsScripting = true }).ParseDocument(html);
         var found = false;
-        foreach (var element in document.QuerySelectorAll("meta[http-equiv], base").ToList())
+        foreach (var element in document.QuerySelectorAll(
+            "meta[http-equiv], base, iframe, frame, object, embed").ToList())
         {
-            if (element.LocalName == "base"
+            if (element.LocalName != "meta"
                 || string.Equals(element.GetAttribute("http-equiv")?.Trim(), "refresh", StringComparison.OrdinalIgnoreCase))
             {
                 element.Remove();
@@ -200,4 +205,14 @@ public static partial class HtmlMailDocument
         RegexOptions.IgnoreCase,
         matchTimeoutMilliseconds: 2000)]
     private static partial Regex RemoteImageReference();
+
+    /// <summary>
+    /// Matches the start of a tag that <see cref="RemoveNavigationTags"/> may have to remove.
+    /// </summary>
+    /// <returns>The compiled regex.</returns>
+    [GeneratedRegex(
+        "<(meta|base|iframe|frame|object|embed)",
+        RegexOptions.IgnoreCase,
+        matchTimeoutMilliseconds: 2000)]
+    private static partial Regex NavigationTagHint();
 }
