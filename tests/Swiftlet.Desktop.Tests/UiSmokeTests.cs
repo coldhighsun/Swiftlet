@@ -3532,7 +3532,7 @@ public class UiSmokeTests
                 bar.GetVisualAncestors().OfType<MessageView>().Should().ContainSingle("the bar sits in the message header");
                 buttons.Should().OnlyContain(b => !string.IsNullOrEmpty(ToolTip.GetTip(b) as string)
                     && !string.IsNullOrEmpty(UiQueries.Caption(b)));
-                // A hidden button (the folded-state menu here) is not templated, so only the shown ones have an icon.
+                // A hidden button is not templated, so only the shown ones have an icon.
                 buttons.Where(b => b.IsEffectivelyVisible)
                     .Should().OnlyContain(b => b.GetVisualDescendants().OfType<PathIcon>().Any(i => i.Data != null));
                 window.Close();
@@ -3541,14 +3541,13 @@ public class UiSmokeTests
     }
 
     /// <summary>
-    /// Verifies a wide header shows every action inline and a narrow one folds the secondary actions into a menu.
+    /// Verifies the expanded bar shows every action inline in a wide and in a narrow header.
     /// </summary>
     /// <param name="width">The window width.</param>
-    /// <param name="inline">Whether the secondary actions are expected inline.</param>
     [Theory]
-    [InlineData(1900, true)]
-    [InlineData(1000, false)]
-    public async Task MainWindow_ReaderActions_FoldSecondaryActionsWhenNarrow(int width, bool inline)
+    [InlineData(1900)]
+    [InlineData(1000)]
+    public async Task MainWindow_ReaderActions_ShowEveryActionAtAnyWidth(int width)
     {
         await DispatchAsync(
             async () =>
@@ -3567,15 +3566,59 @@ public class UiSmokeTests
                 var visible = bar.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible)
                     .Select(UiQueries.Caption).ToList();
                 visible.Should().Contain(["Reply", "Forward", "Star", "Delete"]);
-                if (inline)
-                {
-                    visible.Should().Contain(["Labels", "Archive", "View in browser"]).And.NotContain("More actions");
-                }
-                else
-                {
-                    visible.Should().Contain("More actions").And.NotContain(["Labels", "Archive"]);
-                }
+                visible.Should().Contain(["Labels", "Archive", "View in browser"]);
+                // A bar at the top right of a wide header puts its last button where the handle was, so that one must be harmless.
+                visible[^1].Should().Be("View in browser");
 
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the bar hides only the caption of Reply in a narrow header: the texts of its tooltips and of the labels
+    /// menu, which are logically inside the bar, stay visible at every width.
+    /// </summary>
+    /// <param name="width">The window width.</param>
+    /// <param name="caption">Whether Reply is expected to show its caption.</param>
+    [Theory]
+    [InlineData(800, false)]
+    [InlineData(1900, true)]
+    public async Task MainWindow_ReaderActions_HideOnlyTheReplyCaption(int width, bool caption)
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = width, Height = 900 };
+                Render(window, $"main-window-actions-texts-{width}", "en");
+                UiQueries.ExpandReaderActions(window);
+                var buttons = UiQueries.ReaderActions(window)!.GetVisualDescendants().OfType<Button>().ToList();
+                var reply = buttons.Single(b => UiQueries.Caption(b) == "Reply");
+                var forward = buttons.Single(b => UiQueries.Caption(b) == "Forward");
+                var labels = buttons.Single(b => UiQueries.Caption(b) == "Labels");
+
+                reply.GetVisualDescendants().OfType<TextBlock>().Single().IsVisible.Should().Be(caption);
+
+                ToolTip.SetIsOpen(forward, true);
+                Dispatcher.UIThread.RunJobs();
+                var tip = window.GetVisualDescendants().OfType<ToolTip>().Single();
+                tip.GetVisualDescendants().OfType<TextBlock>().Should().ContainSingle()
+                    .Which.IsVisible.Should().BeTrue();
+                ToolTip.SetIsOpen(forward, false);
+
+                var flyout = labels.Flyout.Should().BeOfType<Flyout>().Subject;
+                flyout.ShowAt(labels);
+                Dispatcher.UIThread.RunJobs();
+                var texts = ((Control)flyout.Content!).GetVisualDescendants().OfType<TextBlock>().ToList();
+                texts.Select(t => t.Text).Should().Contain("Work");
+                texts.Should().OnlyContain(t => t.IsVisible);
+                flyout.Hide();
                 window.Close();
             },
             TestContext.Current.CancellationToken);
@@ -3615,8 +3658,8 @@ public class UiSmokeTests
     }
 
     /// <summary>
-    /// Verifies the bar shows only a handle at rest, expands while the pointer rests on it, stays open while one of its
-    /// menus is open and folds again after the pointer left.
+    /// Verifies the bar shows only a handle at rest, expands while the pointer rests on it and folds again after the
+    /// pointer left.
     /// </summary>
     [Fact]
     public async Task MainWindow_ReaderActions_ExpandOnHoverAndFoldAfterwards()
@@ -3658,6 +3701,50 @@ public class UiSmokeTests
 
                 bar.Classes.Should().NotContain(HoverExpand.ExpandedClass);
                 handle.IsEffectivelyVisible.Should().BeTrue();
+                window.Close();
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the bar stays expanded under the labels menu already at its first expansion, when the button of that menu
+    /// is only created by expanding.
+    /// </summary>
+    [Fact]
+    public async Task MainWindow_ReaderActions_FirstExpansion_StaysOpenUnderTheLabelsMenu()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var scenario = new MainWindowViewModelTests.Scenario();
+                scenario.Localizer.SetPreference("en");
+                await scenario.StartAsync();
+                scenario.ViewModel.SelectedMessage = scenario.ViewModel.Messages[0];
+                await scenario.ViewModel.WhenIdleAsync();
+                var window = new MainWindow { DataContext = scenario.ViewModel, Width = 1200, Height = 760 };
+                Render(window, "main-window-actions-menu", "en");
+                var bar = UiQueries.ReaderActions(window)!;
+                HoverExpand.SetDelay(bar, TimeSpan.FromMilliseconds(30));
+                var handle = bar.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Handle");
+
+                window.MouseMove(handle.TranslatePoint(new Point(10, 10), window)!.Value);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var labels = bar.GetVisualDescendants().OfType<Button>().Single(b => UiQueries.Caption(b) == "Labels");
+                var point = labels.TranslatePoint(new Point(labels.Bounds.Width / 2, labels.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                labels.Flyout!.IsOpen.Should().BeTrue();
+
+                window.MouseMove(new Point(5, 5));
+                await Task.Delay(150, TestContext.Current.CancellationToken);
+                Dispatcher.UIThread.RunJobs();
+
+                bar.Classes.Should().Contain(HoverExpand.ExpandedClass);
+                labels.Flyout.Hide();
                 window.Close();
             },
             TestContext.Current.CancellationToken);
@@ -3905,38 +3992,37 @@ public class UiSmokeTests
     }
 
     /// <summary>
-    /// Verifies a narrow message window moves its secondary actions into the "more" menu, which shows them for the window's
-    /// own view model.
+    /// Verifies a narrow message window still shows every action inline once the bar is expanded.
     /// </summary>
     [Fact]
-    public async Task MessageWindow_Narrow_MovesSecondaryActionsIntoMoreMenu()
+    public async Task MessageWindow_Narrow_ShowsEveryActionInline()
     {
         await DispatchAsync(
             async () =>
             {
                 LocalizationManager.Instance.SetPreference("en");
-                var scenario = new MainWindowViewModelTests.Scenario();
+                var scenario = new MainWindowViewModelTests.Scenario(withAi: true);
                 scenario.Localizer.SetPreference("en");
                 await scenario.StartAsync();
                 scenario.ViewModel.OpenMessageWindow(scenario.ViewModel.Messages[0]);
                 var viewModel = scenario.Dialogs.MessageWindows.Single();
-                var window = new MessageWindow { DataContext = viewModel, WindowState = WindowState.Normal, Width = 600, Height = 600 };
+                var window = new MessageWindow { DataContext = viewModel, WindowState = WindowState.Normal, Width = 520, Height = 600 };
                 Render(window, "message-window-narrow", "en");
                 UiQueries.ExpandReaderActions(window);
 
                 var buttons = UiQueries.ReaderActions(window)!.GetVisualDescendants().OfType<Button>()
                     .Where(b => b.IsEffectivelyVisible).ToList();
-                var more = buttons.Single(b => b.Name == "ReaderMoreSecondary");
-                buttons.Should().NotContain(b => b.Name == "ColorToggle");
-                var flyout = more.Flyout.Should().BeOfType<Flyout>().Subject;
-                flyout.ShowAt(more);
-                Dispatcher.UIThread.RunJobs();
-                var content = flyout.Content.Should().BeOfType<ContentControl>().Subject;
-                content.Content.Should().BeSameAs(viewModel);
-                var popup = content.GetVisualDescendants().OfType<Button>().ToList();
-                popup.Should().Contain(b => b.Name == "ColorToggle");
-                popup.Single(b => b.Command == viewModel.ArchiveCommand).Should().NotBeNull();
-                flyout.Hide();
+                buttons.Should().HaveCount(8);
+                buttons.Should().Contain(b => b.Command == viewModel.ArchiveCommand);
+                // A bar at the top right of a wide header puts its last button where the handle was, so that one must be harmless.
+                buttons[^1].Name.Should().Be("ColorToggle");
+                foreach (var button in buttons)
+                {
+                    button.TranslatePoint(default, window)!.Value.X.Should().BeGreaterThanOrEqualTo(0, UiQueries.Caption(button));
+                    button.TranslatePoint(new Point(button.Bounds.Width, 0), window)!.Value.X
+                        .Should().BeLessThanOrEqualTo(520, UiQueries.Caption(button));
+                }
+
                 window.Close();
             },
             TestContext.Current.CancellationToken);
@@ -4355,6 +4441,7 @@ public class UiSmokeTests
     /// <param name="language">The UI language.</param>
     [Theory]
     [InlineData("zh-Hans")]
+    [InlineData("zh-Hant")]
     [InlineData("en")]
     public async Task MainWindow_MinimumWidth_PanesAndActionsFit(string language)
     {
@@ -4383,18 +4470,22 @@ public class UiSmokeTests
                 var reader = window.FindControl<Control>("ReaderPane")!;
                 reader.Bounds.Width.Should().BeGreaterThanOrEqualTo(300);
                 reader.Bounds.Right.Should().BeLessThanOrEqualTo(800);
-                // Narrow: the secondary actions sit behind the "more" button.
+                // Even the narrowest pane shows every action inline, inside the pane.
                 var buttons = UiQueries.ReaderActions(window)!.GetVisualDescendants().OfType<Button>()
                     .Where(b => b.IsEffectivelyVisible).ToList();
-                buttons.Should().HaveCount(5);
-                buttons.Should().Contain(b => b.Name == "ReaderMoreSecondary");
+                buttons.Should().HaveCount(10);
+                var bar = UiQueries.ReaderActions(window)!;
                 foreach (var button in buttons)
                 {
                     button.Bounds.Width.Should().BeGreaterThan(0);
-                    button.TranslatePoint(new Point(button.Bounds.Width, 0), window)!.Value.X
-                        .Should().BeLessThanOrEqualTo(800, UiQueries.Caption(button));
+                    button.TranslatePoint(default, bar)!.Value.X.Should().BeGreaterThanOrEqualTo(0, UiQueries.Caption(button));
+                    button.TranslatePoint(new Point(button.Bounds.Width, 0), bar)!.Value.X
+                        .Should().BeLessThanOrEqualTo(bar.Bounds.Width, UiQueries.Caption(button));
                 }
 
+                bar.TranslatePoint(new Point(bar.Bounds.Width, 0), reader)!.Value.X.Should().BeLessThanOrEqualTo(reader.Bounds.Width);
+
+                Snapshot(window, $"main-window-narrow-actions-{language}");
                 window.Close();
             },
             TestContext.Current.CancellationToken);

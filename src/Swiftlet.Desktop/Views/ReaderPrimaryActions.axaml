@@ -4,13 +4,13 @@
              xmlns:loc="using:Swiftlet.Desktop.Localization"
              x:Class="Swiftlet.Desktop.Views.ReaderPrimaryActions"
              x:DataType="main:IReaderActionSource">
-  <!-- The actions that stay in view while the bar is narrow: reply, forward, star and delete. -->
+  <!-- The first actions of the bar, the same in the reading pane and the message window: reply, forward, star and delete. -->
   <StackPanel Orientation="Horizontal">
     <Button Classes="icon compact" Command="{Binding ReplyCommand}"
             ToolTip.Tip="{loc:Loc Toolbar_Reply}" AutomationProperties.Name="{loc:Loc Toolbar_Reply}">
       <StackPanel Orientation="Horizontal" Spacing="8">
         <PathIcon Data="{StaticResource Icon.Reply}" />
-        <TextBlock Text="{loc:Loc Toolbar_Reply}" />
+        <TextBlock Classes="replyCaption" Text="{loc:Loc Toolbar_Reply}" />
       </StackPanel>
     </Button>
     <Button Classes="icon compact" Command="{Binding ForwardCommand}"

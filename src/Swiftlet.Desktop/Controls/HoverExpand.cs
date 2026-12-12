@@ -173,6 +173,9 @@ public static class HoverExpand
             _timer.Stop();
             HookMenus();
             _target.Classes.Set(ExpandedClass, true);
+
+            // Buttons in templated content exist only once expanding has shown them, so their menus are looked for again.
+            Dispatcher.UIThread.Post(HookMenus, DispatcherPriority.Background);
         }
 
         /// <summary>

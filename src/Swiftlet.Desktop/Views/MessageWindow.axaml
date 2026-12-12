@@ -22,8 +22,9 @@
               <DataTemplate>
                 <StackPanel Orientation="Horizontal">
                   <views:AiActionButtons />
-                  <views:ColorToggleButton />
+                  <!-- Not last, for the reason given in ReaderSecondaryActions. -->
                   <views:ArchiveActionButton />
+                  <views:ColorToggleButton />
                 </StackPanel>
               </DataTemplate>
             </views:ReaderActionBar.SecondaryTemplate>

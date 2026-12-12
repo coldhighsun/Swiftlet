@@ -5,7 +5,7 @@
              xmlns:loc="using:Swiftlet.Desktop.Localization"
              x:Class="Swiftlet.Desktop.Views.ReaderSecondaryActions"
              x:DataType="main:MainWindowViewModel">
-  <!-- The actions that move into the "more" menu when the bar is narrow. -->
+  <!-- The actions of the reading pane that follow the primary ones. -->
   <StackPanel Orientation="Horizontal">
     <views:AiActionButtons />
     <Button Classes="icon compact" ToolTip.Tip="{loc:Loc Toolbar_Labels}" AutomationProperties.Name="{loc:Loc Toolbar_Labels}">
@@ -31,11 +31,13 @@
       </Button.Flyout>
       <PathIcon Data="{StaticResource Icon.Tag}" />
     </Button>
+    <!-- Not last: a bar at the top right grows leftwards, which puts its last button under the pointer that rested on the
+         handle, and a click there must not archive. -->
+    <views:ArchiveActionButton />
     <views:ColorToggleButton />
     <Button Classes="icon compact" Command="{Binding OpenHtmlCommand}"
             ToolTip.Tip="{loc:Loc Toolbar_ViewInBrowser}" AutomationProperties.Name="{loc:Loc Toolbar_ViewInBrowser}">
       <PathIcon Data="{StaticResource Icon.Browser}" />
     </Button>
-    <views:ArchiveActionButton />
   </StackPanel>
 </UserControl>

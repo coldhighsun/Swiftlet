@@ -611,7 +611,6 @@
               <DataTemplate DataType="main:MessageItemViewModel">
                 <views:MessageView AiAssist="{Binding $parent[Window].((main:MainWindowViewModel)DataContext).AiAssist}">
                   <views:MessageView.Actions>
-                    <!-- Wide header: all actions inline. Narrow header: the secondary ones move into a "more" menu. -->
                     <views:ReaderActionBar x:DataType="main:MainWindowViewModel" DataContext="{Binding $parent[Window].DataContext}">
                       <views:ReaderActionBar.SecondaryTemplate>
                         <DataTemplate>

@@ -121,7 +121,6 @@
   <data name="Menu_Message_Labels" xml:space="preserve"><value>標籤</value></data>
   <data name="Status_MoveQueued" xml:space="preserve"><value>正在後臺將 {0} 封郵件移動到“{1}”</value></data>
   <data name="Toolbar_Archive" xml:space="preserve"><value>歸檔</value></data>
-  <data name="Toolbar_More" xml:space="preserve"><value>更多操作</value></data>
   <data name="Status_ArchiveQueued" xml:space="preserve"><value>正在後臺歸檔 {0} 封郵件</value></data>
   <data name="Error_ArchiveMessage" xml:space="preserve"><value>歸檔郵件失敗</value></data>
   <data name="EditAccount_ArchiveFolder" xml:space="preserve"><value>歸檔資料夾</value></data>

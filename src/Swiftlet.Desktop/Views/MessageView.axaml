@@ -58,7 +58,7 @@
     <StackPanel DockPanel.Dock="Top" Spacing="12">
       <TextBlock Classes="title" Text="{Binding Subject}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                  ToolTip.Tip="{Binding Subject}" />
-      <!-- The container name lets the actions at the right fold by the width of the header. -->
+      <!-- The container name lets the actions be placed and tightened by the width of the header. -->
       <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="0" ColumnSpacing="12" Container.Name="reader" Container.Sizing="Width">
         <Border Width="40" Height="40" CornerRadius="20" Background="{Binding SenderBrush}" VerticalAlignment="Top">
           <TextBlock Text="{Binding SenderInitial}" Foreground="White" FontSize="16" HorizontalAlignment="Center"
