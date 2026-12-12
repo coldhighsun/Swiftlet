@@ -318,8 +318,10 @@ public class SecretStoreAndWorkerTests
     public async Task RunOnceAsync_FirstAccountDeletedMidSync_SecondAccountStillSyncs()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var connection = new SqliteConnection("DataSource=:memory:");
-        await connection.OpenAsync(ct);
+        // A file, so that every context has a connection of its own as in the application: the two accounts sync side by
+        // side, and one shared connection fails now and then with "database is locked".
+        using var directory = new EncryptionTestDirectory();
+        var databasePath = directory.File("swiftlet.db");
         var factory = new FakeImapSessionFactory();
         factory.Session.Folders.Add(TestData.Folder("INBOX", FolderRole.Inbox));
         factory.Session.Messages["INBOX"] = [TestData.Remote(1)];
@@ -330,7 +332,7 @@ public class SecretStoreAndWorkerTests
         services.AddApplication();
         services.AddSingleton<TimeProvider>(clock);
         services.AddSingleton<IImapSessionFactory>(factory);
-        services.AddDbContext<GlobalDbContext>(o => o.UseSqlite(connection));
+        services.AddDbContext<GlobalDbContext>(o => o.UseSqlite($"DataSource={databasePath};Pooling=False"));
         services.AddSingleton<InMemoryAccountDbContextFactory>();
         services.AddSingleton<IAccountDbContextFactory>(sp => sp.GetRequiredService<InMemoryAccountDbContextFactory>());
         services.AddScoped<AccountContextProvider>();
@@ -352,15 +354,15 @@ public class SecretStoreAndWorkerTests
             secondId = all[1].Id;
         }
 
-        var deleted = false;
+        var deleted = 0;
         factory.Session.OnListFolders = () =>
         {
-            if (deleted)
+            // Both accounts may get here at the same time.
+            if (Interlocked.Exchange(ref deleted, 1) == 1)
             {
                 return;
             }
 
-            deleted = true;
             // The hook cannot be async, so block on the delete through a separate scope (its own DbContext).
             var other = provider.CreateAsyncScope();
             try
@@ -380,7 +382,7 @@ public class SecretStoreAndWorkerTests
 
         await worker.RunOnceAsync(ct);
 
-        deleted.Should().BeTrue();
+        deleted.Should().Be(1);
         await using var verify = provider.CreateAsyncScope();
         var folders = await verify.ServiceProvider.GetRequiredService<IFolderRepository>().GetByAccountAsync(secondId, ct);
         folders.Should().ContainSingle();
