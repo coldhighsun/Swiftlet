@@ -213,6 +213,53 @@ public sealed class ClassifyViewModelTests
     }
 
     /// <summary>
+    /// A message whose request failed shows the reason the service gave.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Start_OneMessageRefused_ShowsTheReasonOfTheService()
+    {
+        _dispatcher.OnStream<ClassifyMessagesQuery, MessageClassification>((query, _) => new[]
+        {
+            new MessageClassification(query.Messages[0], ClassificationStatus.Failed, [], AiFailure.Rejected)
+            {
+                FailureStatus = 400,
+                FailureDetail = "context too small",
+            },
+        }.ToAsyncEnumerable());
+        var viewModel = Create();
+
+        viewModel.Start();
+        await viewModel.Running;
+
+        viewModel.Items[0].StatusText.Should().EndWith("\nHTTP 400: context too small");
+    }
+
+    /// <summary>
+    /// A reason shared by several messages is shown on the first of them only.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Start_SameReasonTwice_ShowsItOnce()
+    {
+        _dispatcher.OnStream<ClassifyMessagesQuery, MessageClassification>((query, _) => query.Messages
+            .Take(2)
+            .Select(m => new MessageClassification(m, ClassificationStatus.Failed, [], AiFailure.Rejected)
+            {
+                FailureStatus = 400,
+                FailureDetail = "context too small",
+            })
+            .ToAsyncEnumerable());
+        var viewModel = Create();
+
+        viewModel.Start();
+        await viewModel.Running;
+
+        viewModel.Items[0].StatusText.Should().EndWith("\nHTTP 400: context too small");
+        viewModel.Items[1].StatusText.Should().Be("The service rejected the request.");
+    }
+
+    /// <summary>
     /// Only the first twenty messages are listed, with a note.
     /// </summary>
     [Fact]

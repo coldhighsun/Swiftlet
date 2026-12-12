@@ -272,6 +272,24 @@ public sealed class AiAssistViewModelTests
     }
 
     /// <summary>
+    /// The reason the service gave is shown below the description of the failure.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_Refused_ShowsTheReasonOfTheService()
+    {
+        _dispatcher.OnStream<SummarizeMessageQuery, AiOutput>(
+            (_, _) => throw new AiException(AiFailure.Rejected, 400) { Detail = "context too small" });
+        var viewModel = Create();
+        viewModel.Show(_message);
+
+        viewModel.SummarizeCommand.Execute(null);
+        await viewModel.Running;
+
+        viewModel.ErrorText.Should().EndWith("\nHTTP 400: context too small");
+    }
+
+    /// <summary>
     /// While a translation by pieces runs, the message stays shown although its text arrives; the translated message
     /// replaces it only when it is complete.
     /// </summary>

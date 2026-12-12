@@ -432,7 +432,7 @@ public sealed partial class AiProfileViewModel : ObservableObject
         catch (AiException ex)
         {
             StatusText = null;
-            ErrorText = AiFailureText.Describe(_localizer, ex.Failure);
+            ErrorText = AiFailureText.Describe(_localizer, ex);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

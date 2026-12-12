@@ -14,53 +14,60 @@
       <Button Content="{loc:Loc Common_Cancel}" Command="{Binding CancelCommand}" IsCancel="True" />
       <Button Content="{loc:Loc Ai_TestAndSave}" Command="{Binding SaveCommand}" Classes="accent" IsDefault="True" />
     </controls:DialogFrame.Footer>
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="16" Spacing="12">
-        <StackPanel Spacing="8" IsEnabled="{Binding IsIdle}">
-          <TextBlock Classes="secondary" Text="{loc:Loc Ai_Name}" />
-          <TextBox x:Name="NameBox" Text="{Binding Name}" MaxLength="50" AutomationProperties.Name="{loc:Loc Ai_Name}" />
-          <TextBlock Classes="secondary" Text="{loc:Loc Ai_Provider}" />
-          <ComboBox ItemsSource="{Binding ProviderOptions}" SelectedItem="{Binding SelectedProvider}"
-                    HorizontalAlignment="Stretch" AutomationProperties.Name="{loc:Loc Ai_Provider}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="settings:ChoiceOptionViewModel">
-                <TextBlock Text="{Binding DisplayName}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <TextBlock Classes="secondary" Text="{loc:Loc Ai_Endpoint}" />
-          <TextBox Text="{Binding Endpoint}" AutomationProperties.Name="{loc:Loc Ai_Endpoint}" />
-          <TextBlock Classes="caption" Text="{loc:Loc Ai_EndpointHint}" TextWrapping="Wrap" />
-          <TextBlock Classes="secondary" Text="{loc:Loc Ai_Model}" />
-          <ComboBox IsEditable="True" Text="{Binding Model}" ItemsSource="{Binding ModelSuggestions}"
-                    IsVisible="{Binding HasModelSuggestions}"
-                    HorizontalAlignment="Stretch" AutomationProperties.Name="{loc:Loc Ai_Model}" />
-          <TextBox Text="{Binding Model}" IsVisible="{Binding !HasModelSuggestions}"
-                   AutomationProperties.Name="{loc:Loc Ai_Model}" />
-          <TextBlock Classes="secondary" Text="{loc:Loc Ai_ApiKey}" />
-          <TextBox Text="{Binding ApiKey}" PasswordChar="●" PlaceholderText="{Binding KeyPlaceholder}"
-                   AutomationProperties.Name="{loc:Loc Ai_ApiKey}" />
-          <TextBlock Classes="secondary" Text="{loc:Loc Ai_MaxInput}" Margin="0,8,0,0" />
-          <NumericUpDown Value="{Binding MaxInputCharacters}" Minimum="1000" Maximum="500000" Increment="1000"
-                         FormatString="0" Width="180" HorizontalAlignment="Left"
-                         AutomationProperties.Name="{loc:Loc Ai_MaxInput}" />
-          <TextBlock Classes="caption" Text="{loc:Loc Ai_MaxInputHint}" TextWrapping="Wrap" />
-          <TextBlock Classes="secondary" Text="{loc:Loc Ai_Segment}" Margin="0,8,0,0" />
-          <ComboBox ItemsSource="{Binding SegmentOptions}" SelectedItem="{Binding SelectedSegment}"
-                    HorizontalAlignment="Stretch" AutomationProperties.Name="{loc:Loc Ai_Segment}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="settings:ChoiceOptionViewModel">
-                <TextBlock Text="{Binding DisplayName}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <TextBlock Classes="caption" Text="{loc:Loc Ai_SegmentHint}" TextWrapping="Wrap" />
+    <DockPanel>
+      <!-- Outside the scrolled form, so the outcome of a test is seen without scrolling. -->
+      <ScrollViewer DockPanel.Dock="Bottom" Margin="16,0" MaxHeight="120" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+          <TextBlock Classes="secondary" Margin="0,8" Text="{Binding StatusText}" TextWrapping="Wrap"
+                     IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Classes="error" Margin="0,8" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                     IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
-        <TextBlock Classes="secondary" Text="{Binding StatusText}" TextWrapping="Wrap"
-                   IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
-                   IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-      </StackPanel>
-    </ScrollViewer>
+      </ScrollViewer>
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="16" Spacing="12">
+          <StackPanel Spacing="8" IsEnabled="{Binding IsIdle}">
+            <TextBlock Classes="secondary" Text="{loc:Loc Ai_Name}" />
+            <TextBox x:Name="NameBox" Text="{Binding Name}" MaxLength="50" AutomationProperties.Name="{loc:Loc Ai_Name}" />
+            <TextBlock Classes="secondary" Text="{loc:Loc Ai_Provider}" />
+            <ComboBox ItemsSource="{Binding ProviderOptions}" SelectedItem="{Binding SelectedProvider}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="{loc:Loc Ai_Provider}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="settings:ChoiceOptionViewModel">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Classes="secondary" Text="{loc:Loc Ai_Endpoint}" />
+            <TextBox Text="{Binding Endpoint}" AutomationProperties.Name="{loc:Loc Ai_Endpoint}" />
+            <TextBlock Classes="caption" Text="{loc:Loc Ai_EndpointHint}" TextWrapping="Wrap" />
+            <TextBlock Classes="secondary" Text="{loc:Loc Ai_Model}" />
+            <ComboBox IsEditable="True" Text="{Binding Model}" ItemsSource="{Binding ModelSuggestions}"
+                      IsVisible="{Binding HasModelSuggestions}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="{loc:Loc Ai_Model}" />
+            <TextBox Text="{Binding Model}" IsVisible="{Binding !HasModelSuggestions}"
+                     AutomationProperties.Name="{loc:Loc Ai_Model}" />
+            <TextBlock Classes="secondary" Text="{loc:Loc Ai_ApiKey}" />
+            <TextBox Text="{Binding ApiKey}" PasswordChar="●" PlaceholderText="{Binding KeyPlaceholder}"
+                     AutomationProperties.Name="{loc:Loc Ai_ApiKey}" />
+            <TextBlock Classes="secondary" Text="{loc:Loc Ai_MaxInput}" Margin="0,8,0,0" />
+            <NumericUpDown Value="{Binding MaxInputCharacters}" Minimum="1000" Maximum="500000" Increment="1000"
+                           FormatString="0" Width="180" HorizontalAlignment="Left"
+                           AutomationProperties.Name="{loc:Loc Ai_MaxInput}" />
+            <TextBlock Classes="caption" Text="{loc:Loc Ai_MaxInputHint}" TextWrapping="Wrap" />
+            <TextBlock Classes="secondary" Text="{loc:Loc Ai_Segment}" Margin="0,8,0,0" />
+            <ComboBox ItemsSource="{Binding SegmentOptions}" SelectedItem="{Binding SelectedSegment}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="{loc:Loc Ai_Segment}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="settings:ChoiceOptionViewModel">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Classes="caption" Text="{loc:Loc Ai_SegmentHint}" TextWrapping="Wrap" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
   </controls:DialogFrame>
 </Window>

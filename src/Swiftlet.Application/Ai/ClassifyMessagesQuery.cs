@@ -53,6 +53,16 @@ public sealed record MessageClassification(
     /// Gets the names of suggested labels that do not exist yet; nothing is created before the user applies them.
     /// </summary>
     public IReadOnlyList<string> NewLabelNames { get; init; } = [];
+
+    /// <summary>
+    /// Gets the HTTP status code of the failed request, if a response arrived.
+    /// </summary>
+    public int? FailureStatus { get; init; }
+
+    /// <summary>
+    /// Gets the reason the service gave for the failure; shown on screen, never logged.
+    /// </summary>
+    public string? FailureDetail { get; init; }
 }
 
 /// <summary>
@@ -193,7 +203,7 @@ public sealed class ClassifyMessagesQueryHandler(
             // Whichever of the failed tasks it sees first, it gets the same reason.
             if (slots.GeneralFailure is { } earlier)
             {
-                throw new AiException(earlier.Failure, earlier.StatusCode);
+                throw new AiException(earlier.Failure, earlier.StatusCode) { Detail = earlier.Detail };
             }
 
             // The user may have taken the service away, or switched the automatic classification off, meanwhile.
@@ -236,7 +246,11 @@ public sealed class ClassifyMessagesQueryHandler(
         catch (AiException ex) when (ex.Failure is AiFailure.Rejected or AiFailure.Timeout or AiFailure.Unavailable or AiFailure.Unknown)
         {
             // May concern this message only, for example its size; the others are still tried.
-            return new MessageClassification(reference, ClassificationStatus.Failed, [], Failure: ex.Failure);
+            return new MessageClassification(reference, ClassificationStatus.Failed, [], Failure: ex.Failure)
+            {
+                FailureStatus = ex.StatusCode,
+                FailureDetail = ex.Detail,
+            };
         }
         catch (AiException ex)
         {

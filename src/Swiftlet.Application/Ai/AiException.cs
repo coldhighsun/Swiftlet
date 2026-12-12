@@ -57,8 +57,9 @@ public enum AiFailure
 }
 
 /// <summary>
-/// A failed AI request. It deliberately keeps neither the service's answer nor the original exception: a service may
-/// echo the request, which holds mail content, and exceptions are written to the log.
+/// A failed AI request. A service may echo the request, which holds mail content, and exceptions are written to the log,
+/// so neither the answer nor the original exception is part of the message or the inner exception. The reason the
+/// service gave is kept in <see cref="Detail"/> only, to be shown on screen.
 /// </summary>
 public sealed class AiException : Exception
 {
@@ -83,4 +84,10 @@ public sealed class AiException : Exception
     /// Gets the HTTP status code, if a response arrived.
     /// </summary>
     public int? StatusCode { get; }
+
+    /// <summary>
+    /// Gets the reason the service gave, shortened and without the API key. It may quote the request, so it is shown to
+    /// the user and never logged; <see cref="Exception.ToString"/> leaves it out.
+    /// </summary>
+    public string? Detail { get; init; }
 }

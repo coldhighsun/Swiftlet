@@ -219,12 +219,13 @@ public sealed class AiProfileViewModelTests
     public async Task SaveCommand_TestFails_StaysOpenAndShowsTheReason()
     {
         _dialogs.ConfirmResult = true;
-        _dispatcher.On<SaveAiProfileCommand>(_ => throw new AiException(AiFailure.Unauthorized, 401));
+        _dispatcher.On<SaveAiProfileCommand>(
+            _ => throw new AiException(AiFailure.Unauthorized, 401) { Detail = "key expired" });
         var viewModel = Filled();
 
         await viewModel.SaveCommand.ExecuteAsync(null);
 
-        viewModel.ErrorText.Should().Be("The service rejected the API key.");
+        viewModel.ErrorText.Should().Be("The service rejected the API key.\nHTTP 401: key expired");
         viewModel.StatusText.Should().BeNull();
         viewModel.ApiKey.Should().Be("key", "the user can correct the other values and try again");
         viewModel.IsSaved.Should().BeFalse();

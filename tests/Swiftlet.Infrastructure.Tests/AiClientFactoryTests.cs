@@ -209,6 +209,7 @@ public sealed class AiClientFactoryTests : IDisposable
         var exception = (await act.Should().ThrowAsync<AiException>()).Which;
         exception.Failure.Should().Be(failure);
         exception.StatusCode.Should().Be(status);
+        exception.Detail.Should().Be("echoed-mail-text");
         exception.ToString().Should().NotContain("echoed-mail-text");
         server.Requests.Should().ContainSingle();
     }
@@ -235,6 +236,78 @@ public sealed class AiClientFactoryTests : IDisposable
         };
 
         (await act.Should().ThrowAsync<AiException>()).Which.Failure.Should().Be(AiFailure.Unauthorized);
+    }
+
+    /// <summary>
+    /// The reason is read from the usual shapes of an error answer, for a whole and for a streamed request.
+    /// </summary>
+    /// <param name="provider">The provider.</param>
+    /// <param name="body">The answer of the service.</param>
+    /// <param name="expected">The expected reason.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData(AiProvider.OpenAiCompatible, "{\"error\":\"Failed to load model\"}", "Failed to load model")]
+    [InlineData(AiProvider.OpenAiCompatible, "{\"error\":{\"message\":\"line one\\nline two\"}}", "line one line two")]
+    [InlineData(AiProvider.OpenAiCompatible, "{\"message\":\"context too small\"}", "context too small")]
+    [InlineData(AiProvider.OpenAiCompatible, "plain reason", "plain reason")]
+    [InlineData(AiProvider.OpenAiCompatible, "<html><body>Bad request</body></html>", null)]
+    [InlineData(AiProvider.OpenAiCompatible, "{}", null)]
+    [InlineData(AiProvider.OpenAiCompatible, "", null)]
+    [InlineData(AiProvider.OpenAiCompatible, "[{\"error\":{\"message\":\"listed reason\"}}]", "listed reason")]
+    [InlineData(AiProvider.OpenAiCompatible, "[]", null)]
+    [InlineData(AiProvider.OpenAiCompatible, "{\"error\":\"cut \\ud83d\"}", null)]
+    [InlineData(AiProvider.Claude, "{\"type\":\"error\",\"error\":{\"type\":\"x\",\"message\":\"prompt is too long\"}}", "prompt is too long")]
+    public async Task Request_Refused_KeepsTheReason(AiProvider provider, string body, string? expected)
+    {
+        using var server = new StubServer(400, "application/json", body);
+        using var client = _factory.Create(Connection(provider, server.Address, "key-1"));
+
+        var whole = () => client.GetResponseAsync("hi", cancellationToken: TestContext.Current.CancellationToken);
+        var streamed = async () =>
+        {
+            await foreach (var _ in client.GetStreamingResponseAsync("hi", cancellationToken: TestContext.Current.CancellationToken))
+            {
+                // Only the failure matters.
+            }
+        };
+
+        (await whole.Should().ThrowAsync<AiException>()).Which.Detail.Should().Be(expected);
+        (await streamed.Should().ThrowAsync<AiException>()).Which.Detail.Should().Be(expected);
+    }
+
+    /// <summary>
+    /// The key is removed from the reason, and a long reason is shortened.
+    /// </summary>
+    /// <param name="provider">The provider.</param>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Theory]
+    [InlineData(AiProvider.Claude)]
+    [InlineData(AiProvider.OpenAiCompatible)]
+    public async Task GetResponseAsync_LongReasonQuotingTheKey_MasksAndShortensIt(AiProvider provider)
+    {
+        var body = $$$"""{"error":{"message":"bad key secret-key-1 {{{new string('x', 600)}}}"}}""";
+        using var server = new StubServer(401, "application/json", body);
+        using var client = _factory.Create(Connection(provider, server.Address, "secret-key-1"));
+
+        var act = () => client.GetResponseAsync("hi", cancellationToken: TestContext.Current.CancellationToken);
+
+        var detail = (await act.Should().ThrowAsync<AiException>()).Which.Detail;
+        detail.Should().StartWith("bad key *** x").And.EndWith("…").And.HaveLength(501);
+    }
+
+    /// <summary>
+    /// A placeholder key of a local service is too short to be masked and leaves the reason readable.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task GetResponseAsync_ShortKey_LeavesTheReasonAsItIs()
+    {
+        using var server = new StubServer(400, "application/json", "{\"error\":\"minimum of 16384\"}");
+        using var client = _factory.Create(Connection(AiProvider.OpenAiCompatible, server.Address, "1"));
+
+        var act = () => client.GetResponseAsync("hi", cancellationToken: TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<AiException>()).Which.Detail.Should().Be("minimum of 16384");
     }
 
     /// <summary>

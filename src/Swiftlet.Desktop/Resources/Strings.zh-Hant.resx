@@ -623,6 +623,7 @@
   <data name="Ai_ErrorNetwork" xml:space="preserve"><value>無法連線到該服務。</value></data>
   <data name="Ai_ErrorTimeout" xml:space="preserve"><value>服務響應超時。</value></data>
   <data name="Ai_ErrorUnknown" xml:space="preserve"><value>請求失敗，詳情見日誌。</value></data>
+  <data name="Ai_ErrorDetail" xml:space="preserve"><value>HTTP {0}：{1}</value></data>
   <data name="Ai_Summarize" xml:space="preserve"><value>摘要</value></data>
   <data name="Ai_Translate" xml:space="preserve"><value>翻譯</value></data>
   <data name="Ai_SummaryTitle" xml:space="preserve"><value>郵件摘要</value></data>
