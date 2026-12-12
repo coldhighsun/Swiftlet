@@ -24,7 +24,30 @@ English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 ---
 
 A fast, private, cross-platform desktop mail client built on [.NET 11](https://dotnet.microsoft.com/) and [Avalonia 12](https://avaloniaui.net/).  
-Bring all your IMAP/SMTP accounts into one unified inbox, search years of mail instantly, and keep every byte of it encrypted on your own machine.
+Bring all your IMAP/SMTP accounts into one unified inbox, search years of mail instantly, and keep every byte of it encrypted on your own machine.  
+**Optional AI** summarizes, translates, helps you write and labels your mail, with a cloud service or with a model running on your own computer.
+
+## ✨ AI, on your terms
+
+Swiftlet can put an AI model to work on your mail. It is off until you add a service, and it can run entirely on your own computer.
+
+| | What it does |
+|---|---|
+| 📝 **Summarize** | The gist of a long message, in the language you choose. |
+| 🌐 **Translate** | HTML mail keeps its layout, links and styles. Translations are saved (encrypted with your mail) and shown again the next time you open the message. |
+| ✍️ **Writing help** | Polish, make formal, concise or friendly, proofread, translate to English or Chinese, or draft a reply from your notes. You preview the result before it replaces anything. |
+| 🏷️ **Classify** | Suggests labels and flags such as "Needs Reply" or "Has Deadline". Optionally label new mail automatically. |
+
+- **Bring your own model**: the Claude API, or any OpenAI-compatible service, including local ones such as Ollama and LM Studio.
+- **One model per job**: add several services and pick one for each feature, for example a small translation model for translating and a general model for the rest. A feature without a service stays off.
+- **You stay in control**: apart from automatic classification, which you have to switch on, mail is sent to a service only when you ask for an AI action. Attachments are never sent, and API keys are kept in your system keychain.
+
+<p align="center">
+  <a href="docs/screenshots/en-light-ai.png"><img src="docs/screenshots/en-light-ai.png" width="440" alt="AI settings with two local models and a model chosen for each feature"></a>
+  <a href="docs/screenshots/en-light-ai-service.png"><img src="docs/screenshots/en-light-ai-service.png" width="318" alt="Editing a local AI service"></a>
+  <br>
+  <em>Two local models side by side: one for translation, one for everything else</em>
+</p>
 
 ## Screenshots
 
@@ -68,10 +91,6 @@ Bring all your IMAP/SMTP accounts into one unified inbox, search years of mail i
 - HTML mail rendering with a dark mode that follows your theme, inline images, and charset detection that copes with GBK / Big5 / Windows code pages.
 - Attachment preview on hover (images, text, zip, docx / xlsx / pptx), safe open and save.
 - A contacts book with vCard / CSV import and export, and recipient suggestions.
-
-**Optional AI helpers** (off by default, your own key or a local model)
-- Summarize and translate a message, polish or draft replies, and suggest labels. Nothing is sent or changed without your click.
-- Add one or more AI services and choose which one each feature uses; a feature without one stays off.
 
 **Feels like a native app**
 - Tray icon with an unread indicator, new-mail pop-up with quick actions, optional start at sign-in and hidden start.
