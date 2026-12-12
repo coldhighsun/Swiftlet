@@ -34,8 +34,7 @@ public static partial class HtmlMailDocument
             return html;
         }
 
-        // Read as the web view reads it; see RemoveNavigationTags.
-        var document = new HtmlParser(new HtmlParserOptions { IsScripting = true }).ParseDocument(html);
+        var document = ParseAsBody(html);
         var found = false;
         foreach (var element in document.All.ToList())
         {
@@ -46,9 +45,16 @@ public static partial class HtmlMailDocument
                 continue;
             }
 
+            // A form without a target submits to the document itself.
+            if (element.LocalName == "form" && !element.HasAttribute("action"))
+            {
+                element.SetAttribute("action", BlockedTarget);
+                found = true;
+            }
+
             foreach (var attribute in element.Attributes.ToList())
             {
-                if (attribute.LocalName is not ("href" or "action" or "formaction") || !IsUnreadableTarget(attribute.Value))
+                if (attribute.LocalName is not ("href" or "action" or "formaction") || !IsBlockedTarget(attribute.Value))
                 {
                     continue;
                 }
@@ -117,6 +123,41 @@ public static partial class HtmlMailDocument
     }
 
     /// <summary>
+    /// Determines whether a target must not stay in a mail on macOS.
+    /// </summary>
+    /// <param name="value">The attribute value, entities already decoded.</param>
+    /// <returns><see langword="true"/> when it is unreadable or leads to the document itself.</returns>
+    private static bool IsBlockedTarget(string value)
+    {
+        return IsUnreadableTarget(value) || LeadsToTheDocument(value);
+    }
+
+    /// <summary>
+    /// Determines whether a target, such as an empty one or <c>/</c>, resolves to the bare base address. The view cannot
+    /// tell following it from loading the document, so it would try to load that address.
+    /// </summary>
+    /// <param name="value">The attribute value, entities already decoded.</param>
+    /// <returns><see langword="true"/> when it does; an in-page anchor does not.</returns>
+    internal static bool LeadsToTheDocument(string value)
+    {
+        var target = value.AsSpan().Trim(ControlsAndSpace).ToString()
+            .Replace("\t", string.Empty).Replace("\n", string.Empty).Replace("\r", string.Empty)
+            .Replace('\\', '/');
+        if (target.Contains('#'))
+        {
+            return false;
+        }
+
+        // "http:" without two slashes is a path of the document's own address.
+        if (target.StartsWith("http:", StringComparison.OrdinalIgnoreCase) && !StartsWithTwoSlashes(target[5..]))
+        {
+            target = target[5..];
+        }
+
+        return Uri.TryCreate(MacBaseAddress, target, out var resolved) && IsOwnNavigation(resolved, true);
+    }
+
+    /// <summary>
     /// The characters the URL standard strips from both ends of an address.
     /// </summary>
     private static readonly char[] ControlsAndSpace = [.. Enumerable.Range(0, ' ' + 1).Select(i => (char)i)];
@@ -169,7 +210,7 @@ public static partial class HtmlMailDocument
             element.GetAttribute("by"),
             .. element.GetAttribute("values")?.Split(';') ?? [],
         ];
-        return values.Any(value => value is not null && IsUnreadableTarget(value));
+        return values.Any(value => value is not null && IsBlockedTarget(value));
     }
 
     /// <summary>
@@ -307,7 +348,7 @@ public static partial class HtmlMailDocument
     /// names cannot be entity-encoded, so the text is enough.
     /// </summary>
     /// <returns>The compiled regex.</returns>
-    [GeneratedRegex("href|action|attributename", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 2000)]
+    [GeneratedRegex("href|action|attributename|<form", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 2000)]
     private static partial Regex TargetHint();
 
     /// <summary>

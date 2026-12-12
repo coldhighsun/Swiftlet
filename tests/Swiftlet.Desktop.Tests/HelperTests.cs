@@ -78,48 +78,39 @@ public class HelperTests
     }
 
     /// <summary>
-    /// Verifies the adapter's base address is accepted once per started load, and anchors of it always, on macOS only.
+    /// Verifies only the base address of the view and its anchors count as the document's own, and only on macOS.
     /// </summary>
     /// <param name="uri">The navigation target.</param>
     /// <param name="isMacOS">Whether the application runs on macOS.</param>
-    /// <param name="loadPending">Whether a load was started.</param>
-    /// <param name="expected">Whether the navigation belongs to the loaded document.</param>
+    /// <param name="expected">Whether the navigation belongs to the document.</param>
     [Theory]
-    [InlineData("http://localhost:12345/", true, true, true)]
-    [InlineData("http://LOCALHOST:12345", true, true, true)]
-    [InlineData("http://localhost:12345/#top", true, false, true)]
-    [InlineData("http://localhost:12345/", true, false, false)]
-    [InlineData("http://localhost:12345/", false, true, false)]
-    [InlineData("http://localhost:12345/#top", false, false, false)]
-    [InlineData("http://127.0.0.1:12345/", true, true, false)]
-    [InlineData("http://u@localhost:12345/", true, true, false)]
-    [InlineData("http://localhost:12345/?a=1", true, true, false)]
-    [InlineData("http://localhost:12345/x", true, true, false)]
-    [InlineData("http://localhost:8080/", true, true, false)]
-    [InlineData("https://localhost:12345/", true, true, false)]
-    [InlineData("mailto:a@example.com", true, true, false)]
-    public void IsOwnNavigation_Address_AcceptsOnlyTheAdapterBase(string uri, bool isMacOS, bool loadPending, bool expected)
+    [InlineData("http://swiftlet.invalid/", true, true)]
+    [InlineData("http://swiftlet.invalid/#top", true, true)]
+    [InlineData("http://swiftlet.invalid/", false, false)]
+    [InlineData("http://swiftlet.invalid/x", true, false)]
+    [InlineData("http://swiftlet.invalid/?a=1", true, false)]
+    [InlineData("http://u@swiftlet.invalid/", true, false)]
+    [InlineData("http://swiftlet.invalid:8080/", true, false)]
+    [InlineData("https://swiftlet.invalid/", true, false)]
+    [InlineData("http://localhost:12345/", true, false)]
+    [InlineData("mailto:a@example.com", true, false)]
+    public void IsOwnNavigation_Address_AcceptsOnlyTheBaseOfTheView(string uri, bool isMacOS, bool expected)
     {
-        var result = HtmlMailDocument.IsOwnNavigation(new Uri(uri), isMacOS, ref loadPending);
+        var result = HtmlMailDocument.IsOwnNavigation(new Uri(uri), isMacOS);
 
         result.Should().Be(expected);
     }
 
     /// <summary>
-    /// Verifies the base address is accepted only for the first navigation after a load was started.
+    /// Verifies every one of several loads that follow each other at once is recognised, not just the first.
     /// </summary>
     [Fact]
-    public void IsOwnNavigation_SecondBaseNavigation_IsRefused()
+    public void IsOwnNavigation_RepeatedBaseNavigation_IsAcceptedEveryTime()
     {
-        var loadPending = true;
-        var uri = new Uri("http://localhost:12345/");
+        var uri = HtmlMailDocument.BaseAddress(isMacOS: true);
 
-        var first = HtmlMailDocument.IsOwnNavigation(uri, true, ref loadPending);
-        var second = HtmlMailDocument.IsOwnNavigation(uri, true, ref loadPending);
-
-        first.Should().BeTrue();
-        second.Should().BeFalse();
-        loadPending.Should().BeFalse();
+        HtmlMailDocument.IsOwnNavigation(uri, true).Should().BeTrue();
+        HtmlMailDocument.IsOwnNavigation(uri, true).Should().BeTrue();
     }
 
     /// <summary>
@@ -128,9 +119,174 @@ public class HelperTests
     [Fact]
     public void IsOwnNavigation_Null_ReturnsFalse()
     {
-        var loadPending = true;
+        HtmlMailDocument.IsOwnNavigation(null, true).Should().BeFalse();
+    }
 
-        HtmlMailDocument.IsOwnNavigation(null, true, ref loadPending).Should().BeFalse();
+    /// <summary>
+    /// Verifies only macOS loads documents against a base address.
+    /// </summary>
+    [Fact]
+    public void BaseAddress_OtherPlatform_ReturnsNull()
+    {
+        HtmlMailDocument.BaseAddress(isMacOS: false).Should().BeNull();
+    }
+
+    /// <summary>
+    /// Verifies a relative link of a mail, which resolves against the base address, is cancelled and never opened.
+    /// </summary>
+    [Fact]
+    public void IsExternalLink_IntoTheBaseAddress_IsCancelledNotOpened()
+    {
+        var uri = new Uri("http://swiftlet.invalid/foo");
+
+        HtmlMailDocument.IsExternalLink(uri).Should().BeFalse();
+        HtmlMailDocument.IsForeignNavigation(uri).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Verifies tags that would make the view navigate by themselves are removed.
+    /// </summary>
+    /// <param name="tag">The markup around the foreign address.</param>
+    [Theory]
+    [InlineData("<iframe src=\"https://evil.example/\"></iframe>")]
+    [InlineData("<IFRAME src=\"https://evil.example/\"></IFRAME>")]
+    [InlineData("<object data=\"https://evil.example/\"></object>")]
+    [InlineData("<embed src=\"https://evil.example/\">")]
+    [InlineData("<noscript><p title=\"</noscript><iframe src=https://evil.example/>\">")]
+    public void RemoveNavigationTags_EmbeddingTag_IsRemoved(string tag)
+    {
+        var result = HtmlMailDocument.RemoveNavigationTags("<p>hi</p>" + tag);
+
+        result.Should().Contain("<p>hi</p>").And.NotContain("<iframe src=\"https").And.NotContain("<object").And.NotContain("<embed");
+    }
+
+    /// <summary>
+    /// Verifies a leading frameset, which the web view ignores inside a body, hides nothing from the checks.
+    /// </summary>
+    [Fact]
+    public void Sanitizers_LeadingFrameset_StillSeeTheRest()
+    {
+        const string Html = "<frameset></frameset><meta http-equiv=refresh content=\"0;url=https://evil.example/\">"
+            + "<iframe src=\"https://evil.example/\"></iframe><a href=\"http://[bad\">x</a>";
+
+        var result = HtmlMailDocument.RemoveUnreadableTargets(HtmlMailDocument.RemoveNavigationTags(Html), true);
+
+        result.Should().NotContain("evil.example").And.NotContain("[bad").And.Contain(">x</a>");
+    }
+
+    /// <summary>
+    /// Verifies a link inside a select, which newer web views keep although the parser drops it, is still checked.
+    /// </summary>
+    [Fact]
+    public void Sanitizers_LinkInsideSelect_IsChecked()
+    {
+        const string Html = "<SELECT name=a><a href=\"http://[bad\">x</a></SELECT>";
+
+        var result = HtmlMailDocument.RemoveUnreadableTargets(HtmlMailDocument.RemoveNavigationTags(Html), true);
+
+        result.Should().NotContain("[bad").And.NotContainEquivalentOf("<select").And.Contain("<a>x</a>");
+    }
+
+    /// <summary>
+    /// Verifies removing an object keeps what shows in its place, and everything an unclosed one holds.
+    /// </summary>
+    [Fact]
+    public void RemoveNavigationTags_Object_KeepsItsContent()
+    {
+        var result = HtmlMailDocument.RemoveNavigationTags(
+            "<p>before</p><object data=\"https://evil.example/\"><param name=\"a\"><p>fallback</p><p>rest</p>");
+
+        result.Should().Contain("<p>before</p><p>fallback</p><p>rest</p>")
+            .And.NotContain("<object").And.NotContain("<param");
+    }
+
+    /// <summary>
+    /// Verifies only the attribute of a template is renamed, not the same word in text or addresses.
+    /// </summary>
+    [Fact]
+    public void RemoveNavigationTags_ShadowRootModeInTextAndLinks_Stays()
+    {
+        const string Html = "<a href=\"https://example.com/template#shadowrootmode\">shadowrootmode</a>";
+
+        HtmlMailDocument.RemoveNavigationTags(Html).Should().Be(Html);
+    }
+
+    /// <summary>
+    /// Verifies a shadow root is disarmed however its tag is written.
+    /// </summary>
+    /// <param name="html">The template tag.</param>
+    [Theory]
+    [InlineData("<template title=\">\" shadowrootmode=open>")]
+    [InlineData("<template/shadowrootmode='open'>")]
+    [InlineData("<template a=\"1\"SHADOWROOTMODE=open>")]
+    [InlineData("<!-- <template x=\" --><template shadowrootmode=open>\">")]
+    public void RemoveNavigationTags_ShadowRootTagVariants_AreDisarmed(string html)
+    {
+        HtmlMailDocument.RemoveNavigationTags(html).Should().NotContainEquivalentOf("shadowrootmode");
+    }
+
+    /// <summary>
+    /// Verifies a mail cannot keep a referrer policy of its own, and the document sends none.
+    /// </summary>
+    [Fact]
+    public void Build_ReferrerPolicies_SendNoReferrer()
+    {
+        var document = HtmlMailDocument.Build(
+            "<meta name=\"Referrer\" content=\"unsafe-url\"><img referrerpolicy=\"unsafe-url\" src=\"https://example.com/a.png\">",
+            allowRemoteImages: true);
+
+        document.Should().Contain("<meta name=\"referrer\" content=\"no-referrer\">").And.NotContain("unsafe-url");
+    }
+
+    /// <summary>
+    /// Verifies targets that resolve to the document itself are recognised, and others are not.
+    /// </summary>
+    /// <param name="target">The attribute value.</param>
+    /// <param name="expected">Whether it leads to the document.</param>
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("/", true)]
+    [InlineData(".", true)]
+    [InlineData(" ./ ", true)]
+    [InlineData("\\", true)]
+    [InlineData("http:", true)]
+    [InlineData("http://swiftlet.invalid", true)]
+    [InlineData("#top", false)]
+    [InlineData("/#top", false)]
+    [InlineData("page", false)]
+    [InlineData("?a=1", false)]
+    [InlineData("https://example.com/", false)]
+    [InlineData("mailto:a@example.com", false)]
+    public void LeadsToTheDocument_Target_IsRecognised(string target, bool expected)
+    {
+        HtmlMailDocument.LeadsToTheDocument(target).Should().Be(expected);
+    }
+
+    /// <summary>
+    /// Verifies links and forms that would load the document's own address are disarmed, on macOS only.
+    /// </summary>
+    [Fact]
+    public void RemoveUnreadableTargets_TargetsOfTheDocument_AreDisarmed()
+    {
+        const string Html = "<a href=\"/\">x</a><form method=post><button>go</button></form><form action=\"\"></form>";
+
+        var result = HtmlMailDocument.RemoveUnreadableTargets(Html, true);
+
+        result.Should().Contain("<a>x</a>").And.Contain("action=\"blocked:\"").And.NotContain("action=\"\"");
+        HtmlMailDocument.RemoveUnreadableTargets(Html, false).Should().BeSameAs(Html);
+    }
+
+    /// <summary>
+    /// Verifies a declarative shadow root, whose content would load although no query finds it, is left as an inert template.
+    /// </summary>
+    [Fact]
+    public void RemoveNavigationTags_DeclarativeShadowRoot_BecomesInert()
+    {
+        const string Html = "<div><template SHADOWROOTMODE=\"open\"><iframe src=\"https://evil.example/\"></iframe></template></div>";
+
+        var result = HtmlMailDocument.RemoveNavigationTags(Html);
+
+        result.Should().NotContainEquivalentOf("shadowrootmode").And.Contain("<template data-inert=\"open\">");
     }
 
     /// <summary>

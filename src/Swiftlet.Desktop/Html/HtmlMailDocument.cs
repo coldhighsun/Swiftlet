@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
 using System.Text.RegularExpressions;
 using Swiftlet.Application.Abstractions;
@@ -20,6 +22,11 @@ public static partial class HtmlMailDocument
     /// The same policy with remote images allowed; scripts, frames and every other request stay blocked.
     /// </summary>
     private const string PolicyWithRemoteImages = "default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'";
+
+    /// <summary>
+    /// The base address of documents on macOS; see <see cref="BaseAddress"/>.
+    /// </summary>
+    private static readonly Uri MacBaseAddress = new("http://swiftlet.invalid/");
 
     /// <summary>
     /// The base style: a white page (mail is written for a light background; a dark view inverts it afterwards),
@@ -69,6 +76,7 @@ public static partial class HtmlMailDocument
         body = RemoveUnreadableTargets(RemoveNavigationTags(body), OperatingSystem.IsMacOS());
         return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
             + $"<meta http-equiv=\"Content-Security-Policy\" content=\"{(allowRemoteImages ? PolicyWithRemoteImages : Policy)}\">"
+            + "<meta name=\"referrer\" content=\"no-referrer\">"
             + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
             + $"<style>{BaseStyle}{(dark ? DarkStyle : string.Empty)}</style></head><body>{body}</body></html>";
     }
@@ -87,10 +95,11 @@ public static partial class HtmlMailDocument
     /// Determines whether a link clicked in a mail may be handed to the system (web and mail links only).
     /// </summary>
     /// <param name="uri">The target of the link.</param>
-    /// <returns><see langword="true"/> for http, https and mailto links.</returns>
+    /// <returns><see langword="true"/> for http, https and mailto links, except those into the base address of the view.</returns>
     public static bool IsExternalLink([NotNullWhen(true)] Uri? uri)
     {
         return uri is { IsAbsoluteUri: true }
+            && !string.Equals(uri.Host, MacBaseAddress.Host, StringComparison.OrdinalIgnoreCase)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto);
     }
 
@@ -119,66 +128,124 @@ public static partial class HtmlMailDocument
     /// <returns>The HTML without those tags.</returns>
     internal static string RemoveNavigationTags(string html)
     {
-        // A declarative shadow root would hide tags from the check below, and mail has no use for one: without the
-        // attribute it stays an inert template. An attribute name cannot be entity-encoded, so the text is enough.
-        html = html.Replace("shadowrootmode", "data-inert", StringComparison.OrdinalIgnoreCase);
+        // What a web view and the parser read differently is rewritten first, so that both see the same.
+        html = SelectTag().Replace(DisarmShadowRoots(html), "<${end}div");
         if (!NavigationTagHint().IsMatch(html))
         {
             return html;
         }
 
-        // The parser decodes attribute values like a browser, so an entity-encoded "refresh" is found as well. The web
-        // view has scripting enabled, which decides how it reads "noscript"; the parser has to read it the same way.
-        var document = new HtmlParser(new HtmlParserOptions { IsScripting = true }).ParseDocument(html);
+        var document = ParseAsBody(html);
         var found = false;
         foreach (var element in document.QuerySelectorAll(
-            "meta[http-equiv], base, iframe, frame, object, embed").ToList())
+            "meta[http-equiv], meta[name], base, iframe, frame, object, embed, [referrerpolicy]").ToList())
         {
-            if (element.LocalName != "meta"
-                || string.Equals(element.GetAttribute("http-equiv")?.Trim(), "refresh", StringComparison.OrdinalIgnoreCase))
+            if (element.HasAttribute("referrerpolicy"))
             {
-                element.Remove();
+                // It would override the policy of the document, which sends no referrer.
+                element.RemoveAttribute("referrerpolicy");
                 found = true;
+            }
+
+            switch (element.LocalName)
+            {
+                case "object":
+                    // The content of an object is what shows in its place, and an unclosed one holds the rest of the mail.
+                    foreach (var parameter in element.Children.Where(child => child.LocalName == "param").ToList())
+                    {
+                        parameter.Remove();
+                    }
+
+                    element.Replace([.. element.ChildNodes]);
+                    found = true;
+                    break;
+                case "base" or "iframe" or "frame" or "embed":
+                case "meta" when Is(element, "http-equiv", "refresh") || Is(element, "name", "referrer"):
+                    element.Remove();
+                    found = true;
+                    break;
             }
         }
 
         return found ? document.DocumentElement.OuterHtml : html;
+
+        static bool Is(IElement element, string attribute, string value)
+        {
+            return string.Equals(element.GetAttribute(attribute)?.Trim(), value, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>
-    /// Determines whether a navigation is the web view's own doing rather than a link of the mail. On macOS the platform
-    /// adapter loads a string against the base address <c>http://localhost:12345/</c> when none is given and reports that
-    /// as a navigation; clicking an in-page anchor then goes to the same address with a fragment. Both stay inside the
-    /// loaded document and must be neither cancelled nor opened externally. The base address itself is accepted only
-    /// once per load the view started (<paramref name="loadPending"/>), so a mail link to it is still treated as a link.
+    /// Parses a mail body where the web view reads it: inside the <c>body</c> of the document <see cref="Build"/> writes.
+    /// Parsed on its own, a leading <c>frameset</c> would make the parser drop everything that follows, which the web view
+    /// ignores in a body. The web view has scripting enabled, which decides how it reads <c>noscript</c>.
+    /// </summary>
+    /// <param name="html">The HTML body.</param>
+    /// <returns>The parsed document.</returns>
+    private static IHtmlDocument ParseAsBody(string html)
+    {
+        return new HtmlParser(new HtmlParserOptions { IsScripting = true })
+            .ParseDocument("<!DOCTYPE html><html><head></head><body>" + html);
+    }
+
+    /// <summary>
+    /// Renames the <c>shadowrootmode</c> attribute of template tags. A declarative shadow root would hide its content
+    /// from the checks here, and mail has no use for one: without the attribute it stays an inert template. Only the
+    /// attribute is touched, so the same word in text or in a link stays.
+    /// </summary>
+    /// <param name="html">The HTML body.</param>
+    /// <returns>The HTML without declarative shadow roots.</returns>
+    private static string DisarmShadowRoots(string html)
+    {
+        const string Attribute = "shadowrootmode";
+        if (!html.Contains(Attribute, StringComparison.OrdinalIgnoreCase))
+        {
+            return html;
+        }
+
+        var positions = TemplateTag().Matches(html)
+            .SelectMany(match => match.Groups["name"].Captures)
+            .Where(name => string.Equals(name.Value, Attribute, StringComparison.OrdinalIgnoreCase))
+            .Select(name => name.Index)
+            .Distinct()
+            .OrderDescending();
+        foreach (var position in positions)
+        {
+            html = html.Remove(position, Attribute.Length).Insert(position, "data-inert");
+        }
+
+        return html;
+    }
+
+    /// <summary>
+    /// Gets the base address a document is loaded against. On macOS the platform adapter would otherwise use
+    /// <c>http://localhost:12345/</c> and report every load as a navigation to it; the reserved <c>.invalid</c> domain
+    /// never resolves and no mail has a reason to link to it. An opaque base such as <c>about:blank</c> cannot be used:
+    /// the adapter throws on the address a relative link then produces.
+    /// </summary>
+    /// <param name="isMacOS">Whether the application runs on macOS; the other platforms get no base address.</param>
+    /// <returns>The base address, or <see langword="null"/>.</returns>
+    public static Uri? BaseAddress(bool isMacOS)
+    {
+        return isMacOS ? MacBaseAddress : null;
+    }
+
+    /// <summary>
+    /// Determines whether a navigation is the web view's own doing rather than a link of the mail: the load of a
+    /// document against <see cref="BaseAddress"/>, or an in-page anchor of it. Both stay inside the loaded document and
+    /// must be neither cancelled nor opened externally. It does not depend on how many loads were started, because
+    /// loads that follow each other at once each report a navigation.
     /// </summary>
     /// <param name="uri">The target of the navigation.</param>
     /// <param name="isMacOS">Whether the application runs on macOS; nothing is accepted elsewhere.</param>
-    /// <param name="loadPending">Whether the view has started a document load whose base-address navigation is still expected; cleared when it is consumed.</param>
     /// <returns><see langword="true"/> when the navigation belongs to the loaded document.</returns>
-    public static bool IsOwnNavigation(Uri? uri, bool isMacOS, ref bool loadPending)
+    public static bool IsOwnNavigation(Uri? uri, bool isMacOS)
     {
-        if (!isMacOS
-            || uri is not { IsAbsoluteUri: true, Scheme: "http", Port: 12345, AbsolutePath: "/" }
-            || !string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
-            || !string.IsNullOrEmpty(uri.UserInfo)
-            || !string.IsNullOrEmpty(uri.Query))
-        {
-            return false;
-        }
-
-        if (!string.IsNullOrEmpty(uri.Fragment))
-        {
-            return true;
-        }
-
-        if (loadPending)
-        {
-            loadPending = false;
-            return true;
-        }
-
-        return false;
+        return isMacOS
+            && uri is { IsAbsoluteUri: true, Scheme: "http", IsDefaultPort: true, AbsolutePath: "/" }
+            && string.Equals(uri.Host, MacBaseAddress.Host, StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrEmpty(uri.UserInfo)
+            && string.IsNullOrEmpty(uri.Query);
     }
 
     /// <summary>
@@ -207,11 +274,30 @@ public static partial class HtmlMailDocument
     private static partial Regex RemoteImageReference();
 
     /// <summary>
+    /// Matches the start of a <c>select</c> tag. Newer web views keep links and other elements inside one, which the
+    /// parser drops, so they would never be checked; a mail has no working use for the control and gets a <c>div</c>.
+    /// </summary>
+    /// <returns>The compiled regex.</returns>
+    [GeneratedRegex(@"<(?<end>/?)select(?=[\s/>])", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 2000)]
+    private static partial Regex SelectTag();
+
+    /// <summary>
+    /// Matches each template start tag, read as the HTML tokenizer reads it, capturing its attribute names. It matches
+    /// without consuming, so that a tag written in a comment cannot swallow a real one that follows.
+    /// </summary>
+    /// <returns>The compiled regex.</returns>
+    [GeneratedRegex(
+        @"(?=<template(?=[\s/>])(?>[\s/]+|(?<name>[^\s/>][^\s/>=]*)(?>\s*=\s*(?>""[^""]*""|'[^']*'|[^\s""'>][^\s>]*))?)*>)",
+        RegexOptions.IgnoreCase,
+        matchTimeoutMilliseconds: 2000)]
+    private static partial Regex TemplateTag();
+
+    /// <summary>
     /// Matches the start of a tag that <see cref="RemoveNavigationTags"/> may have to remove.
     /// </summary>
     /// <returns>The compiled regex.</returns>
     [GeneratedRegex(
-        "<(meta|base|iframe|frame|object|embed)",
+        "<(meta|base|iframe|frame|object|embed)|referrerpolicy",
         RegexOptions.IgnoreCase,
         matchTimeoutMilliseconds: 2000)]
     private static partial Regex NavigationTagHint();
