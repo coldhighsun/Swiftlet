@@ -9,9 +9,9 @@ using Swiftlet.Infrastructure.Persistence;
 namespace Swiftlet.Infrastructure.Sync;
 
 /// <summary>
-/// Background service that keeps the account databases small, shortly after startup and then every few hours.
-/// Every step runs under the account's <see cref="SyncCoordinator"/> lock. Nothing is started during shutdown, and a
-/// running step is interrupted by it.
+/// Background service that keeps the database files small, shortly after startup and then every few hours.
+/// Every step on an account database runs under the account's <see cref="SyncCoordinator"/> lock. Nothing is started
+/// during shutdown, and a running step is interrupted by it.
 /// </summary>
 /// <param name="scopeFactory">The service scope factory.</param>
 /// <param name="databases">Opens the account databases.</param>
@@ -65,12 +65,14 @@ internal sealed class DatabaseMaintenanceWorker(
     }
 
     /// <summary>
-    /// Maintains every account database once, one after the other.
+    /// Maintains the global store and every account database once, one after the other.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when all accounts have been handled.</returns>
+    /// <returns>A task that completes when all databases have been handled.</returns>
     internal async Task RunPassAsync(CancellationToken cancellationToken)
     {
+        await CompactGlobalStoreAsync(cancellationToken);
+
         IReadOnlyList<MailAccount> accounts;
         await using (var scope = scopeFactory.CreateAsyncScope())
         {
@@ -89,6 +91,33 @@ internal sealed class DatabaseMaintenanceWorker(
                 // A busy database or a full disk only postpones the work of this account; the others are still handled.
                 logger.LogWarning(ex, "Maintaining the database of account {Account} failed; trying again later.", account.EmailAddress);
             }
+        }
+    }
+
+    /// <summary>
+    /// Compacts the global store if needed. A failure is only logged, so the account databases are still maintained.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the store has been handled.</returns>
+    private async Task CompactGlobalStoreAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var context = scope.ServiceProvider.GetRequiredService<GlobalDbContext>();
+            var result = await maintenance.CompactGlobalIfNeededAsync(context, cancellationToken);
+            if (result is not null)
+            {
+                logger.LogInformation(
+                    "Compacted the global store from {BytesBefore} to {BytesAfter} bytes",
+                    result.BytesBefore,
+                    result.BytesAfter);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // A busy database or a full disk only postpones the work to the next pass.
+            logger.LogWarning(ex, "Compacting the global store failed; trying again later.");
         }
     }
 

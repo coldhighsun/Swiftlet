@@ -295,6 +295,102 @@ public sealed class DatabaseMaintenanceTests : IAsyncDisposable
     }
 
     /// <summary>
+    /// Verifies a mostly empty global store shrinks and keeps its rows.
+    /// </summary>
+    [Fact]
+    public async Task CompactGlobal_MuchFreeSpace_ShrinksFileAndKeepsData()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var context = await CreateGlobalFileAsync(ct);
+        await LeaveFreeSpaceAsync(context, ct);
+
+        var result = await _maintenance.CompactGlobalIfNeededAsync(context, ct);
+
+        result.Should().NotBeNull();
+        result!.BytesAfter.Should().BeLessThan(result.BytesBefore / 2);
+        new FileInfo(GlobalPath).Length.Should().Be(result.BytesAfter);
+        (await context.Accounts.AsNoTracking().SingleAsync(ct)).Id.Should().Be(_account.Id);
+    }
+
+    /// <summary>
+    /// Verifies free space below the default 10 MB leaves the global store alone, however large its share.
+    /// </summary>
+    [Fact]
+    public async Task CompactGlobal_FreeSpaceBelowByteLimit_DoesNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var context = await CreateGlobalFileAsync(ct);
+        await LeaveFreeSpaceAsync(context, ct);
+
+        var result = await new AccountDatabaseMaintenance().CompactGlobalIfNeededAsync(context, ct);
+
+        result.Should().BeNull();
+        (await FreePagesAsync(context, ct)).Should().BePositive();
+    }
+
+    /// <summary>
+    /// Verifies free space below the required share of the file leaves the global store alone, however many bytes it is.
+    /// </summary>
+    [Fact]
+    public async Task CompactGlobal_FreeSpaceBelowRatioLimit_DoesNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var context = await CreateGlobalFileAsync(ct);
+        await LeaveFreeSpaceAsync(context, ct);
+        var maintenance = new AccountDatabaseMaintenance { MinFreeBytes = 64 * 1024, MinFreeRatio = 0.99 };
+
+        var result = await maintenance.CompactGlobalIfNeededAsync(context, ct);
+
+        result.Should().BeNull();
+        (await FreePagesAsync(context, ct)).Should().BePositive();
+    }
+
+    /// <summary>
+    /// Verifies a pass compacts the global store.
+    /// </summary>
+    [Fact]
+    public async Task Worker_MostlyEmptyGlobalStore_CompactsIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var provider = await BuildProviderAsync(new VirtualTimeProvider(), ct, GlobalPath);
+        await using var scope = provider.CreateAsyncScope();
+        var global = scope.ServiceProvider.GetRequiredService<GlobalDbContext>();
+        await LeaveFreeSpaceAsync(global, ct);
+
+        await provider.GetRequiredService<DatabaseMaintenanceWorker>().RunPassAsync(ct);
+
+        (await FreePagesAsync(global, ct)).Should().Be(0);
+    }
+
+    /// <summary>
+    /// Verifies a global store another connection is writing to is left for later while the accounts are still handled.
+    /// </summary>
+    [Fact]
+    public async Task Worker_BusyGlobalStore_StillMaintainsAccounts()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedAsync(3, ct);
+        await using (var context = await _factory.CreateAsync(_account.Id, ct))
+        {
+            await context.Database.ExecuteSqlRawAsync("PRAGMA user_version = 2;", ct);
+        }
+
+        await using var provider = await BuildProviderAsync(new VirtualTimeProvider(), ct, GlobalPath);
+        await using var scope = provider.CreateAsyncScope();
+        var global = scope.ServiceProvider.GetRequiredService<GlobalDbContext>();
+        await LeaveFreeSpaceAsync(global, ct);
+        await using var writer = new SqliteConnection($"Data Source={GlobalPath}");
+        await writer.OpenAsync(ct);
+        await using var transaction = writer.BeginTransaction();
+
+        await provider.GetRequiredService<DatabaseMaintenanceWorker>().RunPassAsync(ct);
+
+        (await FreePagesAsync(global, ct)).Should().BePositive();
+        await using var account = await _factory.CreateAsync(_account.Id, ct);
+        (await TasksAsync(account, ct)).Should().Be(0);
+    }
+
+    /// <summary>
     /// Verifies the worker waits after startup, then carries out the pending work of every account.
     /// </summary>
     [Fact]
@@ -359,6 +455,52 @@ public sealed class DatabaseMaintenanceTests : IAsyncDisposable
         }
 
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// The global store file of the tests that need one on disk.
+    /// </summary>
+    private string GlobalPath => Path.Combine(Path.GetDirectoryName(_directory)!, "swiftlet.db");
+
+    /// <summary>
+    /// Creates the global store as a file, with the account registered.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The context.</returns>
+    private async Task<GlobalDbContext> CreateGlobalFileAsync(CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(GlobalPath)!);
+        var context = new GlobalDbContext(new DbContextOptionsBuilder<GlobalDbContext>().UseSqlite($"Data Source={GlobalPath}").Options);
+        await SqliteSchemaInitializer.InitializeGlobalAsync(context, cancellationToken);
+        context.Accounts.Add(_account);
+        await context.SaveChangesAsync(cancellationToken);
+        return context;
+    }
+
+    /// <summary>
+    /// Fills a database with a large value and drops it again, leaving free pages.
+    /// </summary>
+    /// <param name="context">The context.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the pages are free.</returns>
+    private static async Task LeaveFreeSpaceAsync(GlobalDbContext context, CancellationToken cancellationToken)
+    {
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE TABLE Filler(x BLOB); INSERT INTO Filler VALUES (zeroblob(1000000)); DROP TABLE Filler;",
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads the number of free pages of a database.
+    /// </summary>
+    /// <param name="context">The context.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of free pages.</returns>
+    private static async Task<int> FreePagesAsync(GlobalDbContext context, CancellationToken cancellationToken)
+    {
+        return await context.Database
+            .SqlQueryRaw<int>("SELECT freelist_count AS Value FROM pragma_freelist_count")
+            .SingleAsync(cancellationToken);
     }
 
     /// <summary>
@@ -454,11 +596,22 @@ public sealed class DatabaseMaintenanceTests : IAsyncDisposable
     /// </summary>
     /// <param name="time">The clock.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="globalPath">The global store file, or <see langword="null"/> to keep it in memory.</param>
     /// <returns>The provider.</returns>
-    private async Task<ServiceProvider> BuildProviderAsync(VirtualTimeProvider time, CancellationToken cancellationToken)
+    private async Task<ServiceProvider> BuildProviderAsync(
+        VirtualTimeProvider time,
+        CancellationToken cancellationToken,
+        string? globalPath = null)
     {
         // A named shared-cache database lives as long as a connection to it is open, here the one of the singleton below.
-        var source = $"Data Source=global-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        var source = globalPath is null
+            ? $"Data Source=global-{Guid.NewGuid():N};Mode=Memory;Cache=Shared"
+            : $"Data Source={globalPath}";
+        if (globalPath is not null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(globalPath)!);
+        }
+
         var services = new ServiceCollection();
         services.AddSingleton(_ =>
         {
