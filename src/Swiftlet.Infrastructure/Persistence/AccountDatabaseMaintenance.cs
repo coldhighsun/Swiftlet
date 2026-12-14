@@ -14,8 +14,8 @@ namespace Swiftlet.Infrastructure.Persistence;
 internal sealed record CompactionResult(long BytesBefore, long BytesAfter, bool IndexRepaired);
 
 /// <summary>
-/// Keeps an account database small: compresses HTML bodies left over from earlier versions and compacts the file.
-/// The caller must hold the account's lock so that no sync or deletion writes to the database meanwhile.
+/// Keeps the database files small: compresses HTML bodies left over from earlier versions and compacts the files.
+/// For an account database the caller must hold the account's lock so that no sync or deletion writes to it meanwhile.
 /// </summary>
 internal sealed class AccountDatabaseMaintenance
 {
@@ -127,8 +127,7 @@ internal sealed class AccountDatabaseMaintenance
                 var pageSize = ReadNumber(connection, "PRAGMA page_size");
                 var pages = ReadNumber(connection, "PRAGMA page_count");
                 var free = ReadNumber(connection, "PRAGMA freelist_count");
-                if (!tasks.HasFlag(AccountDatabaseTasks.Compact)
-                    && (free * pageSize <= MinFreeBytes || free <= pages * MinFreeRatio))
+                if (!tasks.HasFlag(AccountDatabaseTasks.Compact) && !IsMostlyFree(pageSize, pages, free))
                 {
                     return null;
                 }
@@ -142,11 +141,38 @@ internal sealed class AccountDatabaseMaintenance
                 var repaired = VerifySearchIndex(connection, cancellationToken);
                 WriteTasks(connection, tasks & ~AccountDatabaseTasks.Compact);
                 var after = ReadNumber(connection, "PRAGMA page_count");
-
-                // In WAL mode the main file only shrinks at a checkpoint. A busy database reports that in a result row
-                // instead of failing, and a later checkpoint finishes the job.
-                Run(connection, "PRAGMA wal_checkpoint(TRUNCATE)", cancellationToken);
+                TruncateLog(connection, cancellationToken);
                 return new CompactionResult(pages * pageSize, after * pageSize, repaired);
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Compacts the global store when enough of the file is free. It has no full-text index and no recorded tasks, and no
+    /// lock guards it: while another connection writes, compacting fails and is left for a later call.
+    /// </summary>
+    /// <param name="context">The global store's context.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The sizes, or <see langword="null"/> when there was no reason to compact.</returns>
+    public async Task<CompactionResult?> CompactGlobalIfNeededAsync(GlobalDbContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        return await WithConnectionAsync(
+            context,
+            connection =>
+            {
+                var pageSize = ReadNumber(connection, "PRAGMA page_size");
+                var pages = ReadNumber(connection, "PRAGMA page_count");
+                if (!IsMostlyFree(pageSize, pages, ReadNumber(connection, "PRAGMA freelist_count")))
+                {
+                    return null;
+                }
+
+                Run(connection, "VACUUM", cancellationToken);
+                var after = ReadNumber(connection, "PRAGMA page_count");
+                TruncateLog(connection, cancellationToken);
+                return new CompactionResult(pages * pageSize, after * pageSize, IndexRepaired: false);
             },
             cancellationToken);
     }
@@ -175,15 +201,38 @@ internal sealed class AccountDatabaseMaintenance
     }
 
     /// <summary>
+    /// Tells whether enough of a database file is free to be worth compacting.
+    /// </summary>
+    /// <param name="pageSize">The page size in bytes.</param>
+    /// <param name="pages">The number of pages in the file.</param>
+    /// <param name="free">The number of free pages.</param>
+    /// <returns><see langword="true"/> when both limits are exceeded.</returns>
+    private bool IsMostlyFree(long pageSize, long pages, long free)
+    {
+        return free * pageSize > MinFreeBytes && free > pages * MinFreeRatio;
+    }
+
+    /// <summary>
+    /// Writes the write-ahead log back and truncates it. In WAL mode the main file only shrinks at a checkpoint. A busy
+    /// database reports that in a result row instead of failing, and a later checkpoint finishes the job.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    private static void TruncateLog(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        Run(connection, "PRAGMA wal_checkpoint(TRUNCATE)", cancellationToken);
+    }
+
+    /// <summary>
     /// Runs work on the context's open connection, interrupting the running statement when cancelled.
     /// </summary>
     /// <typeparam name="T">The result type.</typeparam>
-    /// <param name="context">The account's context.</param>
+    /// <param name="context">The database's context.</param>
     /// <param name="work">The work.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result of the work.</returns>
     private static async Task<T> WithConnectionAsync<T>(
-        AccountDbContext context,
+        DbContext context,
         Func<SqliteConnection, T> work,
         CancellationToken cancellationToken)
     {
