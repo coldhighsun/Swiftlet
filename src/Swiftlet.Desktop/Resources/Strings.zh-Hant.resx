@@ -648,6 +648,7 @@
   <data name="Ai_Copy" xml:space="preserve"><value>複製結果</value></data>
   <data name="Ai_ClosePanel" xml:space="preserve"><value>關閉 AI 面板</value></data>
   <data name="Ai_Waiting" xml:space="preserve"><value>正在等待回覆…</value></data>
+  <data name="Ai_Queued" xml:space="preserve"><value>正在排隊，等待其他 AI 請求完成…</value></data>
   <data name="Ai_ShowOriginal" xml:space="preserve"><value>檢視原文</value></data>
   <data name="Ai_ShowResult" xml:space="preserve"><value>檢視結果</value></data>
   <data name="Ai_TranslatingProgress" xml:space="preserve"><value>正在翻譯… {0} / {1} 段</value></data>

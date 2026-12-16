@@ -43,6 +43,10 @@
         <TextBlock Classes="caption" Text="{loc:Loc Ai_Waiting}" />
         <ProgressBar IsIndeterminate="True" />
       </StackPanel>
+      <StackPanel DockPanel.Dock="Top" Margin="0,8,0,0" Spacing="4" IsVisible="{Binding IsQueued}">
+        <TextBlock Classes="caption" Text="{loc:Loc Ai_Queued}" TextWrapping="Wrap" />
+        <ProgressBar IsIndeterminate="True" />
+      </StackPanel>
       <StackPanel DockPanel.Dock="Top" Margin="0,8,0,0" Spacing="4" IsVisible="{Binding IsProgressVisible}">
         <TextBlock Classes="caption" Text="{Binding ProgressText}" />
         <ProgressBar Minimum="0" Maximum="{Binding ProgressTotal}" Value="{Binding ProgressDone}" />

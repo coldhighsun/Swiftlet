@@ -41,6 +41,11 @@ public sealed class AiAssistViewModelTests
     private readonly MailMessage _other;
 
     /// <summary>
+    /// A third message.
+    /// </summary>
+    private readonly MailMessage _third;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="AiAssistViewModelTests"/> class with AI ready.
     /// </summary>
     public AiAssistViewModelTests()
@@ -49,6 +54,7 @@ public sealed class AiAssistViewModelTests
         var inbox = TestData.Folder(account, "INBOX", FolderRole.Inbox);
         _message = TestData.Message(account, inbox, 1, "one");
         _other = TestData.Message(account, inbox, 2, "two");
+        _third = TestData.Message(account, inbox, 3, "three");
         _settings.SetAi(Ready());
     }
 
@@ -482,24 +488,252 @@ public sealed class AiAssistViewModelTests
     }
 
     /// <summary>
-    /// Showing another message cancels the request and closes the panel; showing the same one again does not.
+    /// Showing another message closes the panel but leaves the request running; showing the same one again changes nothing.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>
     [Fact]
-    public async Task Show_OtherMessage_ClosesThePanel()
+    public async Task Show_OtherMessage_ClosesThePanelButKeepsTheRequestRunning()
     {
-        var (viewModel, _, token) = await StartPendingAsync();
+        var (viewModel, source, token) = await StartPendingAsync();
 
         viewModel.Show(_message);
         viewModel.IsOpen.Should().BeTrue();
 
         viewModel.Show(_other);
+
+        token().IsCancellationRequested.Should().BeFalse("the request goes on in the background");
+        viewModel.IsOpen.Should().BeFalse();
+        viewModel.Text.Should().BeEmpty();
+        viewModel.IsRunning.Should().BeFalse("the panel shows the other message");
+        viewModel.ErrorText.Should().BeNull();
+        source.Writer.TryComplete();
+    }
+
+    /// <summary>
+    /// Coming back to a message whose request still runs reopens the panel and goes on showing what arrives.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Show_BackToRunningMessage_ReopensThePanelAndFollowsTheRequest()
+    {
+        var (viewModel, source, _) = await StartPendingAsync();
+        viewModel.Show(_other);
+        await source.Writer.WriteAsync(new AiOutput(AiOutputKind.Text, " more"), TestContext.Current.CancellationToken);
+
+        viewModel.Show(_message);
+
+        viewModel.IsOpen.Should().BeTrue();
+        viewModel.ResultMessageId.Should().Be(_message.Id);
+        viewModel.Title.Should().Be("Summary");
+        viewModel.IsRunning.Should().BeTrue();
+        await WaitForTextAsync(viewModel, "part more");
+        source.Writer.TryComplete();
         await viewModel.Running;
+
+        viewModel.IsRunning.Should().BeFalse();
+        viewModel.Text.Should().Be("part more");
+        _dispatcher.Sent<SummarizeMessageQuery>().Should().ContainSingle("coming back asks nothing again");
+    }
+
+    /// <summary>
+    /// A request that finished while another message was shown is there when the user comes back, a summary included.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Show_BackToFinishedMessage_ShowsTheResult()
+    {
+        var (viewModel, source, _) = await StartPendingAsync();
+        var finished = viewModel.Running;
+        viewModel.Show(_other);
+        source.Writer.TryComplete();
+        await finished;
+
+        viewModel.Show(_message);
+
+        viewModel.IsOpen.Should().BeTrue();
+        viewModel.IsRunning.Should().BeFalse();
+        viewModel.ShowsTextResult.Should().BeTrue();
+        viewModel.Text.Should().Be("part");
+        _dispatcher.Sent<SummarizeMessageQuery>().Should().ContainSingle();
+    }
+
+    /// <summary>
+    /// Closing the panel stops its request for good; coming back later shows nothing.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Close_RunningRequest_CancelsItAndForgetsIt()
+    {
+        var (viewModel, source, token) = await StartPendingAsync();
+
+        viewModel.CloseCommand.Execute(null);
+        viewModel.Show(_other);
+        viewModel.Show(_message);
 
         token().IsCancellationRequested.Should().BeTrue();
         viewModel.IsOpen.Should().BeFalse();
-        viewModel.Text.Should().BeEmpty();
+        source.Writer.TryComplete();
+    }
+
+    /// <summary>
+    /// A message that is deleted while its request runs in the background leaves nothing to come back to.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Show_BackToMessageRemovedInTheMeantime_ShowsNothing()
+    {
+        var (viewModel, source, _) = await StartPendingAsync();
+        var running = viewModel.Running;
+        viewModel.Show(_other);
+
+        source.Writer.TryComplete(new MessageRemovedException());
+        await running;
+        viewModel.Show(_message);
+
+        viewModel.IsOpen.Should().BeFalse();
         viewModel.ErrorText.Should().BeNull();
+    }
+
+    /// <summary>
+    /// When one panel closes a request that another panel shows too, the other panel closes as well.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Close_SharedRequest_ClosesTheOtherPanelToo()
+    {
+        var (main, source, _) = await StartPendingAsync();
+        var window = main.CreateForWindow();
+        window.Show(_message);
+        window.IsOpen.Should().BeTrue();
+
+        var running = main.Running;
+        main.CloseCommand.Execute(null);
+        await running;
+
+        window.IsOpen.Should().BeFalse();
+        window.IsRunning.Should().BeFalse();
+        source.Writer.TryComplete();
+        window.Dispose();
+    }
+
+    /// <summary>
+    /// A stop in one panel leaves the answer in the other, marked as stopped.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Stop_SharedRequest_MarksTheAnswerInBothPanels()
+    {
+        var (main, source, _) = await StartPendingAsync();
+        var window = main.CreateForWindow();
+        window.Show(_message);
+
+        main.StopCommand.Execute(null);
+        await main.Running;
+
+        window.IsOpen.Should().BeTrue();
+        window.Text.Should().Be("part");
+        window.NoticeText.Should().Be("Stopped; the answer is incomplete.");
+        source.Writer.TryComplete();
+        window.Dispose();
+    }
+
+    /// <summary>
+    /// A request that is deleted while its panel is shown closes the panel.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_MessageRemovedWhileShown_ClosesThePanel()
+    {
+        var (viewModel, source, _) = await StartPendingAsync();
+
+        source.Writer.TryComplete(new MessageRemovedException());
+        await viewModel.Running;
+
+        viewModel.IsOpen.Should().BeFalse();
+        viewModel.IsRunning.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// A request in the background stops when its feature loses its service.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task AiChanged_FeatureUnassignedWhileInTheBackground_CancelsTheRequest()
+    {
+        var (viewModel, source, token) = await StartPendingAsync();
+        viewModel.Show(_other);
+
+        _settings.SetAi(_settings.Ai with { Assignments = _settings.Ai.Assignments with { Summary = null } });
+
+        token().IsCancellationRequested.Should().BeTrue();
+        source.Writer.TryComplete();
+    }
+
+    /// <summary>
+    /// Closing a message window leaves its request running, and the main window finds it again.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Dispose_WindowViewModel_KeepsTheRequestRunning()
+    {
+        var source = Channel.CreateUnbounded<AiOutput>();
+        var seen = CancellationToken.None;
+        _dispatcher.OnStream<SummarizeMessageQuery, AiOutput>((_, token) =>
+        {
+            seen = token;
+            return source.Reader.ReadAllAsync(token);
+        });
+        var main = Create();
+        var window = main.CreateForWindow();
+        window.Show(_message);
+        window.SummarizeCommand.Execute(null);
+
+        window.Dispose();
+        main.Show(_message);
+
+        seen.IsCancellationRequested.Should().BeFalse();
+        main.IsOpen.Should().BeTrue();
+        main.IsRunning.Should().BeTrue();
+        source.Writer.TryComplete();
+        await main.Running;
+    }
+
+    /// <summary>
+    /// Only two requests run at a time; a third waits in line, says so, and starts when one has finished.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_ThirdConcurrentRequest_WaitsForAFreeSlot()
+    {
+        var sources = new Dictionary<Guid, Channel<AiOutput>>();
+        _dispatcher.OnStream<SummarizeMessageQuery, AiOutput>((query, token) =>
+        {
+            var source = Channel.CreateUnbounded<AiOutput>();
+            sources[query.MessageId] = source;
+            return source.Reader.ReadAllAsync(token);
+        });
+        var viewModel = Create();
+        foreach (var message in new[] { _message, _other, _third })
+        {
+            viewModel.Show(message);
+            viewModel.SummarizeCommand.Execute(null);
+        }
+
+        viewModel.IsRunning.Should().BeTrue();
+        viewModel.IsQueued.Should().BeTrue();
+        _dispatcher.Sent<SummarizeMessageQuery>().Should().HaveCount(2);
+
+        var first = sources[_message.Id];
+        first.Writer.TryComplete();
+        while (_dispatcher.Sent<SummarizeMessageQuery>().Count < 3)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(5), TestContext.Current.CancellationToken);
+        }
+
+        viewModel.IsQueued.Should().BeFalse();
+        sources[_other.Id].Writer.TryComplete();
+        sources[_third.Id].Writer.TryComplete();
+        await viewModel.Running;
     }
 
     /// <summary>
@@ -736,6 +970,20 @@ public sealed class AiAssistViewModelTests
         }
 
         return (viewModel, source, () => seen);
+    }
+
+    /// <summary>
+    /// Waits until the panel shows a text.
+    /// </summary>
+    /// <param name="viewModel">The view model.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>A task that completes when the text is shown.</returns>
+    private static async Task WaitForTextAsync(AiAssistViewModel viewModel, string text)
+    {
+        while (viewModel.Text != text)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(5), TestContext.Current.CancellationToken);
+        }
     }
 
     /// <summary>

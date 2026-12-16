@@ -1,7 +1,5 @@
-using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Mediator;
 using Microsoft.Extensions.Logging;
 using Swiftlet.Application.Ai;
 using Swiftlet.Application.Messages;
@@ -13,9 +11,11 @@ using Swiftlet.Domain.Messages;
 namespace Swiftlet.Desktop.ViewModels.Ai;
 
 /// <summary>
-/// The AI panel of the reading pane: it summarizes or translates the shown message when the user asks. Showing another
-/// message stops the request and closes the panel; when a translation of the new message into the language of the
-/// interface is already kept, the panel opens with it. Opening it that way never asks a service.
+/// The AI panel of the reading pane: it summarizes or translates the shown message when the user asks. The request is an
+/// <see cref="AiJob"/> that runs apart from the panel: showing another message closes the panel but does not stop the
+/// request, and showing the message again opens the panel with the job, running or ended. Only the user (stop, close) or
+/// a deleted message or a lost service ends a request. When there is no job and a translation of the new message into
+/// the language of the interface is already kept, the panel opens with it. Opening it that way never asks a service.
 /// </summary>
 public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
 {
@@ -50,14 +50,19 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     private readonly ILogger? _logger;
 
     /// <summary>
-    /// Tells the status line what is running, if anything is listening.
+    /// Runs the requests, apart from the panel.
     /// </summary>
-    private readonly AiActivityTracker? _tracker;
+    private readonly AiJobRegistry _registry;
 
     /// <summary>
-    /// The status line entry of the running request.
+    /// The registry this view model made for itself, to be disposed with it; <see langword="null"/> when it was given one.
     /// </summary>
-    private AiActivityTracker.Activity? _activity;
+    private readonly AiJobRegistry? _ownedRegistry;
+
+    /// <summary>
+    /// The request whose answer the panel shows.
+    /// </summary>
+    private AiJob? _job;
 
     /// <summary>
     /// The shown message.
@@ -70,14 +75,15 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     private AiMessageTask _task;
 
     /// <summary>
-    /// Cancels the running request; also tells a request whether it is still the current one.
-    /// </summary>
-    private CancellationTokenSource? _running;
-
-    /// <summary>
     /// Counts what makes a lookup of a kept translation obsolete, so a late result is ignored.
     /// </summary>
     private int _lookupGeneration;
+
+    /// <summary>
+    /// Serializes copying a request into the panel and reading the remarks, because a request that ended may report on
+    /// another thread than the one that stopped it.
+    /// </summary>
+    private readonly Lock _noticeGate = new();
 
     /// <summary>
     /// The key of the notice shown, so it can follow the language.
@@ -108,7 +114,8 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     /// <param name="settings">The AI settings.</param>
     /// <param name="uiThread">The UI thread marshaller.</param>
     /// <param name="logger">The logger; optional.</param>
-    /// <param name="tracker">Shows running requests in the status line; optional.</param>
+    /// <param name="tracker">Shows running requests in the status line; optional, used only without a registry.</param>
+    /// <param name="registry">Runs the requests; optional, the view model then runs its own.</param>
     public AiAssistViewModel(
         IRequestDispatcher dispatcher,
         IDialogService dialogs,
@@ -116,7 +123,8 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         IAiSettings settings,
         IUiThread uiThread,
         ILogger<AiAssistViewModel>? logger = null,
-        AiActivityTracker? tracker = null)
+        AiActivityTracker? tracker = null,
+        AiJobRegistry? registry = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _dispatcher = dispatcher;
@@ -125,7 +133,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         _settings = settings;
         _uiThread = uiThread;
         _logger = logger;
-        _tracker = tracker;
+        _registry = registry ?? (_ownedRegistry = new AiJobRegistry(dispatcher, localizer, settings, uiThread, tracker));
         ReadAvailability();
         settings.AiChanged += OnSettingsChanged;
     }
@@ -142,30 +150,9 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         _settings = other._settings;
         _uiThread = other._uiThread;
         _logger = other._logger;
-        _tracker = other._tracker;
+        _registry = other._registry;
         ReadAvailability();
         _settings.AiChanged += OnSettingsChanged;
-    }
-
-    /// <summary>
-    /// What can be remarked about an answer.
-    /// </summary>
-    private enum AiNotice
-    {
-        /// <summary>
-        /// Only the beginning of the message was sent.
-        /// </summary>
-        InputTruncated,
-
-        /// <summary>
-        /// The answer stopped at the length limit.
-        /// </summary>
-        OutputTruncated,
-
-        /// <summary>
-        /// The user stopped the request.
-        /// </summary>
-        Stopped,
     }
 
     /// <summary>
@@ -202,6 +189,13 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsWaiting), nameof(IsProgressVisible), nameof(ShowsTextResult))]
     [NotifyCanExecuteChangedFor(nameof(StopCommand), nameof(RegenerateCommand), nameof(ToggleOriginalCommand))]
     public partial bool IsRunning { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the request waits for a free place, because others are running.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWaiting))]
+    public partial bool IsQueued { get; set; }
 
     /// <summary>
     /// Gets or sets the answer received so far.
@@ -292,9 +286,9 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     public string ToggleOriginalText => ShowOriginal ? _localizer["Ai_ShowResult"] : _localizer["Ai_ShowOriginal"];
 
     /// <summary>
-    /// Gets a value indicating whether a request runs and nothing has arrived yet.
+    /// Gets a value indicating whether a request runs, no longer waiting for a free place, and nothing has arrived yet.
     /// </summary>
-    public bool IsWaiting => IsRunning && Text.Length == 0;
+    public bool IsWaiting => IsRunning && !IsQueued && Text.Length == 0;
 
     /// <summary>
     /// Gets a value indicating whether there is text to show.
@@ -331,16 +325,25 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Gets the remarks about the answer, or <see langword="null"/>.
     /// </summary>
-    public string? NoticeText => _notices.Count == 0 && _untranslated == 0
-        ? null
-        : string.Join(
-            ' ',
-            _notices.Select(notice => notice switch
+    public string? NoticeText
+    {
+        get
+        {
+            lock (_noticeGate)
             {
-                AiNotice.InputTruncated => _localizer["Ai_InputTruncated"],
-                AiNotice.OutputTruncated => _localizer["Ai_OutputTruncated"],
-                _ => _localizer["Ai_Stopped"],
-            }).Concat(_untranslated > 0 ? [_localizer.Format("Ai_PartlyTranslated", _untranslated)] : []));
+                return _notices.Count == 0 && _untranslated == 0
+                    ? null
+                    : string.Join(
+                        ' ',
+                        _notices.Select(notice => notice switch
+                        {
+                            AiNotice.InputTruncated => _localizer["Ai_InputTruncated"],
+                            AiNotice.OutputTruncated => _localizer["Ai_OutputTruncated"],
+                            _ => _localizer["Ai_Stopped"],
+                        }).Concat(_untranslated > 0 ? [_localizer.Format("Ai_PartlyTranslated", _untranslated)] : []));
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the problem of the last request, or <see langword="null"/>.
@@ -380,11 +383,22 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
             return;
         }
 
-        Close();
+        // The panel lets go of the request without stopping it, so it can be picked up again when the message is shown.
+        Detach();
+        Reset();
         _message = message;
         SummarizeCommand.NotifyCanExecuteChanged();
         TranslateCommand.NotifyCanExecuteChanged();
-        if (message is not null && CanTranslate)
+        if (message is null)
+        {
+            return;
+        }
+
+        if (_registry.Find(message.Id) is { } job && IsAvailable(job.Operation))
+        {
+            Attach(job);
+        }
+        else if (CanTranslate)
         {
             Lookup = ShowKeptTranslationAsync(message);
         }
@@ -406,7 +420,8 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _settings.AiChanged -= OnSettingsChanged;
-        Cancel();
+        Detach();
+        _ownedRegistry?.Dispose();
     }
 
     /// <summary>
@@ -433,9 +448,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private void Stop()
     {
-        Cancel();
-        _notices.Add(AiNotice.Stopped);
-        OnPropertyChanged(nameof(NoticeText));
+        _job?.Stop(withNotice: true);
     }
 
     /// <summary>
@@ -477,15 +490,19 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Stops the request and hides the panel.
+    /// Stops the request, forgets it and hides the panel.
     /// </summary>
     [RelayCommand]
     private void Close()
     {
-        Cancel();
-        IsOpen = false;
-        ResultMessageId = null;
-        Clear();
+        var job = _job;
+        Detach();
+        if (job is not null)
+        {
+            _registry.Dismiss(job);
+        }
+
+        Reset();
     }
 
     /// <summary>
@@ -598,148 +615,125 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Replaces any running request by a new one.
+    /// Starts a request for the shown message and shows it; the request of an earlier answer for the message is replaced,
+    /// while one that already does the same is joined.
     /// </summary>
     /// <param name="fresh">Whether to ignore the kept answer.</param>
     private void Start(bool fresh)
     {
-        Cancel();
+        Detach();
         Clear();
         if (_message is not { } message)
         {
             return;
         }
 
-        ResultMessageId = message.Id;
-        var running = new CancellationTokenSource();
-        _running = running;
-        IsRunning = true;
-        var activity = _tracker?.Begin(_task == AiMessageTask.Summarize ? AiActivityKind.Summary : AiActivityKind.Translation);
-        _activity = activity;
-        IStreamQuery<AiOutput> query = _task == AiMessageTask.Summarize
-            ? new SummarizeMessageQuery(message.AccountId, message.Id, Language, fresh)
-            : new TranslateMessageQuery(message.AccountId, message.Id, Language, fresh);
-        Running = ReceiveAsync(query, running, activity);
+        Attach(_registry.Start(message.AccountId, message.Id, _task, Language, fresh));
     }
 
     /// <summary>
-    /// Shows an answer as it arrives, as long as its request is the current one.
+    /// Shows a request in the panel and follows it from now on.
     /// </summary>
-    /// <param name="query">The request.</param>
-    /// <param name="running">The cancellation source of the request, disposed here.</param>
-    /// <param name="activity">The status line entry of the request, ended here.</param>
-    /// <returns>A task that completes when the request ended.</returns>
-    private async Task ReceiveAsync(IStreamQuery<AiOutput> query, CancellationTokenSource running, AiActivityTracker.Activity? activity)
+    /// <param name="job">The request.</param>
+    private void Attach(AiJob job)
     {
-        var token = running.Token;
-        var answer = new StringBuilder();
-        var refused = false;
-        try
-        {
-            await foreach (var part in _dispatcher.StreamAsync(query, token))
-            {
-                if (_running != running)
-                {
-                    return;
-                }
-
-                switch (part.Kind)
-                {
-                    case AiOutputKind.Text:
-                        answer.Append(part.Text);
-                        Text = answer.ToString();
-                        break;
-                    case AiOutputKind.InputTruncated:
-                        AddNotice(AiNotice.InputTruncated);
-                        break;
-                    case AiOutputKind.OutputTruncated:
-                        AddNotice(AiNotice.OutputTruncated);
-                        break;
-                    case AiOutputKind.Html:
-                        ResultHtml = part.Text;
-                        break;
-                    case AiOutputKind.Progress:
-                        ProgressTotal = part.Total;
-                        ProgressDone = part.Done;
-                        activity?.Report(part.Done, part.Total);
-                        break;
-                    case AiOutputKind.PartlyTranslated:
-                        _untranslated = part.Done;
-                        OnPropertyChanged(nameof(NoticeText));
-                        break;
-                    case AiOutputKind.Refused:
-                        refused = true;
-                        Text = string.Empty;
-                        ResultHtml = null;
-                        SetError(() => _localizer["Ai_Refused"]);
-                        break;
-                }
-            }
-
-            if (_running == running && !refused && string.IsNullOrWhiteSpace(Text))
-            {
-                SetError(() => _localizer["Ai_EmptyAnswer"]);
-            }
-        }
-        catch (MessageRemovedException)
-        {
-            // The message was deleted: there is nothing left to summarize or translate, so the panel goes away.
-            if (_running == running)
-            {
-                Close();
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            // The user stopped it or moved on; what arrived stays as it is.
-        }
-        catch (AiException ex)
-        {
-            if (_running == running)
-            {
-                SetError(() => AiFailureText.Describe(_localizer, ex));
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // This is the UI boundary: reading the message or the stored key can fail too.
-            _logger?.LogWarning(ex, "The AI request could not be completed");
-            if (_running == running)
-            {
-                var message = ex.Message;
-                SetError(() => _localizer.Format("Error_Format", _localizer["Ai_ErrorUnknown"], message));
-            }
-        }
-        finally
-        {
-            if (_running == running)
-            {
-                _running = null;
-                IsRunning = false;
-            }
-
-            activity?.Dispose();
-            running.Dispose();
-        }
+        _job = job;
+        _task = job.Operation;
+        Language = job.Language;
+        OnPropertyChanged(nameof(Title));
+        IsOpen = true;
+        ResultMessageId = job.MessageId;
+        Running = job.Completion;
+        job.Changed += OnJobChanged;
+        Mirror(job);
     }
 
     /// <summary>
-    /// Cancels the current request, if any, and discards a lookup still under way.
+    /// Lets go of the request the panel shows, without stopping it, and discards a lookup still under way.
     /// </summary>
-    private void Cancel()
+    private void Detach()
     {
         _lookupGeneration++;
-        if (_running is not { } running)
+        if (_job is { } job)
         {
+            job.Changed -= OnJobChanged;
+            _job = null;
+        }
+    }
+
+    /// <summary>
+    /// Hides the panel and empties it.
+    /// </summary>
+    private void Reset()
+    {
+        IsOpen = false;
+        ResultMessageId = null;
+        IsRunning = false;
+        IsQueued = false;
+        Clear();
+    }
+
+    /// <summary>
+    /// Follows the request the panel shows.
+    /// </summary>
+    /// <param name="sender">The request.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnJobChanged(object? sender, EventArgs e)
+    {
+        if (sender is AiJob job && ReferenceEquals(job, _job))
+        {
+            Mirror(job);
+        }
+    }
+
+    /// <summary>
+    /// Copies what a request has so far into the panel.
+    /// </summary>
+    /// <param name="job">The request.</param>
+    private void Mirror(AiJob job)
+    {
+        if (job.State == AiJobState.Removed)
+        {
+            // The message was deleted: there is nothing left to summarize or translate, so the panel goes away.
+            Close();
             return;
         }
 
-        // Cleared first, so whatever still arrives is ignored.
-        _activity?.Dispose();
-        _activity = null;
-        _running = null;
-        IsRunning = false;
-        running.Cancel();
+        if (job.State == AiJobState.Stopped && !job.Notices.Contains(AiNotice.Stopped))
+        {
+            // Ended without the user stopping it here: another panel closed or replaced it, or its service was taken away.
+            Detach();
+            Reset();
+            return;
+        }
+
+        IsQueued = job.State == AiJobState.Queued;
+        IsRunning = job.IsLive;
+        ProgressTotal = job.ProgressTotal;
+        ProgressDone = job.ProgressDone;
+
+        // The HTML first, so the text of a translation with a layout is never shown in its place.
+        ResultHtml = job.Html;
+        Text = job.Text;
+        lock (_noticeGate)
+        {
+            _notices.Clear();
+            _notices.AddRange(job.Notices);
+            _untranslated = job.Untranslated;
+        }
+
+        OnPropertyChanged(nameof(NoticeText));
+        SetError(job.Error);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a task has a service.
+    /// </summary>
+    /// <param name="task">The task.</param>
+    /// <returns><see langword="true"/> when its feature is available.</returns>
+    private bool IsAvailable(AiMessageTask task)
+    {
+        return task == AiMessageTask.Summarize ? CanSummarize : CanTranslate;
     }
 
     /// <summary>
@@ -752,20 +746,14 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         ShowOriginal = false;
         ProgressDone = 0;
         ProgressTotal = 0;
-        _untranslated = 0;
-        _notices.Clear();
+        lock (_noticeGate)
+        {
+            _untranslated = 0;
+            _notices.Clear();
+        }
+
         OnPropertyChanged(nameof(NoticeText));
         SetError(null);
-    }
-
-    /// <summary>
-    /// Adds a remark about the answer.
-    /// </summary>
-    /// <param name="notice">The remark.</param>
-    private void AddNotice(AiNotice notice)
-    {
-        _notices.Add(notice);
-        OnPropertyChanged(nameof(NoticeText));
     }
 
     /// <summary>
@@ -801,7 +789,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         {
             var couldTranslate = CanTranslate;
             ReadAvailability();
-            if (IsOpen && !(_task == AiMessageTask.Summarize ? CanSummarize : CanTranslate))
+            if (IsOpen && !IsAvailable(_task))
             {
                 Close();
             }
