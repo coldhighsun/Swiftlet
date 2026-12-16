@@ -215,7 +215,8 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
             services.GetRequiredService<ILocalizer>(),
             messages,
             labels,
-            services.GetService<ILogger<ClassifyViewModel>>());
+            services.GetService<ILogger<ClassifyViewModel>>(),
+            services.GetService<AiActivityTracker>());
         var window = new ClassifyWindow { DataContext = viewModel };
         viewModel.CloseRequested += (_, _) => window.Close();
         window.Opened += (_, _) => viewModel.Start();

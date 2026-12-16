@@ -269,10 +269,11 @@ public sealed class TestDatabase : IAsyncDisposable
     /// <summary>
     /// Creates a message repository on the shared contexts.
     /// </summary>
+    /// <param name="removals">Told which messages disappear; optional.</param>
     /// <returns>The repository.</returns>
-    internal MessageRepository CreateMessageRepository()
+    internal MessageRepository CreateMessageRepository(Swiftlet.Application.Messages.IMessageRemovals? removals = null)
     {
-        return new MessageRepository(Context, _provider);
+        return new MessageRepository(Context, _provider, removals);
     }
 
     /// <summary>

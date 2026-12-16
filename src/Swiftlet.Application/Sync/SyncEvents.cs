@@ -190,6 +190,24 @@ public sealed class SyncStatusChangedEventArgs(Guid accountId) : EventArgs
 }
 
 /// <summary>
+/// Event data raised while the automatic classification of new mail works on a batch.
+/// </summary>
+/// <param name="total">How many messages the batch has.</param>
+/// <param name="finished">Whether the batch is over, however it ended.</param>
+public sealed class AutoClassifyProgressEventArgs(int total, bool finished) : EventArgs
+{
+    /// <summary>
+    /// Gets how many messages the batch has.
+    /// </summary>
+    public int Total { get; } = total;
+
+    /// <summary>
+    /// Gets a value indicating whether the batch is over.
+    /// </summary>
+    public bool Finished { get; } = finished;
+}
+
+/// <summary>
 /// Notifies subscribers about completed synchronizations.
 /// </summary>
 public interface ISyncEvents
@@ -223,6 +241,11 @@ public interface ISyncEvents
     /// Raised when a sync of an account started or ended, successfully or not. May be raised on a background thread.
     /// </summary>
     event EventHandler<SyncStatusChangedEventArgs>? SyncStatusChanged;
+
+    /// <summary>
+    /// Raised when the automatic classification starts or ends a batch. May be raised on a background thread.
+    /// </summary>
+    event EventHandler<AutoClassifyProgressEventArgs>? AutoClassifyProgressed;
 }
 
 /// <summary>
@@ -247,6 +270,9 @@ public sealed class SyncEvents : ISyncEvents
 
     /// <inheritdoc />
     public event EventHandler<SyncStatusChangedEventArgs>? SyncStatusChanged;
+
+    /// <inheritdoc />
+    public event EventHandler<AutoClassifyProgressEventArgs>? AutoClassifyProgressed;
 
     /// <summary>
     /// Raises <see cref="SyncStatusChanged"/>; a failing subscriber never affects the sync or the other subscribers.
@@ -415,6 +441,35 @@ public sealed class SyncEvents : ISyncEvents
 #pragma warning restore CA1031
             {
                 // Intentionally ignored: no logger is available in this layer-neutral type, and a subscriber bug must not fail a completed sync.
+            }
+        }
+    }
+
+    /// <summary>
+    /// Raises <see cref="AutoClassifyProgressed"/>; a failing subscriber never affects the classification.
+    /// </summary>
+    /// <param name="total">How many messages the batch has.</param>
+    /// <param name="finished">Whether the batch is over.</param>
+    public void RaiseAutoClassifyProgressed(int total, bool finished)
+    {
+        var handlers = AutoClassifyProgressed;
+        if (handlers is null)
+        {
+            return;
+        }
+
+        var args = new AutoClassifyProgressEventArgs(total, finished);
+        foreach (var handler in handlers.GetInvocationList().Cast<EventHandler<AutoClassifyProgressEventArgs>>())
+        {
+            try
+            {
+                handler(this, args);
+            }
+#pragma warning disable CA1031 // Subscribers are arbitrary UI code; one failing must not break the classification.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                // Intentionally ignored, as in RaiseAccountSynced.
             }
         }
     }

@@ -43,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<MailSyncService>();
         services.AddScoped<MailBackfillService>();
         services.AddSingleton<DeletionSignal>();
+        services.AddSingleton<MessageRemovals>();
+        services.AddSingleton<IMessageRemovals>(static sp => sp.GetRequiredService<MessageRemovals>());
         services.AddScoped<PendingDeletionService>();
         services.AddScoped<TrashCleanupService>();
         services.AddSingleton<FlagCoordinator>();

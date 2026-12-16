@@ -146,6 +146,30 @@ public sealed class ClassifyViewModelTests
     }
 
     /// <summary>
+    /// A message deleted while the request runs is marked as such, has no suggestions and the status line is cleared at the end.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Start_MessageRemoved_ShowsItAndEndsTheStatus()
+    {
+        _dispatcher.OnStream<ClassifyMessagesQuery, MessageClassification>((query, token) => Results(
+            [
+                new(query.Messages[0], ClassificationStatus.Removed, []),
+                new(query.Messages[1], ClassificationStatus.NoSuggestion, []),
+            ],
+            token));
+        var tracker = new Swiftlet.Desktop.Services.AiActivityTracker(TestLocalizer.English());
+        var viewModel = new ClassifyViewModel(_dispatcher, TestLocalizer.English(), _messages, [_work, _home], tracker: tracker);
+
+        viewModel.Start();
+        await viewModel.Running;
+
+        viewModel.Items[0].StatusText.Should().Be("Deleted; not classified.");
+        viewModel.Items[0].Suggestions.Should().BeEmpty();
+        tracker.Text.Should().BeEmpty();
+    }
+
+    /// <summary>
     /// A new label nobody ticked is not created.
     /// </summary>
     /// <returns>A task that completes when the test finished.</returns>

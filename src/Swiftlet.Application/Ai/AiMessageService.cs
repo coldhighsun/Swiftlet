@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Swiftlet.Application.Messages;
 using Swiftlet.Domain.Messages;
 
 namespace Swiftlet.Application.Ai;
@@ -15,12 +16,14 @@ namespace Swiftlet.Application.Ai;
 /// <param name="messages">The message repository.</param>
 /// <param name="cache">The recent answers.</param>
 /// <param name="store">The answers kept in the account database.</param>
+/// <param name="removals">Reports messages that were deleted while a request about them runs.</param>
 /// <param name="logger">The logger; optional.</param>
 public sealed class AiMessageService(
     AiAnswers answers,
     IMessageRepository messages,
     AiResultCache cache,
     IAiResultStore store,
+    IMessageRemovals removals,
     ILogger<AiMessageService>? logger = null)
 {
     /// <summary>
@@ -59,7 +62,52 @@ public sealed class AiMessageService(
     /// <param name="fresh">Whether to ask again although an answer is kept.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The parts of the answer.</returns>
+    /// <exception cref="MessageRemovedException">The message was deleted while the request ran.</exception>
     public async IAsyncEnumerable<AiOutput> StreamAsync(
+        Guid accountId,
+        Guid messageId,
+        AiMessageTask task,
+        AiLanguage language,
+        bool fresh,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var watch = removals.Watch(messageId);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, watch.Token);
+        await using var parts = StreamCoreAsync(accountId, messageId, task, language, fresh, linked.Token)
+            .GetAsyncEnumerator(linked.Token);
+        while (true)
+        {
+            bool has;
+            try
+            {
+                has = await parts.MoveNextAsync();
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && watch.Token.IsCancellationRequested)
+            {
+                // Not the caller who stopped it: the message is gone, so nothing more is asked about it.
+                throw new MessageRemovedException();
+            }
+
+            if (!has)
+            {
+                yield break;
+            }
+
+            yield return parts.Current;
+        }
+    }
+
+    /// <summary>
+    /// Streams the answer of a task about a message, without watching for its removal.
+    /// </summary>
+    /// <param name="accountId">The account that owns the message.</param>
+    /// <param name="messageId">The message.</param>
+    /// <param name="task">The task.</param>
+    /// <param name="language">The language of the answer.</param>
+    /// <param name="fresh">Whether to ask again although an answer is kept.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The parts of the answer.</returns>
+    private async IAsyncEnumerable<AiOutput> StreamCoreAsync(
         Guid accountId,
         Guid messageId,
         AiMessageTask task,
@@ -81,7 +129,13 @@ public sealed class AiMessageService(
         }
 
         var message = await messages.GetAsync(accountId, messageId, cancellationToken)
-            ?? throw new InvalidOperationException($"Message {messageId} was not found.");
+            ?? throw new MessageRemovedException();
+        if (message.IsDeletePending && message.PendingMoveFolderId is null)
+        {
+            // Deleted before the request could be watched.
+            throw new MessageRemovedException();
+        }
+
         if (task == AiMessageTask.Translate && !string.IsNullOrWhiteSpace(message.BodyHtml))
         {
             var plan = HtmlTranslationPlan.Create(message.BodyHtml, RequestSize(target));
