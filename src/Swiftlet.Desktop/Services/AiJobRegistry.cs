@@ -25,7 +25,7 @@ public sealed class AiJobRegistry : IDisposable
     public const int MaxEnded = 20;
 
     /// <summary>
-    /// Guards the jobs and the number of running ones.
+    /// Guards the jobs.
     /// </summary>
     private readonly Lock _gate = new();
 
@@ -63,11 +63,6 @@ public sealed class AiJobRegistry : IDisposable
     /// The logger, if any.
     /// </summary>
     private readonly ILogger? _logger;
-
-    /// <summary>
-    /// How many jobs are running.
-    /// </summary>
-    private int _running;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AiJobRegistry"/> class.
@@ -168,6 +163,7 @@ public sealed class AiJobRegistry : IDisposable
         }
 
         job.Stop(withNotice: false);
+        Pump();
     }
 
     /// <inheritdoc />
@@ -197,7 +193,8 @@ public sealed class AiJobRegistry : IDisposable
             AiJob? next;
             lock (_gate)
             {
-                if (_running >= MaxRunning)
+                // Counted by state, so a job that was stopped gives up its place at once, not when its request unwinds.
+                if (_jobs.Count(j => j.State == AiJobState.Running) >= MaxRunning)
                 {
                     return;
                 }
@@ -212,8 +209,6 @@ public sealed class AiJobRegistry : IDisposable
                 {
                     continue;
                 }
-
-                _running++;
             }
 
             // Not awaited: the job runs by itself and frees its place when it ended.
@@ -239,11 +234,6 @@ public sealed class AiJobRegistry : IDisposable
         }
         finally
         {
-            lock (_gate)
-            {
-                _running--;
-            }
-
             Pump();
         }
     }
