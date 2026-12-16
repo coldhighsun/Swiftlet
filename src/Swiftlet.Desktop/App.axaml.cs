@@ -378,6 +378,15 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
                 window,
                 services.GetService<ILogger<MacMenuBar>>());
             desktop.Exit += (_, _) => menuBar.Dispose();
+
+            // The Dock icon shows the unread count and bounces for new mail.
+            var dock = new MacDockIndicator(
+                tray,
+                services.GetRequiredService<ISyncEvents>(),
+                services.GetRequiredService<IUiThread>(),
+                new MacDockTile(services.GetService<ILogger<MacDockTile>>()),
+                services.GetService<ILogger<MacDockIndicator>>());
+            desktop.Exit += (_, _) => dock.Dispose();
         }
     }
 
