@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Mediator;
 using Microsoft.Extensions.Logging;
 using Swiftlet.Application.Ai;
+using Swiftlet.Application.Messages;
 using Swiftlet.Desktop.Formatting;
 using Swiftlet.Desktop.Localization;
 using Swiftlet.Desktop.Services;
@@ -47,6 +48,16 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     /// The logger, if any.
     /// </summary>
     private readonly ILogger? _logger;
+
+    /// <summary>
+    /// Tells the status line what is running, if anything is listening.
+    /// </summary>
+    private readonly AiActivityTracker? _tracker;
+
+    /// <summary>
+    /// The status line entry of the running request.
+    /// </summary>
+    private AiActivityTracker.Activity? _activity;
 
     /// <summary>
     /// The shown message.
@@ -97,13 +108,15 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     /// <param name="settings">The AI settings.</param>
     /// <param name="uiThread">The UI thread marshaller.</param>
     /// <param name="logger">The logger; optional.</param>
+    /// <param name="tracker">Shows running requests in the status line; optional.</param>
     public AiAssistViewModel(
         IRequestDispatcher dispatcher,
         IDialogService dialogs,
         ILocalizer localizer,
         IAiSettings settings,
         IUiThread uiThread,
-        ILogger<AiAssistViewModel>? logger = null)
+        ILogger<AiAssistViewModel>? logger = null,
+        AiActivityTracker? tracker = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _dispatcher = dispatcher;
@@ -112,6 +125,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         _settings = settings;
         _uiThread = uiThread;
         _logger = logger;
+        _tracker = tracker;
         ReadAvailability();
         settings.AiChanged += OnSettingsChanged;
     }
@@ -128,6 +142,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         _settings = other._settings;
         _uiThread = other._uiThread;
         _logger = other._logger;
+        _tracker = other._tracker;
         ReadAvailability();
         _settings.AiChanged += OnSettingsChanged;
     }
@@ -599,10 +614,12 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         var running = new CancellationTokenSource();
         _running = running;
         IsRunning = true;
+        var activity = _tracker?.Begin(_task == AiMessageTask.Summarize ? AiActivityKind.Summary : AiActivityKind.Translation);
+        _activity = activity;
         IStreamQuery<AiOutput> query = _task == AiMessageTask.Summarize
             ? new SummarizeMessageQuery(message.AccountId, message.Id, Language, fresh)
             : new TranslateMessageQuery(message.AccountId, message.Id, Language, fresh);
-        Running = ReceiveAsync(query, running);
+        Running = ReceiveAsync(query, running, activity);
     }
 
     /// <summary>
@@ -610,8 +627,9 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
     /// </summary>
     /// <param name="query">The request.</param>
     /// <param name="running">The cancellation source of the request, disposed here.</param>
+    /// <param name="activity">The status line entry of the request, ended here.</param>
     /// <returns>A task that completes when the request ended.</returns>
-    private async Task ReceiveAsync(IStreamQuery<AiOutput> query, CancellationTokenSource running)
+    private async Task ReceiveAsync(IStreamQuery<AiOutput> query, CancellationTokenSource running, AiActivityTracker.Activity? activity)
     {
         var token = running.Token;
         var answer = new StringBuilder();
@@ -643,6 +661,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
                     case AiOutputKind.Progress:
                         ProgressTotal = part.Total;
                         ProgressDone = part.Done;
+                        activity?.Report(part.Done, part.Total);
                         break;
                     case AiOutputKind.PartlyTranslated:
                         _untranslated = part.Done;
@@ -660,6 +679,14 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
             if (_running == running && !refused && string.IsNullOrWhiteSpace(Text))
             {
                 SetError(() => _localizer["Ai_EmptyAnswer"]);
+            }
+        }
+        catch (MessageRemovedException)
+        {
+            // The message was deleted: there is nothing left to summarize or translate, so the panel goes away.
+            if (_running == running)
+            {
+                Close();
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -691,6 +718,7 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
                 IsRunning = false;
             }
 
+            activity?.Dispose();
             running.Dispose();
         }
     }
@@ -707,6 +735,8 @@ public sealed partial class AiAssistViewModel : ObservableObject, IDisposable
         }
 
         // Cleared first, so whatever still arrives is ignored.
+        _activity?.Dispose();
+        _activity = null;
         _running = null;
         IsRunning = false;
         running.Cancel();

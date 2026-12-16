@@ -115,9 +115,13 @@
     </Border>
 
     <Border DockPanel.Dock="Bottom" Padding="16,4">
-      <Grid ColumnDefinitions="*,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto">
         <TextBlock Classes="caption" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-        <ProgressBar Grid.Column="1" Width="120" IsIndeterminate="True" ctl:Entrance.Effect="Fade" IsVisible="{Binding IsBusy}" />
+        <TextBlock Grid.Column="1" Classes="caption" Margin="16,0,0,0" Text="{Binding AiStatusText}"
+                   AutomationProperties.Name="{Binding AiStatusText}"
+                   IsVisible="{Binding AiStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <ProgressBar Grid.Column="2" Margin="16,0,0,0" Width="120" IsIndeterminate="True" ctl:Entrance.Effect="Fade" IsVisible="{Binding IsBusy}" />
       </Grid>
     </Border>
 

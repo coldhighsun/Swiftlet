@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Swiftlet.Application.Messages;
 using Swiftlet.Domain.Folders;
 using Swiftlet.Domain.Labels;
 using Swiftlet.Domain.Messages;
@@ -11,7 +12,11 @@ namespace Swiftlet.Infrastructure.Persistence.Repositories;
 /// </summary>
 /// <param name="global">The global store holding accounts, labels and label links.</param>
 /// <param name="contexts">The scope's account database contexts.</param>
-internal sealed class MessageRepository(GlobalDbContext global, AccountContextProvider contexts) : IMessageRepository
+/// <param name="removals">Told which messages disappear, so work about them can stop; optional.</param>
+internal sealed class MessageRepository(
+    GlobalDbContext global,
+    AccountContextProvider contexts,
+    IMessageRemovals? removals = null) : IMessageRepository
 {
     /// <summary>
     /// The minimum term length supported by the FTS5 trigram tokenizer.
@@ -318,6 +323,7 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         var context = await contexts.GetAsync(accountId, cancellationToken);
         await context.Messages.Where(m => m.Id == messageId).ExecuteDeleteAsync(cancellationToken);
         await DeleteLabelLinksAsync([messageId], cancellationToken);
+        removals?.Report([messageId]);
     }
 
     /// <inheritdoc />
@@ -444,6 +450,7 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         }
 
         await DeleteLabelLinksAsync(messageIds, cancellationToken);
+        removals?.Report(messageIds);
     }
 
     /// <inheritdoc />
@@ -499,6 +506,7 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         }
 
         await transaction.CommitAsync(cancellationToken);
+        removals?.Report(messageIds);
         return marked;
     }
 
@@ -528,6 +536,13 @@ internal sealed class MessageRepository(GlobalDbContext global, AccountContextPr
         }
 
         await transaction.CommitAsync(cancellationToken);
+
+        // Only a move into Trash is a deletion; a message moved elsewhere still exists.
+        if (removals is not null
+            && await context.Folders.AnyAsync(f => f.Id == targetFolderId && f.Role == FolderRole.Trash, cancellationToken))
+        {
+            removals.Report(messageIds);
+        }
         return marked;
     }
 

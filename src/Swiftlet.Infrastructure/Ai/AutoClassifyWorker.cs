@@ -148,6 +148,7 @@ public sealed class AutoClassifyWorker(
             return;
         }
 
+        events.RaiseAutoClassifyProgressed(fresh.Count, finished: false);
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -231,6 +232,10 @@ public sealed class AutoClassifyWorker(
         {
             // Mail is classified again only when it is announced again; the next batch is not affected.
             logger.LogWarning(ex, "Automatic classification of {Count} messages failed", fresh.Count);
+        }
+        finally
+        {
+            events.RaiseAutoClassifyProgressed(fresh.Count, finished: true);
         }
     }
 

@@ -2,6 +2,8 @@ using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using AwesomeAssertions;
 using Swiftlet.Application.Ai;
+using Swiftlet.Application.Messages;
+using Swiftlet.Desktop.Services;
 using Swiftlet.Desktop.ViewModels.Ai;
 using Swiftlet.Domain.Folders;
 using Swiftlet.Domain.Messages;
@@ -430,6 +432,52 @@ public sealed class AiAssistViewModelTests
         viewModel.IsOpen.Should().BeTrue();
         viewModel.IsRunning.Should().BeFalse();
         viewModel.NoticeText.Should().Be("Stopped; the answer is incomplete.");
+        source.Writer.TryComplete();
+    }
+
+    /// <summary>
+    /// A request that ends because its message was deleted closes the panel without an error and leaves the status line.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Summarize_MessageRemoved_ClosesThePanelAndClearsTheStatus()
+    {
+        var source = Channel.CreateUnbounded<AiOutput>();
+        _dispatcher.OnStream<SummarizeMessageQuery, AiOutput>((_, token) => source.Reader.ReadAllAsync(token));
+        var tracker = new AiActivityTracker(TestLocalizer.English());
+        var viewModel = new AiAssistViewModel(
+            _dispatcher, _dialogs, TestLocalizer.English(), _settings, new FakeUiThread(), tracker: tracker);
+        viewModel.Show(_message);
+        viewModel.SummarizeCommand.Execute(null);
+        tracker.Text.Should().Be("AI is summarizing the message…");
+
+        source.Writer.TryComplete(new MessageRemovedException());
+        await viewModel.Running;
+
+        viewModel.IsOpen.Should().BeFalse();
+        viewModel.ErrorText.Should().BeNull();
+        tracker.Text.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A stopped request leaves the status line.
+    /// </summary>
+    /// <returns>A task that completes when the test finished.</returns>
+    [Fact]
+    public async Task Stop_RunningRequest_ClearsTheStatus()
+    {
+        var source = Channel.CreateUnbounded<AiOutput>();
+        _dispatcher.OnStream<SummarizeMessageQuery, AiOutput>((_, token) => source.Reader.ReadAllAsync(token));
+        var tracker = new AiActivityTracker(TestLocalizer.English());
+        var viewModel = new AiAssistViewModel(
+            _dispatcher, _dialogs, TestLocalizer.English(), _settings, new FakeUiThread(), tracker: tracker);
+        viewModel.Show(_message);
+        viewModel.SummarizeCommand.Execute(null);
+
+        viewModel.StopCommand.Execute(null);
+        await viewModel.Running;
+
+        tracker.Text.Should().BeEmpty();
         source.Writer.TryComplete();
     }
 

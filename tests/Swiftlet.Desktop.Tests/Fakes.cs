@@ -1110,6 +1110,19 @@ internal static class TestData
 internal sealed class FakeSyncEvents : ISyncEvents
 {
     /// <inheritdoc />
+    public event EventHandler<AutoClassifyProgressEventArgs>? AutoClassifyProgressed;
+
+    /// <summary>
+    /// Raises <see cref="AutoClassifyProgressed"/> on the calling thread.
+    /// </summary>
+    /// <param name="total">How many messages the batch has.</param>
+    /// <param name="finished">Whether the batch is over.</param>
+    public void RaiseAutoClassify(int total, bool finished)
+    {
+        AutoClassifyProgressed?.Invoke(this, new AutoClassifyProgressEventArgs(total, finished));
+    }
+
+    /// <inheritdoc />
     public event EventHandler<DeletionProgressEventArgs>? DeletionProgressed;
 
     /// <summary>

@@ -125,6 +125,16 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
     private readonly CancellationTokenSource _cancellation = new();
 
     /// <summary>
+    /// Tells the status line what is running, if anything is listening.
+    /// </summary>
+    private readonly AiActivityTracker? _tracker;
+
+    /// <summary>
+    /// The status line entry of the running request.
+    /// </summary>
+    private AiActivityTracker.Activity? _activity;
+
+    /// <summary>
     /// How many messages have a result.
     /// </summary>
     private int _done;
@@ -142,12 +152,14 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
     /// <param name="messages">The selected messages.</param>
     /// <param name="labels">The existing labels.</param>
     /// <param name="logger">The logger; optional.</param>
+    /// <param name="tracker">Shows the running request in the status line; optional.</param>
     public ClassifyViewModel(
         IRequestDispatcher dispatcher,
         ILocalizer localizer,
         IReadOnlyList<MailMessage> messages,
         IReadOnlyList<Label> labels,
-        ILogger<ClassifyViewModel>? logger = null)
+        ILogger<ClassifyViewModel>? logger = null,
+        AiActivityTracker? tracker = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(messages);
@@ -155,6 +167,7 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
         _localizer = localizer;
         _labels = labels;
         _logger = logger;
+        _tracker = tracker;
         Items = [.. messages.Take(ClassifyMessagesQuery.MaxMessages)
             .Select(m => new ClassifyItemViewModel(m) { StatusText = localizer["Classify_Waiting"] })];
         LimitText = messages.Count > Items.Count
@@ -329,6 +342,8 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
     private async Task ReceiveAsync()
     {
         var token = _cancellation.Token;
+        using var activity = _tracker?.Begin(AiActivityKind.Classification, Items.Count);
+        _activity = activity;
         try
         {
             var query = new ClassifyMessagesQuery(
@@ -402,12 +417,17 @@ public sealed partial class ClassifyViewModel : ObservableObject, IDisposable
                 : null;
             item.StatusText = AiFailureText.Describe(_localizer, failure, result.FailureStatus, detail);
         }
+        else if (result.Status == ClassificationStatus.Removed)
+        {
+            item.StatusText = _localizer["Classify_MessageGone"];
+        }
         else
         {
             item.StatusText = suggestions.Count == 0 ? _localizer["Classify_NoSuggestion"] : null;
         }
 
         _done++;
+        _activity?.Report(_done, Items.Count);
         UpdateProgress();
     }
 

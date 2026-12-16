@@ -3,6 +3,7 @@ using System.Text;
 using Mediator;
 using Microsoft.Extensions.Logging;
 using Swiftlet.Application.Logging;
+using Swiftlet.Application.Messages;
 using Swiftlet.Domain.Labels;
 using Swiftlet.Domain.Messages;
 
@@ -34,6 +35,11 @@ public enum ClassificationStatus
     /// The request for this message failed.
     /// </summary>
     Failed,
+
+    /// <summary>
+    /// The message was deleted, so it was not asked about or the request was cancelled.
+    /// </summary>
+    Removed,
 }
 
 /// <summary>
@@ -98,11 +104,13 @@ public sealed record ClassifyMessagesQuery(
 /// <param name="answers">The connection to the service.</param>
 /// <param name="messages">The message repository.</param>
 /// <param name="labels">The label repository.</param>
+/// <param name="removals">Reports messages that were deleted while a request about them runs.</param>
 /// <param name="logger">The logger; optional.</param>
 public sealed class ClassifyMessagesQueryHandler(
     AiAnswers answers,
     IMessageRepository messages,
     ILabelRepository labels,
+    IMessageRemovals removals,
     ILogger<ClassifyMessagesQueryHandler>? logger = null)
     : IStreamQueryHandler<ClassifyMessagesQuery, MessageClassification>
 {
@@ -196,9 +204,21 @@ public sealed class ClassifyMessagesQueryHandler(
             return new MessageClassification(reference, ClassificationStatus.NoSuggestion, []);
         }
 
-        await slots.Free.WaitAsync(cancellationToken);
+        if (message.IsDeletePending && message.PendingMoveFolderId is null)
+        {
+            return new MessageClassification(reference, ClassificationStatus.Removed, []);
+        }
+
+        using var watch = removals.Watch(reference.MessageId);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, watch.Token);
+        var removedBy = watch.Token;
+        var outer = cancellationToken;
+        cancellationToken = linked.Token;
+        var acquired = false;
         try
         {
+            await slots.Free.WaitAsync(cancellationToken);
+            acquired = true;
             // The caller may not have seen the failure yet, so cancellation alone does not stop the waiting requests.
             // Whichever of the failed tasks it sees first, it gets the same reason.
             if (slots.GeneralFailure is { } earlier)
@@ -243,6 +263,11 @@ public sealed class ClassifyMessagesQueryHandler(
                 : ClassificationStatus.NoSuggestion;
             return new MessageClassification(reference, status, added) { NewLabelNames = newNames };
         }
+        catch (OperationCanceledException) when (removedBy.IsCancellationRequested && !outer.IsCancellationRequested)
+        {
+            // Only this message was deleted: the others go on.
+            return new MessageClassification(reference, ClassificationStatus.Removed, []);
+        }
         catch (AiException ex) when (ex.Failure is AiFailure.Rejected or AiFailure.Timeout or AiFailure.Unavailable or AiFailure.Unknown)
         {
             // May concern this message only, for example its size; the others are still tried.
@@ -260,7 +285,10 @@ public sealed class ClassifyMessagesQueryHandler(
         }
         finally
         {
-            slots.Free.Release();
+            if (acquired)
+            {
+                slots.Free.Release();
+            }
         }
     }
 

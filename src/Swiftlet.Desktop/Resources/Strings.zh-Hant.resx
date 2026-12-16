@@ -686,6 +686,12 @@
   <data name="Classify_Title" xml:space="preserve"><value>郵件分類</value></data>
   <data name="Classify_Hint" xml:space="preserve"><value>只有點選“應用”後，勾選的建議才會生效。標籤僅儲存在本機。</value></data>
   <data name="Classify_Limit" xml:space="preserve"><value>只對選中的前 {0} 封郵件分類。</value></data>
+  <data name="Status_AiSummarizing" xml:space="preserve"><value>AI 正在產生郵件摘要…</value></data>
+  <data name="Status_AiTranslating" xml:space="preserve"><value>AI 正在翻譯郵件…</value></data>
+  <data name="Status_AiTranslatingProgress" xml:space="preserve"><value>AI 正在翻譯… 第 {0} / {1} 部分</value></data>
+  <data name="Status_AiClassifying" xml:space="preserve"><value>AI 正在分類… {0} / {1} 封郵件</value></data>
+  <data name="Status_AiAutoClassifying" xml:space="preserve"><value>AI 正在自動分類 {0} 封新郵件…</value></data>
+  <data name="Classify_MessageGone" xml:space="preserve"><value>郵件已刪除，未分類。</value></data>
   <data name="Classify_Progress" xml:space="preserve"><value>已完成 {0} / {1}</value></data>
   <data name="Classify_Waiting" xml:space="preserve"><value>等待中…</value></data>
   <data name="Classify_NotAsked" xml:space="preserve"><value>未分類</value></data>

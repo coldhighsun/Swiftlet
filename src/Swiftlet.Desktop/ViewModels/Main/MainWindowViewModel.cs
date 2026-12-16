@@ -280,6 +280,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="colorMode">The theme HTML bodies follow; optional, light without one.</param>
     /// <param name="sidebarTreeState">Where the folded parts of the sidebar tree are remembered; optional, nothing is remembered without one.</param>
     /// <param name="settings">The user settings; optional, every deletion is confirmed without them.</param>
+    /// <param name="aiActivity">The running AI operations, shown in the status line; optional.</param>
     public MainWindowViewModel(
         IRequestDispatcher dispatcher,
         IDialogService dialogs,
@@ -293,9 +294,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         AiAssistViewModel? aiAssist = null,
         IColorModeSource? colorMode = null,
         ISidebarTreeState? sidebarTreeState = null,
-        IAppSettings? settings = null)
+        IAppSettings? settings = null,
+        AiActivityTracker? aiActivity = null)
     {
         _settings = settings;
+        _aiActivity = aiActivity;
         _sidebarTreeState = sidebarTreeState;
         AiAssist = aiAssist;
         _colorMode = colorMode;
@@ -336,6 +339,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _syncEvents.MessageSent += OnMessageSent;
         _syncEvents.SyncStatusChanged += OnSyncStatusChanged;
         _syncEvents.NewMailArrived += OnNewMailArrived;
+        _syncEvents.AutoClassifyProgressed += OnAutoClassifyProgressed;
+        if (_aiActivity is not null)
+        {
+            _aiActivity.Changed += OnAiActivityChanged;
+        }
+
         _contacts.NamesChanged += OnContactNamesChanged;
         SelectedMessages.CollectionChanged += (_, _) =>
         {
@@ -350,6 +359,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// Gets the AI panel of the reading pane, or <see langword="null"/> when there is none.
     /// </summary>
     public AiAssistViewModel? AiAssist { get; }
+
+    /// <summary>
+    /// The running AI operations, if anything listens.
+    /// </summary>
+    private readonly AiActivityTracker? _aiActivity;
+
+    /// <summary>
+    /// The entry of the running automatic classification batch.
+    /// </summary>
+    private AiActivityTracker.Activity? _autoClassifyActivity;
 
     /// <summary>
     /// Stops reacting to sync notifications.
@@ -370,6 +389,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _syncEvents.MessageSent -= OnMessageSent;
         _syncEvents.SyncStatusChanged -= OnSyncStatusChanged;
         _syncEvents.NewMailArrived -= OnNewMailArrived;
+        _syncEvents.AutoClassifyProgressed -= OnAutoClassifyProgressed;
+        if (_aiActivity is not null)
+        {
+            _aiActivity.Changed -= OnAiActivityChanged;
+        }
+
+        lock (_refreshGate)
+        {
+            _autoClassifyActivity?.Dispose();
+            _autoClassifyActivity = null;
+        }
+
         _contacts.NamesChanged -= OnContactNamesChanged;
         _colorMode?.Changed -= OnColorModeChanged;
         _labelGate.Dispose();
@@ -414,6 +445,45 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _arrivals.Clear();
             return ids;
         }
+    }
+
+    /// <summary>
+    /// Lists the automatic classification of a batch in the status line while it runs; may be called from any thread.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnAutoClassifyProgressed(object? sender, AutoClassifyProgressEventArgs e)
+    {
+        if (_aiActivity is null)
+        {
+            return;
+        }
+
+        // May come from the worker's thread; the batches never overlap, but the field is read at disposal too.
+        lock (_refreshGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _autoClassifyActivity?.Dispose();
+            _autoClassifyActivity = e.Finished ? null : _aiActivity.Begin(AiActivityKind.AutoClassification, e.Total);
+        }
+    }
+
+    /// <summary>
+    /// Shows what the AI operations do, on the UI thread.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnAiActivityChanged(object? sender, EventArgs e)
+    {
+        _ = ObserveAsync(_uiThread.InvokeAsync(() =>
+        {
+            AiStatusText = _aiActivity?.Text ?? string.Empty;
+            return Task.CompletedTask;
+        }));
     }
 
     /// <summary>
@@ -915,6 +985,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     public partial string StatusText { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the running AI operations do, or an empty text. It is shown beside <see cref="StatusText"/>, which
+    /// other actions overwrite.
+    /// </summary>
+    [ObservableProperty]
+    public partial string AiStatusText { get; set; } = string.Empty;
 
     /// <summary>
     /// Gets or sets a value indicating whether a long-running operation is in progress.
@@ -2550,6 +2627,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         LabelsPage?.Refresh();
         NewMail?.Refresh();
         AiAssist?.RefreshLanguage();
+        _aiActivity?.Refresh();
         foreach (var window in _messageWindows.Values)
         {
             window.AiAssist?.RefreshLanguage();
