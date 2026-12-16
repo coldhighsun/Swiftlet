@@ -648,6 +648,7 @@
   <data name="Ai_Copy" xml:space="preserve"><value>Copy the answer</value></data>
   <data name="Ai_ClosePanel" xml:space="preserve"><value>Close the AI panel</value></data>
   <data name="Ai_Waiting" xml:space="preserve"><value>Waiting for the answer…</value></data>
+  <data name="Ai_Queued" xml:space="preserve"><value>Waiting for the other AI requests to finish…</value></data>
   <data name="Ai_ShowOriginal" xml:space="preserve"><value>Show original</value></data>
   <data name="Ai_ShowResult" xml:space="preserve"><value>Show result</value></data>
   <data name="Ai_TranslatingProgress" xml:space="preserve"><value>Translating… {0} of {1} parts</value></data>

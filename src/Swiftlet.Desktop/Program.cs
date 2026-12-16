@@ -117,6 +117,7 @@ internal static class Program
         builder.Services.AddSingleton(sp => new HtmlPreviewStore(Path.GetTempPath(), sp.GetService<ILogger<HtmlPreviewStore>>()));
         builder.Services.AddSingleton<MainWindowViewModel>();
         builder.Services.AddSingleton<AiActivityTracker>();
+        builder.Services.AddSingleton<AiJobRegistry>();
         builder.Services.AddSingleton<AiAssistViewModel>();
         builder.Services.AddTransient<AddAccountViewModel>();
         builder.Services.AddTransient<EditAccountViewModel>();
