@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Microsoft.Extensions.Logging;
@@ -59,9 +60,24 @@ public sealed class MacMenuBar : IDisposable
     private readonly List<ActionCommand> _searchCommands = [];
 
     /// <summary>
+    /// The edit entries, which enable and disable with the focused control.
+    /// </summary>
+    private readonly List<ActionCommand> _editCommands = [];
+
+    /// <summary>
     /// The menu items whose text follows the language, with the way to read that text.
     /// </summary>
     private readonly List<(NativeMenuItem Item, Func<string> Text)> _items = [];
+
+    /// <summary>
+    /// The main window, whose full screen state the View menu entry follows; <see langword="null"/> without a window.
+    /// </summary>
+    private readonly Window? _window;
+
+    /// <summary>
+    /// The View menu entry that enters or leaves full screen; set when the menu is built.
+    /// </summary>
+    private NativeMenuItem? _fullScreenItem;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MacMenuBar"/> class and installs the menu.
@@ -100,12 +116,16 @@ public sealed class MacMenuBar : IDisposable
         _openUri = openUri;
 
         _logger = logger;
+        _window = window;
 
         // The application menu is installed earlier (see MacApplicationMenu), because it is not exported again once set.
         if (window is not null)
         {
             WindowMenu = Build();
             NativeMenu.SetMenu(window, WindowMenu);
+            window.PropertyChanged += OnWindowPropertyChanged;
+            window.AddHandler(InputElement.GotFocusEvent, OnFocusChanged, handledEventsToo: true);
+            window.AddHandler(InputElement.LostFocusEvent, OnFocusChanged, handledEventsToo: true);
         }
 
         main.PropertyChanged += OnMainPropertyChanged;
@@ -124,10 +144,16 @@ public sealed class MacMenuBar : IDisposable
     {
         _localizer.LanguageChanged -= OnLanguageChanged;
         _main.PropertyChanged -= OnMainPropertyChanged;
+        if (_window is not null)
+        {
+            _window.PropertyChanged -= OnWindowPropertyChanged;
+            _window.RemoveHandler(InputElement.GotFocusEvent, OnFocusChanged);
+            _window.RemoveHandler(InputElement.LostFocusEvent, OnFocusChanged);
+        }
     }
 
     /// <summary>
-    /// Builds the menus of the main window: File, Message, View, Window and Help.
+    /// Builds the menus of the main window: File, Edit, View, Message, Window and Help.
     /// </summary>
     /// <returns>The menu.</returns>
     private NativeMenu Build()
@@ -144,6 +170,28 @@ public sealed class MacMenuBar : IDisposable
             Item(() => _localizer["Tray_SyncAll"], _main.SyncCommand, new KeyGesture(Key.R, KeyModifiers.Meta | KeyModifiers.Shift)),
             new NativeMenuItemSeparator(),
             Item(() => _localizer["Menu_CloseWindow"], new ActionCommand(() => MacWindowActions.CloseActive(_application)), new KeyGesture(Key.W, KeyModifiers.Meta))));
+
+        // No shortcuts on the edit entries: a menu key equivalent runs before the focused control, so Cmd+C would reach only
+        // text boxes and would stop copying in the message text and the web view, which handle it themselves. The entries
+        // act on the focused text box (those that only read also on selectable text) and are disabled elsewhere; the keys
+        // keep working where they did.
+        menu.Items.Add(Submenu(
+            () => _localizer["Menu_Edit"],
+            EditItem(() => _localizer["Menu_Undo"], b => b.Undo(), null),
+            EditItem(() => _localizer["Menu_Redo"], b => b.Redo(), null),
+            new NativeMenuItemSeparator(),
+            EditItem(() => _localizer["Menu_Cut"], b => b.Cut(), null),
+            EditItem(() => _localizer["Menu_Copy"], b => b.Copy(), t => t.Copy()),
+            EditItem(() => _localizer["Menu_Paste"], b => b.Paste(), null),
+            EditItem(() => _localizer["Menu_SelectAll"], b => b.SelectAll(), t => t.SelectAll())));
+
+        menu.Items.Add(Submenu(
+            () => _localizer["Menu_View"],
+            Item(() => _localizer["Menu_Refresh"], _main.RefreshCommand, new KeyGesture(Key.R, KeyModifiers.Meta | KeyModifiers.Alt)),
+            Item(() => _localizer["Menu_Search"], SearchCommand(_focusSearch), new KeyGesture(Key.F, KeyModifiers.Meta)),
+            Item(() => _localizer["Menu_ToggleFilter"], SearchCommand(ToggleFilter), new KeyGesture(Key.F, KeyModifiers.Meta | KeyModifiers.Alt)),
+            new NativeMenuItemSeparator(),
+            FullScreenItem()));
 
         menu.Items.Add(Submenu(
             () => _localizer["Menu_Mail"],
@@ -162,14 +210,11 @@ public sealed class MacMenuBar : IDisposable
             Item(() => _localizer["Menu_Message_Classify"], _main.ClassifySelectedCommand, null)));
 
         menu.Items.Add(Submenu(
-            () => _localizer["Menu_View"],
-            Item(() => _localizer["Menu_Refresh"], _main.RefreshCommand, new KeyGesture(Key.R, KeyModifiers.Meta | KeyModifiers.Alt)),
-            Item(() => _localizer["Menu_Search"], SearchCommand(_focusSearch), new KeyGesture(Key.F, KeyModifiers.Meta)),
-            Item(() => _localizer["Menu_ToggleFilter"], SearchCommand(ToggleFilter), new KeyGesture(Key.F, KeyModifiers.Meta | KeyModifiers.Alt))));
-
-        menu.Items.Add(Submenu(
             () => _localizer["Menu_Window"],
-            Item(() => _localizer["Menu_Minimize"], new ActionCommand(() => MacWindowActions.MinimizeActive(_application)), new KeyGesture(Key.M, KeyModifiers.Meta))));
+            Item(() => _localizer["Menu_Minimize"], new ActionCommand(() => MacWindowActions.MinimizeActive(_application)), new KeyGesture(Key.M, KeyModifiers.Meta)),
+            Item(() => _localizer["Menu_Zoom"], new ActionCommand(() => MacWindowActions.ZoomActive(_application)), null),
+            new NativeMenuItemSeparator(),
+            Item(() => _localizer["Menu_BringAllToFront"], new ActionCommand(() => MacWindowActions.BringAllToFront(_application)), null)));
 
         menu.Items.Add(Submenu(
             () => _localizer["Menu_Help"],
@@ -196,6 +241,71 @@ public sealed class MacMenuBar : IDisposable
         var item = new NativeMenuItem(text()) { Command = command, Gesture = gesture };
         _items.Add((item, text));
         return item;
+    }
+
+    /// <summary>
+    /// Creates the View entry that enters or leaves full screen, named after what it would do now.
+    /// </summary>
+    /// <returns>The item.</returns>
+    private NativeMenuItem FullScreenItem()
+    {
+        var item = Item(
+            () => _window?.WindowState == WindowState.FullScreen ? _localizer["Menu_ExitFullScreen"] : _localizer["Menu_EnterFullScreen"],
+            new ActionCommand(() => ToggleMainFullScreen(), () => _window is not null),
+            new KeyGesture(Key.F, KeyModifiers.Meta | KeyModifiers.Control));
+        _fullScreenItem = item;
+        return item;
+    }
+
+    /// <summary>
+    /// Switches the main window into or out of full screen; the entry's text names that window, so it acts on it whichever
+    /// window is active.
+    /// </summary>
+    private void ToggleMainFullScreen()
+    {
+        if (_window is not null)
+        {
+            MacWindowActions.ToggleFullScreen(_window);
+        }
+    }
+
+    /// <summary>
+    /// Creates an edit entry that is enabled while the focused control is one it can act on.
+    /// </summary>
+    /// <param name="text">Reads the localized text.</param>
+    /// <param name="onTextBox">What it does to a text box.</param>
+    /// <param name="onText">What it does to selectable text; <see langword="null"/> when it does not apply there.</param>
+    /// <returns>The item.</returns>
+    private NativeMenuItem EditItem(Func<string> text, Action<TextBox> onTextBox, Action<SelectableTextBlock>? onText)
+    {
+        var command = new ActionCommand(
+            () => MacWindowActions.EditFocused(_application, onTextBox, onText),
+            () => MacWindowActions.CanEdit(_application, onText is not null));
+        _editCommands.Add(command);
+        return Item(text, command, null);
+    }
+
+    /// <summary>
+    /// Asks the edit entries again whether they can act, after the focus moved.
+    /// </summary>
+    /// <param name="sender">The window.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnFocusChanged(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        _editCommands.ForEach(c => c.RaiseCanExecuteChanged());
+    }
+
+    /// <summary>
+    /// Renames the full screen entry when the window enters or leaves full screen.
+    /// </summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == Window.WindowStateProperty && _fullScreenItem is { } item)
+        {
+            item.Header = _items.First(i => ReferenceEquals(i.Item, item)).Text();
+        }
     }
 
     /// <summary>

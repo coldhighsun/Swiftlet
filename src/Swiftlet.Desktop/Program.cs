@@ -217,11 +217,17 @@ internal static class Program
         var hardwareRendering = services.GetService<IAppSettings>()?.UseHardwareRendering ?? true;
         services.GetService<ILoggerFactory>()?.CreateLogger("Swiftlet.Desktop.Startup")
             .LogInformation("Hardware rendering: {HardwareRendering}", hardwareRendering);
-        return AppBuilder.Configure(() => new App(services, startup))
+        var builder = AppBuilder.Configure(() => new App(services, startup))
             .UsePlatformDetect()
-            .UseHardwareRendering(hardwareRendering)
-            .WithInterFont()
-            .LogToTrace();
+            .UseHardwareRendering(hardwareRendering);
+
+        // macOS draws with the system font (see Controls.axaml), so the bundled Inter is not loaded there.
+        if (!OperatingSystem.IsMacOS())
+        {
+            builder = builder.WithInterFont();
+        }
+
+        return builder.LogToTrace();
     }
 
     /// <summary>

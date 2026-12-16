@@ -1,6 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace Swiftlet.Desktop.Views;
 
@@ -22,6 +25,31 @@ public partial class ReaderActionBar : UserControl
     public ReaderActionBar()
     {
         InitializeComponent();
+        Handle.GotFocus += OnHandleGotFocus;
+    }
+
+    /// <summary>
+    /// Moves the keyboard focus on to the first action when it arrives at the handle: the handle folds away as the bar
+    /// expands, so the focus would be lost with it.
+    /// </summary>
+    /// <param name="sender">The handle.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnHandleGotFocus(object? sender, FocusChangedEventArgs e)
+    {
+        // The pointer expands the bar by itself; only the keyboard needs the move.
+        if (e.NavigationMethod is not (NavigationMethod.Tab or NavigationMethod.Directional))
+        {
+            return;
+        }
+
+        // The actions are shown by styles once the bar is expanded, so they can take the focus only after that.
+        Dispatcher.UIThread.Post(
+            () =>
+            {
+                var first = ActionContent.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEnabled);
+                first?.Focus(NavigationMethod.Tab);
+            },
+            DispatcherPriority.Background);
     }
 
     /// <summary>

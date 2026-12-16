@@ -124,6 +124,12 @@ public interface IDialogService
     Task ShowSettingsAsync();
 
     /// <summary>
+    /// Shows the settings dialog on its about page.
+    /// </summary>
+    /// <returns>A task that completes when the dialog has been closed.</returns>
+    Task ShowAboutAsync();
+
+    /// <summary>
     /// Gets a value indicating whether a window is open whose content would be lost if the application quit (writing mail, contacts).
     /// </summary>
     bool HasUnsavedWorkWindows { get; }

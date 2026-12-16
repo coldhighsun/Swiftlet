@@ -411,6 +411,7 @@
   <data name="Notification_CodeCopied" xml:space="preserve"><value>Copied</value></data>
   <data name="Notification_CopyCodeHint" xml:space="preserve"><value>Copy verification code</value></data>
   <data name="Reader_NewMail" xml:space="preserve"><value>New mail</value></data>
+  <data name="Reader_Actions" xml:space="preserve"><value>Message actions</value></data>
   <data name="Menu_Settings" xml:space="preserve"><value>Settings…</value></data>
   <data name="Menu_File" xml:space="preserve"><value>File</value></data>
   <data name="Menu_Compose" xml:space="preserve"><value>New Message</value></data>
@@ -431,6 +432,18 @@
   <data name="Menu_Refresh" xml:space="preserve"><value>Refresh</value></data>
   <data name="Menu_Search" xml:space="preserve"><value>Search</value></data>
   <data name="Menu_ToggleFilter" xml:space="preserve"><value>Search Conditions</value></data>
+  <data name="Menu_About" xml:space="preserve"><value>About Swiftlet</value></data>
+  <data name="Menu_Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Menu_Undo" xml:space="preserve"><value>Undo</value></data>
+  <data name="Menu_Redo" xml:space="preserve"><value>Redo</value></data>
+  <data name="Menu_Cut" xml:space="preserve"><value>Cut</value></data>
+  <data name="Menu_Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="Menu_Paste" xml:space="preserve"><value>Paste</value></data>
+  <data name="Menu_SelectAll" xml:space="preserve"><value>Select All</value></data>
+  <data name="Menu_Zoom" xml:space="preserve"><value>Zoom</value></data>
+  <data name="Menu_BringAllToFront" xml:space="preserve"><value>Bring All to Front</value></data>
+  <data name="Menu_EnterFullScreen" xml:space="preserve"><value>Enter Full Screen</value></data>
+  <data name="Menu_ExitFullScreen" xml:space="preserve"><value>Exit Full Screen</value></data>
   <data name="Tray_Open" xml:space="preserve"><value>Open Swiftlet</value></data>
   <data name="Tray_Compose" xml:space="preserve"><value>Compose</value></data>
   <data name="Tray_SyncAll" xml:space="preserve"><value>Sync all accounts</value></data>

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="using:Swiftlet.Desktop.Views"
              xmlns:ctl="using:Swiftlet.Desktop.Controls"
+             xmlns:loc="using:Swiftlet.Desktop.Localization"
              x:Class="Swiftlet.Desktop.Views.ReaderActionBar"
              x:Name="Root"
              x:CompileBindings="False">
@@ -37,7 +38,9 @@
     </Border.Styles>
     <Panel>
       <!-- Transparent but not empty, so that the pointer can find it. -->
-      <Border x:Name="Handle" Width="28" Height="28" Background="Transparent">
+      <!-- Focusable, so that the keyboard reaches the actions: focusing it expands the bar and moves on to the first action. -->
+      <Border x:Name="Handle" Width="28" Height="28" Background="Transparent" Focusable="True"
+              AutomationProperties.Name="{loc:Loc Reader_Actions}" ToolTip.Tip="{loc:Loc Reader_Actions}">
         <PathIcon Width="14" Height="14" Data="{StaticResource Icon.More}" Foreground="{DynamicResource Brush.TextSecondary}" />
       </Border>
       <StackPanel x:Name="ActionContent" Orientation="Horizontal">

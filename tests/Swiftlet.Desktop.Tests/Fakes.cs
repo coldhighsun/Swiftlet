@@ -295,6 +295,18 @@ internal sealed class FakeDialogService : IDialogService
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Gets the number of times the about page was shown.
+    /// </summary>
+    public int AboutCalls { get; private set; }
+
+    /// <inheritdoc />
+    public Task ShowAboutAsync()
+    {
+        AboutCalls++;
+        return Task.CompletedTask;
+    }
+
     /// <inheritdoc />
     public Task ShowLabelManagerAsync()
     {

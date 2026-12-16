@@ -380,15 +380,23 @@ public class UiSmokeTests
 
                     var windowMenu = menuBar.WindowMenu!;
 
-                    Titles(windowMenu).Should().Equal("文件", "邮件", "显示", "窗口", "帮助");
+                    // The order of the platform: the app's own menu comes between View and Window.
+                    Titles(windowMenu).Should().Equal("文件", "编辑", "显示", "邮件", "窗口", "帮助");
                     Entries(windowMenu, 0).Select(i => i.Header).Should().Equal("写邮件", "添加账号…", "通讯录…", "管理标签…", "同步全部账户", "关闭窗口");
-                    Entries(windowMenu, 1).Select(i => i.Header).Should().Equal("回复", "转发", "加星标/取消星标", "标记为未读", "归档", "删除", "AI 分类…");
-                    Entries(windowMenu, 2).Select(i => i.Header).Should().Equal("刷新", "搜索", "搜索条件");
-                    Entries(windowMenu, 3).Select(i => i.Header).Should().Equal("最小化");
-                    Entries(windowMenu, 4).Select(i => i.Header).Should().Equal("项目主页", "反馈问题", "隐私政策", "许可证（MIT）", "打开日志目录", "打开数据目录");
+                    Entries(windowMenu, 1).Select(i => i.Header).Should().Equal("撤销", "重做", "剪切", "拷贝", "粘贴", "全选");
+                    Entries(windowMenu, 2).Select(i => i.Header).Should().Equal("刷新", "搜索", "搜索条件", "进入全屏幕");
+                    Entries(windowMenu, 3).Select(i => i.Header).Should().Equal("回复", "转发", "加星标/取消星标", "标记为未读", "归档", "删除", "AI 分类…");
+                    Entries(windowMenu, 4).Select(i => i.Header).Should().Equal("最小化", "缩放", "前置全部窗口");
+                    Entries(windowMenu, 5).Select(i => i.Header).Should().Equal("项目主页", "反馈问题", "隐私政策", "许可证（MIT）", "打开日志目录", "打开数据目录");
 
                     // No message is selected, so the entries that act on one are disabled.
-                    Entries(windowMenu, 1)[0].Command!.CanExecute(null).Should().BeFalse();
+                    Entries(windowMenu, 3)[0].Command!.CanExecute(null).Should().BeFalse();
+
+                    // The edit entries have no shortcut of their own, so the keys keep reaching the focused control.
+                    Entries(windowMenu, 1).Should().OnlyContain(i => i.Gesture == null);
+
+                    // Nothing that can be edited has the focus, so the edit entries have nothing to act on.
+                    Entries(windowMenu, 1).Should().OnlyContain(i => !i.Command!.CanExecute(null));
 
                     var view = Entries(windowMenu, 2);
                     view[1].Command!.CanExecute(null).Should().BeTrue();
@@ -396,7 +404,7 @@ public class UiSmokeTests
                     Dispatcher.UIThread.RunJobs();
                     focused.Should().BeTrue();
 
-                    var help = Entries(windowMenu, 4);
+                    var help = Entries(windowMenu, 5);
                     help[2].Command!.Execute(null);
                     help[3].Command!.Execute(null);
                     opened.Should().Equal(
@@ -413,10 +421,52 @@ public class UiSmokeTests
 
                     scenario.Localizer.SetPreference("en");
 
-                    Titles(windowMenu).Should().Equal("File", "Message", "View", "Window", "Help");
-                    Entries(windowMenu, 2).Select(i => i.Header).Should().Equal("Refresh", "Search", "Search Conditions");
+                    Titles(windowMenu).Should().Equal("File", "Edit", "View", "Message", "Window", "Help");
+                    Entries(windowMenu, 2).Select(i => i.Header).Should().Equal("Refresh", "Search", "Search Conditions", "Enter Full Screen");
                 }
 
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the full screen entry acts on the main window and is named after what it would do to it.
+    /// </summary>
+    [Fact]
+    public async Task MacMenuBar_FullScreenEntry_TogglesTheMainWindowAndFollowsItsState()
+    {
+        await DispatchAsync(
+            async () =>
+            {
+                var scenario = new MainWindowViewModelTests.Scenario();
+                await scenario.StartAsync();
+                var window = new Window { Width = 400, Height = 300 };
+                using var menuBar = new MacMenuBar(
+                    Avalonia.Application.Current!,
+                    scenario.ViewModel,
+                    scenario.Localizer,
+                    scenario.Dialogs,
+                    new AppPaths("/data"),
+                    () => { },
+                    _ => Task.CompletedTask,
+                    window);
+                window.Show();
+                var item = menuBar.WindowMenu!.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).ElementAt(2)
+                    .Menu!.Items.OfType<NativeMenuItem>().Last();
+                item.Header.Should().Be("进入全屏幕");
+
+                item.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+
+                window.WindowState.Should().Be(WindowState.FullScreen);
+                item.Header.Should().Be("退出全屏幕");
+
+                item.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+
+                window.WindowState.Should().Be(WindowState.Normal);
+                item.Header.Should().Be("进入全屏幕");
+                window.Close();
             },
             TestContext.Current.CancellationToken);
     }
@@ -434,29 +484,36 @@ public class UiSmokeTests
                 var application = Avalonia.Application.Current!;
                 var previous = NativeMenu.GetMenu(application);
                 var opened = 0;
+                var about = 0;
                 try
                 {
-                    var menu = new MacApplicationMenu(application, localizer, () => opened++);
+                    var menu = new MacApplicationMenu(application, localizer, () => opened++, () => about++);
                     var items = menu.Menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).ToList();
 
-                    items.Select(i => i.Header).Should().Equal("设置…", "关闭窗口", "最小化");
-                    items[0].Gesture.Should().Be(new KeyGesture(Key.OemComma, KeyModifiers.Meta));
-                    items.Select(i => i.Gesture!.ToString()).Should().OnlyHaveUniqueItems();
+                    // About comes first and alone in its group, as the platform lists it.
+                    items.Select(i => i.Header).Should().Equal("关于 Swiftlet", "设置…", "关闭窗口", "最小化");
+                    menu.Menu.Items[1].Should().BeOfType<NativeMenuItemSeparator>();
+                    items[1].Gesture.Should().Be(new KeyGesture(Key.OemComma, KeyModifiers.Meta));
+                    items.Skip(1).Select(i => i.Gesture!.ToString()).Should().OnlyHaveUniqueItems();
                     NativeMenu.GetMenu(application).Should().BeSameAs(menu.Menu);
 
                     // The splash screen and the startup window must not be closed or covered by a dialog.
                     items.Should().OnlyContain(i => !i.Command!.CanExecute(null));
+                    items[1].Command!.Execute(null);
                     items[0].Command!.Execute(null);
                     opened.Should().Be(0);
+                    about.Should().Be(0);
 
                     menu.IsReady = true;
 
                     items.Should().OnlyContain(i => i.Command!.CanExecute(null));
+                    items[1].Command!.Execute(null);
                     items[0].Command!.Execute(null);
                     opened.Should().Be(1);
+                    about.Should().Be(1);
 
                     localizer.SetPreference("en");
-                    items.Select(i => i.Header).Should().Equal("Settings…", "Close Window", "Minimize");
+                    items.Select(i => i.Header).Should().Equal("About Swiftlet", "Settings…", "Close Window", "Minimize");
                 }
                 finally
                 {
@@ -1926,7 +1983,11 @@ public class UiSmokeTests
                 var window = new SettingsWindow { DataContext = viewModel };
                 Render(window, $"settings-general-{language}", language);
 
-                window.Title.Should().Be(title);
+                if (!OperatingSystem.IsMacOS())
+                {
+                    // On macOS the title names the shown pane instead (see SettingsWindow_OnMacOS_NamesPaneAndRemembersIt).
+                    window.Title.Should().Be(title);
+                }
                 List<object?> Choices() => window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.IsEffectivelyVisible)
                     .Select(c => c.SelectedItem).ToList();
                 List<CheckBox> Boxes() => window.GetVisualDescendants().OfType<CheckBox>().ToList();
@@ -5235,9 +5296,12 @@ public class UiSmokeTests
                 {
                     var name = window.Content?.ToString();
                     window.Content.Should().BeOfType<DialogFrame>(window.GetType().Name);
-                    window.WindowDecorations.Should().Be(WindowDecorations.BorderOnly, name);
-                    window.ExtendClientAreaToDecorationsHint.Should().BeTrue(name);
                     window.CanMaximize.Should().BeFalse(name);
+
+                    // macOS keeps its own title bar with the window buttons; the other systems get the frame's title row.
+                    var custom = DialogFrame.UsesCustomChrome(OperatingSystem.IsMacOS());
+                    window.WindowDecorations.Should().Be(custom ? WindowDecorations.BorderOnly : WindowDecorations.Full, name);
+                    window.ExtendClientAreaToDecorationsHint.Should().Be(custom, name);
                 }
 
                 return Task.CompletedTask;
@@ -5258,6 +5322,14 @@ public class UiSmokeTests
                 var closed = false;
                 window.Closed += (_, _) => closed = true;
                 Render(window, "dialog-frame", "en");
+                if (!DialogFrame.UsesCustomChrome(OperatingSystem.IsMacOS()))
+                {
+                    // The system title bar shows the title and has the window buttons instead.
+                    window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_TitleRow").IsVisible.Should().BeFalse();
+                    window.Close();
+                    return Task.CompletedTask;
+                }
+
                 var title = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "TitleText");
                 title.Text.Should().Be("Delete");
 
@@ -5273,6 +5345,147 @@ public class UiSmokeTests
                 Click(window, button);
 
                 closed.Should().BeTrue();
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the collapsed action bar can be reached with the keyboard: its handle is named and focusable, and focusing
+    /// it by Tab expands the bar. Moving the focus on to the first action cannot be observed headlessly, where no control
+    /// takes the focus.
+    /// </summary>
+    [Fact]
+    public async Task ReaderActionBar_HandleFocusedByTab_Expands()
+    {
+        await DispatchAsync(
+            () =>
+            {
+                var bar = new ReaderActionBar();
+                var window = new Window { Width = 700, Height = 200, Content = bar };
+                Render(window, "reader-action-bar-keyboard", "en");
+                var handle = bar.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Handle");
+
+                handle.Focusable.Should().BeTrue();
+                AutomationProperties.GetName(handle).Should().Be("Message actions");
+                UiQueries.ReaderActions(window)!.Classes.Contains(HoverExpand.ExpandedClass).Should().BeFalse();
+
+                window.Activate();
+                handle.Focus(NavigationMethod.Tab);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                UiQueries.ReaderActions(window)!.Classes.Contains(HoverExpand.ExpandedClass).Should().BeTrue();
+                window.Close();
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the system's wish for less motion and the user's setting both have to allow the animations.
+    /// </summary>
+    /// <param name="setting">Whether the setting allows animations.</param>
+    /// <param name="systemReduces">Whether the system asks for less motion.</param>
+    /// <param name="expected">Whether the interface animates.</param>
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    public void SystemMotion_Effective_NeedsBothToAllow(bool setting, bool systemReduces, bool expected)
+    {
+        SystemMotion.Effective(setting, systemReduces).Should().Be(expected);
+    }
+
+    /// <summary>
+    /// Verifies reading the system preference never fails on the platform running the tests.
+    /// </summary>
+    [Fact]
+    public void SystemMotion_Reduces_ReadsWithoutFailing()
+    {
+        var act = () => SystemMotion.Reduces();
+
+        act.Should().NotThrow();
+    }
+
+    /// <summary>
+    /// Verifies the settings window of macOS names the pane in its title, cannot be minimized, and opens on the last pane.
+    /// </summary>
+    [Fact]
+    public async Task SettingsWindow_OnMacOS_NamesPaneAndRemembersIt()
+    {
+        SettingsWindow.UsesMacConventions(isMacOS: true).Should().BeTrue();
+        SettingsWindow.UsesMacConventions(isMacOS: false).Should().BeFalse();
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "Only macOS follows the conventions of a settings window.");
+        await DispatchAsync(
+            () =>
+            {
+                LocalizationManager.Instance.SetPreference("en");
+                var viewModel = new SettingsViewModel(new FakeAppSettings(), LocalizationManager.Instance, new FakeRemoteImageRules());
+                var window = new SettingsWindow { DataContext = viewModel };
+                window.CanMinimize.Should().BeFalse();
+                Render(window, "settings-mac-title", "en");
+                window.Title.Should().Be("General");
+
+                window.GetVisualDescendants().OfType<TabControl>().Single().SelectedIndex = 1;
+                window.Title.Should().Be("Appearance");
+                window.Close();
+
+                // The next window opens on the pane that was shown last.
+                var again = new SettingsWindow { DataContext = viewModel };
+                again.RestoreLastPage();
+                Render(again, "settings-mac-restored", "en");
+                again.Title.Should().Be("Appearance");
+                again.Close();
+
+                // Leave the first pane for the other tests.
+                var last = new SettingsWindow { DataContext = viewModel };
+                last.RestoreLastPage();
+                Render(last, "settings-mac-reset", "en");
+                last.GetVisualDescendants().OfType<TabControl>().Single().SelectedIndex = 0;
+                last.Close();
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies only macOS keeps the system title bar, and that a fixed height loses the title row there but not below it.
+    /// </summary>
+    [Fact]
+    public void DialogFrame_Platform_DecidesTitleRowAndHeights()
+    {
+        DialogFrame.UsesCustomChrome(isMacOS: true).Should().BeFalse();
+        DialogFrame.UsesCustomChrome(isMacOS: false).Should().BeTrue();
+
+        DialogFrame.WithoutTitleRow(520).Should().Be(480);
+        DialogFrame.WithoutTitleRow(double.NaN).Should().Be(double.NaN);
+        DialogFrame.WithoutTitleRow(double.PositiveInfinity).Should().Be(double.PositiveInfinity);
+        DialogFrame.WithoutTitleRow(0).Should().Be(0);
+        DialogFrame.WithoutTitleRow(40).Should().Be(40);
+    }
+
+    /// <summary>
+    /// Verifies the smallest icon button is still a 20 by 20 target, the smallest size for a desktop control.
+    /// </summary>
+    [Fact]
+    public async Task PagerButton_Rendered_IsAtLeast20Square()
+    {
+        await DispatchAsync(
+            () =>
+            {
+                var button = new Button
+                {
+                    Classes = { "icon", "pager" },
+                    Content = new PathIcon { Data = Avalonia.Application.Current!.FindResource("Icon.Close") as Avalonia.Media.Geometry },
+                };
+                var window = new Window { Width = 200, Height = 100, Content = button };
+                Render(window, "pager-button", "en");
+
+                button.Bounds.Width.Should().BeGreaterThanOrEqualTo(20);
+                button.Bounds.Height.Should().BeGreaterThanOrEqualTo(20);
+                window.Close();
                 return Task.CompletedTask;
             },
             TestContext.Current.CancellationToken);
@@ -5373,6 +5586,9 @@ public class UiSmokeTests
     [InlineData(false)]
     public async Task ContactsWindow_TitleRowCloseWithUnsavedChanges_AsksFirst(bool confirmed)
     {
+        // macOS has no title row of the frame: its system close button is a close by the user, which a headless test cannot
+        // simulate.
+        Assert.SkipWhen(OperatingSystem.IsMacOS(), "The frame draws no title row on macOS.");
         await DispatchAsync(
             async () =>
             {

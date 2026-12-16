@@ -40,15 +40,19 @@ public sealed class MacApplicationMenu
     /// <param name="application">The application the menu belongs to.</param>
     /// <param name="localizer">The localizer.</param>
     /// <param name="openSettings">Opens the settings window.</param>
-    public MacApplicationMenu(Avalonia.Application application, ILocalizer localizer, Action openSettings)
+    /// <param name="openAbout">Opens the about page.</param>
+    public MacApplicationMenu(Avalonia.Application application, ILocalizer localizer, Action openSettings, Action openAbout)
     {
         ArgumentNullException.ThrowIfNull(application);
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(openSettings);
+        ArgumentNullException.ThrowIfNull(openAbout);
         _localizer = localizer;
 
         // The system appends its own entries (Services, Hide, Quit) after these; the default "About Avalonia" is replaced.
         Menu = new NativeMenu();
+        Menu.Items.Add(Item(() => _localizer["Menu_About"], openAbout, null));
+        Menu.Items.Add(new NativeMenuItemSeparator());
         Menu.Items.Add(Item(() => _localizer["Menu_Settings"], openSettings, new KeyGesture(Key.OemComma, KeyModifiers.Meta)));
         Menu.Items.Add(new NativeMenuItemSeparator());
         Menu.Items.Add(Item(() => _localizer["Menu_CloseWindow"], () => MacWindowActions.CloseActive(application), new KeyGesture(Key.W, KeyModifiers.Meta)));
@@ -81,9 +85,9 @@ public sealed class MacApplicationMenu
     /// </summary>
     /// <param name="text">Reads the localized text.</param>
     /// <param name="action">What it does.</param>
-    /// <param name="gesture">The shortcut.</param>
+    /// <param name="gesture">The shortcut; optional.</param>
     /// <returns>The entry.</returns>
-    private NativeMenuItem Item(Func<string> text, Action action, KeyGesture gesture)
+    private NativeMenuItem Item(Func<string> text, Action action, KeyGesture? gesture)
     {
         // The command itself does not look at its own CanExecute when something calls Execute, so the action checks too.
         var command = new RelayCommand(

@@ -110,14 +110,21 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
         return ShowSettingsAsync(Lifetime?.MainWindow);
     }
 
+    /// <inheritdoc />
+    public Task ShowAboutAsync()
+    {
+        return ShowSettingsAsync(Lifetime?.MainWindow, showAbout: true);
+    }
+
     /// <summary>
     /// Shows the settings window: as a dialog of the main window when that is on screen, otherwise on its own, so the
     /// tray menu does not have to bring up the main window. An open settings window is brought to the front instead of
     /// opening a second one.
     /// </summary>
     /// <param name="mainWindow">The main window, if there is one.</param>
+    /// <param name="showAbout">Whether the about page is to be shown instead of the page that was shown last.</param>
     /// <returns>A task that completes when the window has been closed, or at once when it was already open.</returns>
-    internal async Task ShowSettingsAsync(Window? mainWindow)
+    internal async Task ShowSettingsAsync(Window? mainWindow, bool showAbout = false)
     {
         if (_settingsWindow is { } open)
         {
@@ -126,12 +133,26 @@ public sealed class AvaloniaDialogService(IServiceProvider services) : IDialogSe
                 open.WindowState = WindowState.Normal;
             }
 
+            if (showAbout)
+            {
+                open.ShowAboutPage();
+            }
+
             open.Activate();
             return;
         }
 
         var viewModel = services.GetRequiredService<SettingsViewModel>();
         var window = new SettingsWindow { DataContext = viewModel };
+        if (showAbout)
+        {
+            window.ShowAboutPage();
+        }
+        else
+        {
+            window.RestoreLastPage();
+        }
+
         viewModel.CloseRequested += (_, _) => window.Close();
         _settingsWindow = window;
         try

@@ -13,7 +13,12 @@
     <Setter Property="Background" Value="{DynamicResource Brush.WindowBg}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
     <Setter Property="FontSize" Value="14" />
-    <Setter Property="FontFamily" Value="fonts:Inter#Inter, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC" />
+    <!-- macOS uses the system font (San Francisco, with PingFang for Chinese); the other systems use the bundled Inter. -->
+    <Setter Property="FontFamily">
+      <OnPlatform x:TypeArguments="FontFamily" Default="fonts:Inter#Inter, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC">
+        <On Options="macOS" Content=".AppleSystemUIFont, PingFang SC" />
+      </OnPlatform>
+    </Setter>
   </Style>
 
   <!-- Dialogs draw their own title row, 40 high including its separator. -->
@@ -21,7 +26,7 @@
     <Setter Property="Template">
       <ControlTemplate>
         <DockPanel>
-          <Border DockPanel.Dock="Top" Height="40" Background="{DynamicResource Brush.WindowBg}"
+          <Border Name="PART_TitleRow" DockPanel.Dock="Top" Height="40" Background="{DynamicResource Brush.WindowBg}"
                   BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1"
                   chrome:WindowDecorationProperties.ElementRole="TitleBar">
             <Grid ColumnDefinitions="*,Auto">
@@ -423,9 +428,10 @@
     <Setter Property="Width" Value="16" />
     <Setter Property="Height" Value="16" />
   </Style>
-  <!-- The smallest icon button, for the previous / next buttons in the new mail bar. -->
+  <!-- The smallest icon button, for the previous / next buttons in the new mail bar. The 10 icon with the padding makes
+       a 20 by 20 target, the smallest size for a control on a desktop. -->
   <Style Selector="Button.icon.pager">
-    <Setter Property="Padding" Value="3" />
+    <Setter Property="Padding" Value="5" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="CornerRadius" Value="4" />

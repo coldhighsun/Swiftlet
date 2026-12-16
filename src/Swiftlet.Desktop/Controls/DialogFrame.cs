@@ -28,9 +28,19 @@ public sealed class DialogFrame : ContentControl
         AvaloniaProperty.Register<DialogFrame, ICommand?>(nameof(CloseCommand));
 
     /// <summary>
+    /// The height of the title row the frame draws, in device independent pixels.
+    /// </summary>
+    private const double TitleRowHeight = 40;
+
+    /// <summary>
     /// The binding of <see cref="Title"/> to the title of the window.
     /// </summary>
     private IDisposable? _titleBinding;
+
+    /// <summary>
+    /// Whether the window heights already lost the title row, so that attaching again does not take it off twice.
+    /// </summary>
+    private bool _heightsAdjusted;
 
     /// <summary>
     /// The close button of the applied template.
@@ -86,13 +96,45 @@ public sealed class DialogFrame : ContentControl
             return;
         }
 
-        window.WindowDecorations = WindowDecorations.BorderOnly;
-        window.ExtendClientAreaToDecorationsHint = true;
-
         // There is no button to restore a maximized dialog, so a double click on the title row must not maximize it.
         window.CanMaximize = false;
-        _titleBinding = Bind(TitleProperty, window.GetObservable(Window.TitleProperty));
+
+        if (UsesCustomChrome(OperatingSystem.IsMacOS()))
+        {
+            window.WindowDecorations = WindowDecorations.BorderOnly;
+            window.ExtendClientAreaToDecorationsHint = true;
+            _titleBinding = Bind(TitleProperty, window.GetObservable(Window.TitleProperty));
+            return;
+        }
+
+        // macOS keeps its own title bar with the window buttons. Fixed heights were written with the title row in them, and
+        // the system title bar is not part of the client area, so the row's height comes off again.
+        if (_heightsAdjusted)
+        {
+            return;
+        }
+
+        _heightsAdjusted = true;
+        window.Height = WithoutTitleRow(window.Height);
+        window.MinHeight = WithoutTitleRow(window.MinHeight);
+        window.MaxHeight = WithoutTitleRow(window.MaxHeight);
     }
+
+    /// <summary>
+    /// Tells whether the frame draws its own title row. macOS dialogs keep the system title bar, because a copy of it
+    /// would sit on the wrong side and lack the window states of the system.
+    /// </summary>
+    /// <param name="isMacOS">Whether the application runs on macOS.</param>
+    /// <returns><see langword="true"/> when the frame draws the title row.</returns>
+    internal static bool UsesCustomChrome(bool isMacOS) => !isMacOS;
+
+    /// <summary>
+    /// Takes the height of the title row off a window height; unset and unbounded values stay as they are.
+    /// </summary>
+    /// <param name="height">The height.</param>
+    /// <returns>The height without the title row.</returns>
+    internal static double WithoutTitleRow(double height) =>
+        double.IsNaN(height) || double.IsInfinity(height) || height <= TitleRowHeight ? height : height - TitleRowHeight;
 
     /// <inheritdoc />
     protected override void OnDetachedFromLogicalTree(LogicalTreeAttachmentEventArgs e)
@@ -116,6 +158,11 @@ public sealed class DialogFrame : ContentControl
         if (_closeButton is not null)
         {
             _closeButton.Click += OnCloseClick;
+        }
+
+        if (e.NameScope.Find<Border>("PART_TitleRow") is { } titleRow)
+        {
+            titleRow.IsVisible = UsesCustomChrome(OperatingSystem.IsMacOS());
         }
 
         _footerBar = e.NameScope.Find<Border>("PART_Footer");

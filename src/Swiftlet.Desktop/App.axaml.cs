@@ -57,9 +57,18 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
         if (OperatingSystem.IsMacOS() && services.GetService<ILocalizer>() is { } localizer)
         {
             Name = "Swiftlet";
-            _macApplicationMenu = new MacApplicationMenu(this, localizer, () => _ = OpenSettingsFromMenuAsync());
+            _macApplicationMenu = new MacApplicationMenu(
+                this,
+                localizer,
+                () => _ = OpenSettingsFromMenuAsync(dialogs => dialogs.ShowSettingsAsync()),
+                () => _ = OpenSettingsFromMenuAsync(dialogs => dialogs.ShowAboutAsync()));
         }
     }
+
+    /// <summary>
+    /// Applies the animation setting together with the system's reduce motion preference; set once the settings exist.
+    /// </summary>
+    private Action? _applyMotion;
 
     /// <summary>
     /// The application menu on macOS, which is enabled once the main window has taken over.
@@ -67,16 +76,18 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
     private MacApplicationMenu? _macApplicationMenu;
 
     /// <summary>
-    /// Opens the settings window for the application menu and records a failure, since nothing else observes the task.
+    /// Opens the settings window or its about page for the application menu and records a failure, since nothing else
+    /// observes the task.
     /// </summary>
+    /// <param name="open">Shows the window.</param>
     /// <returns>A task that completes when the window has been opened; it never fails.</returns>
-    private async Task OpenSettingsFromMenuAsync()
+    private async Task OpenSettingsFromMenuAsync(Func<IDialogService, Task> open)
     {
         try
         {
             if (services.GetService<IDialogService>() is { } dialogs)
             {
-                await dialogs.ShowSettingsAsync();
+                await open(dialogs);
             }
         }
         catch (Exception ex)
@@ -103,10 +114,14 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
                 var theme = services.GetService<IThemeApplier>();
                 theme?.Apply(settings.Theme);
                 theme?.ApplyColorScheme(settings.ColorScheme);
-                Motion.Apply(this, settings.EnableAnimations);
+                var logger = services.GetService<ILogger<App>>();
+                void ApplyMotion() => Motion.Apply(this, SystemMotion.Effective(settings.EnableAnimations, SystemMotion.Reduces(logger)));
+                ApplyMotion();
 
-                // The settings window changes the choice on the UI thread, so it applies at once.
-                settings.EnableAnimationsChanged += (_, _) => Motion.Apply(this, settings.EnableAnimations);
+                // The settings window changes the choice on the UI thread, so it applies at once. The system's preference is read
+                // again whenever a window of the application is activated, which is the earliest the user can have changed it.
+                settings.EnableAnimationsChanged += (_, _) => ApplyMotion();
+                _applyMotion = ApplyMotion;
             }
 
             if (startup is null || startup.IsStarted)
@@ -235,6 +250,11 @@ public sealed class App(IServiceProvider services, AppStartup? startup) : Avalon
         {
             DataContext = services.GetRequiredService<MainWindowViewModel>(),
         };
+
+        if (_applyMotion is { } applyMotion)
+        {
+            window.Activated += (_, _) => applyMotion();
+        }
 
         // Attached here, before the tray handling, which hides the window while it is closing.
         if (services.GetService<IAppSettings>() is { } settings)
