@@ -128,6 +128,7 @@ public class TrayTests
         await scenario.ViewModel.WhenIdleAsync();
 
         tray.ToolTipText.Should().StartWith("Swiftlet - 7 封未读", "only the inbox counts");
+        tray.UnreadTotal.Should().Be(7);
     }
 
     /// <summary>

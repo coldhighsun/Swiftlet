@@ -86,6 +86,7 @@ public sealed partial class TrayViewModel : ObservableObject, IDisposable
         }
 
         UpdateIndicator();
+        UnreadTotal = InboxUnreadCounts().Sum(a => a.Unread);
         settings.TrayUnreadStyleChanged += OnTrayUnreadStyleChanged;
         main.UnreadChanged += OnUnreadChanged;
         localizer.LanguageChanged += OnLanguageChanged;
@@ -102,6 +103,12 @@ public sealed partial class TrayViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     public partial TrayIndicator Indicator { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of unread messages in the inbox of every account.
+    /// </summary>
+    [ObservableProperty]
+    public partial int UnreadTotal { get; set; }
 
     /// <summary>
     /// Gets the text of the menu item that shows the main window.
@@ -203,6 +210,7 @@ public sealed partial class TrayViewModel : ObservableObject, IDisposable
     {
         UpdateToolTip();
         UpdateIndicator();
+        UnreadTotal = InboxUnreadCounts().Sum(a => a.Unread);
     }
 
     /// <summary>
