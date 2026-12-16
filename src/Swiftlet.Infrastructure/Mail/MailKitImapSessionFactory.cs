@@ -19,11 +19,6 @@ internal sealed class MailKitImapSessionFactory(
     IAccessTokenProvider accessTokens,
     ILogger<MailKitImapSession> logger) : IImapSessionFactory
 {
-    /// <summary>
-    /// The network timeout for IMAP operations.
-    /// </summary>
-    private static readonly TimeSpan NetworkTimeout = TimeSpan.FromSeconds(30);
-
     /// <inheritdoc />
     public Task<IImapSession> ConnectAsync(MailAccount account, CancellationToken cancellationToken = default)
     {
@@ -62,7 +57,7 @@ internal sealed class MailKitImapSessionFactory(
             account.EmailAddress,
             account.AuthMethod);
         var started = System.Diagnostics.Stopwatch.StartNew();
-        var client = new ImapClient { Timeout = (int)NetworkTimeout.TotalMilliseconds };
+        var client = MailClients.CreateImapClient();
         try
         {
             var options = account.Imap.UseSsl ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
