@@ -20,11 +20,6 @@ internal sealed class MailKitMailSender(
     IImapSessionFactory imapFactory,
     ILogger<MailKitMailSender> logger) : IMailSender
 {
-    /// <summary>
-    /// The network timeout for SMTP operations.
-    /// </summary>
-    private static readonly TimeSpan NetworkTimeout = TimeSpan.FromSeconds(30);
-
     /// <inheritdoc />
     public async Task SendAsync(
         MailAccount account,
@@ -44,7 +39,7 @@ internal sealed class MailKitMailSender(
             mime.To.Count + mime.Cc.Count + mime.Bcc.Count,
             message.Attachments.Count);
 
-        using (var smtp = new SmtpClient { Timeout = (int)NetworkTimeout.TotalMilliseconds })
+        using (var smtp = MailClients.CreateSmtpClient())
         {
             var options = account.Smtp.UseSsl ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
             await smtp.ConnectAsync(account.Smtp.Host, account.Smtp.Port, options, cancellationToken);
